@@ -255,9 +255,16 @@ export function compareInvoice(x: CompareInput): Comparison {
 
   // In cents, as the builder adds its lines: each client's hours to the hundredth at the rate (timesheetAmount).
   const reimb = sumCents(x.reimbursements.filter(r => x.invoice.reimbursements.includes(r.label)).map(r => r.amount))
-  const expected = x.pay.kind === 'hourly'
+  const perClient = x.pay.kind === 'hourly'
     ? (x.pay.rate == null ? null : (Math.round(timesheetAmount(x.timesheet, x.pay.rate) * 100) + reimb) / 100)
     : (x.pay.amount == null ? null : (Math.round(x.pay.amount * 100) + reimb) / 100)
+  // All the hours at the rate, rounded once: someone's own invoice often has one line (Stephanie,
+  // November 2026: 120h at $28.50 is $3,420.00; client by client, each to the cent, $3,420.01).
+  // Either way of adding is a match; the other way is shown when it is the one that matches.
+  const allAtOnce = x.pay.kind === 'hourly' && x.pay.rate != null
+    ? (Math.round(hoursAmount(lineHours(x.timesheet.reduce((n, c) => n + c.seconds, 0)), x.pay.rate) * 100) + reimb) / 100
+    : null
+  const expected = perClient != null && allAtOnce != null && !sameMoney(perClient, x.invoice.total) && sameMoney(allAtOnce, x.invoice.total) ? allAtOnce : perClient
   const sameTotal = expected != null && sameMoney(expected, x.invoice.total)
   const total: CompareRow = {
     label: x.pay.kind === 'hourly' ? `Total${x.pay.rate != null ? ` (rate on file ${usd(x.pay.rate)})` : ''}` : 'Total (amount on file)',

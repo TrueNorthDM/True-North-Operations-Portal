@@ -31,3 +31,17 @@ describe('hours stated before the field took 40:15 (Benjamin, November 2026)', (
     expect(statedHoursMeant(null, 10)).toBeNull()
   })
 })
+
+describe('the total is a match whether added client by client or all at once (Stephanie, 1 December 2026)', () => {
+  it('120h at $28.50 over three clients: $3,420.00 is right, no cent of difference', async () => {
+    const { compareInvoice } = await import('./contractor-invoice-rules')
+    const H = 3600
+    const timesheet = [{ client: 'COE Group', seconds: 57.25 * H }, { client: 'i7 Marketing', seconds: 48.75 * H }, { client: 'True North Internal', seconds: 14 * H }]
+    const base = { timesheet, pay: { kind: 'hourly' as const, rate: 28.5 }, reimbursements: [] }
+    const own = (total: number) => compareInvoice({ ...base, invoice: { madeBy: 'own_file', byClient: [], hours: 120, total, reimbursements: [] } })
+    expect(own(3420).matches).toBe(true)
+    expect(own(3420.01).matches).toBe(true)
+    // A real difference still shows (Barack: an expense typed onto the invoice).
+    expect(own(3460.65).matches).toBe(false)
+  })
+})
