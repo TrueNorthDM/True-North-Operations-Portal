@@ -105,10 +105,11 @@ describe('choosing a job', () => {
 })
 
 describe('drafts', () => {
-  it('fills Company, Project, Billable and the i7 Code from the job, marked auto, and leaves Activity', () => {
+  it('fills Billable and the i7 Code from an i7 job, marked auto, with no Company or Project, and leaves Activity', () => {
+    // On an i7 job the i7 Code takes the place of Company and Project (Stephanie, 1 December 2026).
     const d = draftFor(data(), JOBS[3])
-    expect(d.values).toEqual({ 1: 'True North', 2: 'In-House', 3: '', 4: 'yes', 5: 'i7-WEBDVT' })
-    expect(d.auto).toEqual({ company: true, project: true, billable: true, code: true })
+    expect(d.values).toEqual({ 3: '', 4: 'yes', 5: 'i7-WEBDVT' })
+    expect(d.auto).toEqual({ billable: true, code: true })
   })
 
   it('asks no i7 Code on a job outside i7, and marks nothing auto it could not fill', () => {
@@ -157,9 +158,12 @@ describe('drafts', () => {
       { key: 'activity', text: 'Admin' }, { key: 'billable', text: 'Billable' },
     ])
     expect(runningChips({}, fields, { isI7: false, structure: 2 })).toEqual([{ key: 'activity', text: null }])
-    // A TSheets job: every field, "+ Add" for the empty ones, the i7 Code on i7 jobs.
-    expect(runningChips({ 1: 'True North', 4: 'yes' }, fields, { isI7: true })).toEqual([
-      { key: 'company', text: 'True North' }, { key: 'project', text: null }, { key: 'activity', text: null }, { key: 'billable', text: 'Billable' }, { key: 'code', text: null },
+    // A TSheets job: its fields, "+ Add" for the empty ones; on an i7 job the i7 Code in place of Company and Project.
+    expect(runningChips({ 4: 'yes' }, fields, { isI7: true })).toEqual([
+      { key: 'activity', text: null }, { key: 'billable', text: 'Billable' }, { key: 'code', text: null },
+    ])
+    expect(runningChips({ 1: 'True North', 4: 'yes' }, fields, { isI7: false })).toEqual([
+      { key: 'company', text: 'True North' }, { key: 'project', text: null }, { key: 'activity', text: null }, { key: 'billable', text: 'Billable' },
     ])
   })
 })

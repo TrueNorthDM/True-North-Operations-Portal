@@ -166,6 +166,16 @@ export const FIELD_LABEL: Record<MissingName, string> = {
   company: 'Company', project: 'Project', activity: 'Activity', billable: 'Billable', code: 'i7 Code', notes: 'Notes',
 }
 
+/**
+ * Whether a job asks this field. On an i7 job the i7 Code takes the place of
+ * Company and Project, as it did in TSheets, where i7 jobs never had them
+ * (Stephanie, owner, 1 December 2026: 145 November entries on i7 jobs could
+ * not be sent, and Company offers no i7 choice). Elsewhere the i7 Code is not
+ * asked.
+ */
+export const askedOnJob = (name: FieldName, isI7: boolean): boolean =>
+  name === 'code' ? isI7 : !(isI7 && (name === 'company' || name === 'project'))
+
 /** Notes become required for an Activity that says to explain in the notes ("Other (indicate in Notes)"). */
 export const activityNeedsNotes = (activity: string | null | undefined): boolean =>
   /in notes/i.test(activity ?? '') || /^(meeting: )?other$/i.test((activity ?? '').trim())
@@ -202,8 +212,9 @@ export const offeredOn = <J extends { selectable: boolean; structure?: Structure
 
 /**
  * What an entry still lacks to switch or clock out (README "Rules" 11):
- * Company, Project, Activity and Billable always, the i7 Code on i7 jobs, and
- * notes when the Activity asks for them. In the order the panel asks.
+ * Activity and Billable always, Company and Project on every job but i7 ones,
+ * the i7 Code on i7 jobs (askedOnJob), and notes when the Activity asks for
+ * them. In the order the panel asks.
  */
 export function missingFields(
   fields: Readonly<Record<string, string>>,
@@ -213,8 +224,7 @@ export function missingFields(
 ): MissingName[] {
   const has = (k: string | null) => !k || !!(fields[k] ?? '').trim()
   const out: MissingName[] = []
-  for (const name of ['company', 'project', 'activity', 'billable'] as const) if (!has(keys[name])) out.push(name)
-  if (isI7 && !has(keys.code)) out.push('code')
+  for (const name of ['company', 'project', 'activity', 'billable', 'code'] as const) if (askedOnJob(name, isI7) && !has(keys[name])) out.push(name)
   const activity = keys.activity ? fields[keys.activity] : ''
   if (activityNeedsNotes(activity) && !(notes ?? '').trim()) out.push('notes')
   return out

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   REASON_REQUIRED, activityNeedsNotes, clockDay, structureOn, approveOverlapLine, attentionReason, correctionOverlapLine, firstOverlap, gateText,
-  missingFields, overlapLine, overlapsAmong, reasonOf, sharedSpan, splitAtMidnight, trimOther, trimThis, type FieldKeys,
+  askedOnJob, missingFields, overlapLine, overlapsAmong, reasonOf, sharedSpan, splitAtMidnight, trimOther, trimThis, type FieldKeys,
 } from './entry-rules'
 
 const NY = 'America/New_York'
@@ -92,6 +92,13 @@ describe('required fields (README "Rules" 11)', () => {
   it('asks the i7 Code only on i7 jobs', () => {
     expect(missingFields(full, null, keys, true)).toEqual(['code'])
     expect(missingFields({ ...full, 5: 'i7-WEBDVT' }, null, keys, true)).toEqual([])
+  })
+
+  it('takes the i7 Code in place of Company and Project on i7 jobs, as TSheets did (Stephanie, 1 December 2026)', () => {
+    // A TSheets i7 entry: Activity, Billable and the i7 Code, never a Company or a Project.
+    expect(missingFields({ 3: 'SEO: Routine', 4: 'yes', 5: 'BE-MKTG' }, null, keys, true)).toEqual([])
+    expect(missingFields({ 3: 'SEO: Routine', 4: 'yes' }, null, keys, true)).toEqual(['code'])
+    expect(missingFields({}, null, keys, true)).toEqual(['activity', 'billable', 'code'])
   })
 
   it('asks for notes when the Activity says to explain in them', () => {

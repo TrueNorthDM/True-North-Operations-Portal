@@ -9,7 +9,7 @@
  */
 
 import type { ClockChoice, ClockPanelData, PanelField, PanelFolder, PanelJob, RunningEntry } from '@/lib/timeclock/clocky-types'
-import { activityNeedsNotes, fieldsOfStructure, missingFields, structureOn, type FieldKeys, type FieldName, type MissingName, type Structure } from '@/lib/timeclock/entry-rules'
+import { activityNeedsNotes, askedOnJob, fieldsOfStructure, missingFields, structureOn, type FieldKeys, type FieldName, type MissingName, type Structure } from '@/lib/timeclock/entry-rules'
 import { formatClock, formatDuration, formatTimer, roundIso, runningSeconds } from '@/lib/timeclock/rounding'
 import { dayLabel, timeLabel } from '@/lib/timeclock/format'
 import { WARN_AFTER_SECONDS } from '@/lib/timeclock/safety'
@@ -22,8 +22,8 @@ export const FIELD_SHORT: Record<FieldName, string> = {
   company: 'Company', project: 'Project', activity: 'Activity', billable: 'Billable', code: 'i7 Code',
 }
 
-/** The fields an entry on this job asks: the i7 Code only on i7 jobs. */
-export const keysFor = (isI7: boolean): FieldName[] => FIELD_ORDER.filter(k => k !== 'code' || isI7)
+/** The fields an entry on this job asks: on an i7 job the i7 Code, in place of Company and Project (entry-rules askedOnJob). */
+export const keysFor = (isI7: boolean): FieldName[] => FIELD_ORDER.filter(k => askedOnJob(k, isI7))
 
 /**
  * The field of this name. With a job, the one of the job's structure (the

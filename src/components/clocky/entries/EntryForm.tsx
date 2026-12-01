@@ -15,7 +15,7 @@ import { INPUT } from '@/lib/ui/fields'
 import { BTN_ICON } from '@/lib/ui/buttons'
 import { Segmented } from '@/components/ui/Segmented'
 import { minutesLabel } from '@/lib/timeclock/format'
-import { activityNeedsNotes, overlapLine, structureOn } from '@/lib/timeclock/entry-rules'
+import { activityNeedsNotes, askedOnJob, overlapLine, structureOn } from '@/lib/timeclock/entry-rules'
 import { localMinutes } from '@/lib/timeclock/format'
 import type { EntryView } from '@/lib/timeclock/clocky-types'
 import type { Catalog } from './api'
@@ -77,7 +77,7 @@ export function EntryForm({ form, setForm, catalog: shared, people, pickPerson, 
   // The fields of the job's structure: a 2026 project asks only its Activity; its Billable is shown.
   const defs = fieldsForJob(catalog.fields, formJob(f, catalog.jobs))
   const shownFields = defs
-    .filter(d => d.required === 'always' || isI7)
+    .filter(d => askedOnJob(d.key, isI7))
     .sort((a, b) => FIELD_ORDER.indexOf(a.key) - FIELD_ORDER.indexOf(b.key))
   const overlapOnly = check.bad && /Overlaps /.test(check.text)
 
