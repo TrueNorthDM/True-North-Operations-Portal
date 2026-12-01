@@ -33,6 +33,10 @@ import { stillWorkingText, stopWhen, stoppedText } from './safety'
 import { limitStoppedText } from './allowance'
 import type { AutoStop } from './clocky-store'
 import type { ClockStop } from './allowance-limit'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { loadAudience } from '@/lib/notifications/audience'
+import { sendEmail } from '@/lib/email/resend'
+import { renderInvoiceReturned } from '@/lib/email/invoice-returned'
 
 /** Where links in an email point: the portal's public address (APP_URL), else this request's. */
 export async function portalOrigin(): Promise<string> {
@@ -196,11 +200,24 @@ export async function announceInvoiceReceived(x: { invoiceId: number; at: string
   await quiet('invoice received', () => notifyClockyInvoiceMade({ invoiceId: x.invoiceId, at: x.at, personId: x.personId, text: `We received your invoice for ${x.month} (${x.number}, ${x.total}). It waits for approval.` }))
 }
 
-/** The invoice alone went back to the contractor, with the reason: they fix it and send it again. */
-export async function announceInvoiceReturned(x: { invoiceId: number; at: string; personId: string; deciderId: string; number: string; note: string }): Promise<void> {
+/**
+ * The invoice alone went back to the contractor, with the reason: they fix it and send it again.
+ * The bell, and an email with the reason (owner, 1 December 2026: the bell alone was missed by
+ * whoever does not open the portal). Home shows it too ("Send your invoice", with the reason).
+ */
+export async function announceInvoiceReturned(x: { invoiceId: number; at: string; personId: string; deciderId: string; number: string; note: string; month: string }): Promise<void> {
+  // Never fails the action: the invoice is already back with them when these run.
   await quiet('invoice returned', async () => {
     const dir = await loadDirectory()
     await notifyClockyInvoiceMade({ invoiceId: x.invoiceId, at: x.at, personId: x.personId, text: `${dir.nameOf(x.deciderId)} sent your invoice ${x.number} back: "${x.note}". Fix it and send it again.` })
+  })
+  await quiet('invoice returned email', async () => {
+    const to = (await loadAudience(createAdminClient())).byId.get(x.personId)?.email
+    if (!to) { console.error('[notify] invoice returned email: no address for', x.personId); return }
+    const [origin, dir] = await Promise.all([portalOrigin(), loadDirectory()])
+    const msg = renderInvoiceReturned({ number: x.number, month: x.month, by: dir.nameOf(x.deciderId), reason: x.note, url: `${origin}/clocky-hours/invoices/${x.invoiceId}`, origin })
+    const sent = await sendEmail({ to, ...msg, idempotencyKey: `invoice-returned-${x.invoiceId}-${x.at}` })
+    if (!sent.sent) console.error('[notify] invoice returned email:', sent.reason)
   })
 }
 

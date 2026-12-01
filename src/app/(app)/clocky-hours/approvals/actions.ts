@@ -642,7 +642,7 @@ export async function returnInvoice(input: { invoiceId: number; reason: string }
   if (isFail(v)) return v
   try {
     const c = db()
-    const { data: inv, error: e1 } = await c.from('invoices').select('id, number, person_id, state, kind, source, submission_id').eq('id', Number(input.invoiceId)).maybeSingle()
+    const { data: inv, error: e1 } = await c.from('invoices').select('id, number, person_id, state, kind, source, submission_id, period_start, period_end').eq('id', Number(input.invoiceId)).maybeSingle()
     if (e1) return notSaved(e1)
     if (!inv || inv.state !== 'waiting') return fail(NOT_WAITING)
     const [settings, routes] = await Promise.all([loadRouteSettings(), loadRoutes([inv.person_id])])
@@ -660,7 +660,7 @@ export async function returnInvoice(input: { invoiceId: number; reason: string }
     await c.from('reimbursements').update({ state: 'approved', invoice_id: null }).eq('invoice_id', inv.id).eq('state', 'on_invoice')
     await c.from('tc_approval_events').insert({ submission_id: inv.submission_id, invoice_id: inv.id, step: 'invoice', action: 'return', by_person: v.personId, at, note: reason })
     if (inv.source) await tellFormSender(inv.id, 'returned')
-    else await announceInvoiceReturned({ invoiceId: inv.id, at, personId: inv.person_id, deciderId: v.personId, number: inv.number, note: reason })
+    else await announceInvoiceReturned({ invoiceId: inv.id, at, personId: inv.person_id, deciderId: v.personId, number: inv.number, note: reason, month: periodLabel({ start: inv.period_start, end: inv.period_end }).full })
     refresh()
     const dir = await loadDirectory()
     return { ok: true, toast: `Invoice sent back to ${first(dir.nameOf(inv.person_id))}. They see your reason.` }
