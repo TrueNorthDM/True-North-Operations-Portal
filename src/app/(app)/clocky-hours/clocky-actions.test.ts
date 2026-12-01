@@ -237,8 +237,18 @@ describe('hours TSheets owns are not typed in here (audit, 5 November 2026)', ()
   })
 
   it('one\'s own edits and deletes follow the start date; others keep their rights', () => {
-    expect(body(e, 'editEntry')).toMatch(/e\.person_id === v\.personId \? await startRefusal\(v, e\.person_id, dir, \[e\.entry_date, String\(input\.date/)
+    expect(body(e, 'editEntry')).toMatch(/e\.person_id === v\.personId && !fixesImported \? await startRefusal\(v, e\.person_id, dir, \[e\.entry_date, String\(input\.date/)
     expect(body(e, 'deleteEntry')).toMatch(/e\.person_id === v\.personId \? await startRefusal\(v, e\.person_id, dir, \[e\.entry_date\]\)/)
+  })
+
+  it('a TSheets entry is fixed here on its own day, once they are on North Time; it is deleted in TSheets (Justus, 1 December 2026)', () => {
+    const edit = body(e, 'editEntry')
+    expect(edit).toMatch(/const onNorthTime = !eStart\.unread && !eStart\.noWave && !!eStart\.startsOn/)
+    expect(edit).toMatch(/const fixesImported = onNorthTime && e\.source === 'tsheets' && String\(input\.date \?\? e\.entry_date\) === e\.entry_date/)
+    expect(edit).toMatch(/return fail\(IMPORTED_STAYS\)/)
+    // The edit is marked, so the import never overwrites it.
+    expect(edit).toMatch(/e\.source === 'tsheets' \? \{ changed_here_at: at \}/)
+    expect(body(e, 'deleteEntry')).toMatch(/return e\.source === 'tsheets' \? fail\(DELETE_IN_TSHEETS\) : own/)
   })
 
   it('an unread start date refuses (fails closed)', () => {

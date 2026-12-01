@@ -109,6 +109,11 @@ async function startOfTarget(personId: string): Promise<StartRead> {
   return { ...start, earlyFrom: early.earlyFrom }
 }
 
+/** A TSheets entry fixed in North Time stays on its day (owner, 1 December 2026). */
+const IMPORTED_STAYS = 'This entry came from TSheets, before your North Time start date. You can fix its times, fields and notes here, but it stays on its day.'
+/** Deleted here, it would come back with the next import. */
+const DELETE_IN_TSHEETS = 'This entry came from TSheets, before your North Time start date. Delete it in TSheets: it disappears here at the next import, within four hours. To fix it instead, use Edit.'
+
 /**
  * Hours TSheets owns are not typed in here, by anyone (audit, 5 November
  * 2026): nothing for a person in no wave (migration 154) or with no start
@@ -402,10 +407,16 @@ export async function editEntry(input: EntryInput & { id: number }): Promise<Res
     if (!e) return fail(GONE)
     if (e.kind === 'absence') return fail('Time off changes through its request.')
     if (changeRight(v, dir.target(e.person_id)) === 'none') return fail(NOT_YOURS)
-    // One's own hours from before the start date (or in no wave) are TSheets': not changed here.
+    // One's own hours from before the start date (or in no wave) are TSheets': not added or moved here.
     // Team Leaders, Admins and Super Admins keep their rights on others' entries.
+    // An entry that came from TSheets may be fixed here on its own day (Justus and Joy, owner,
+    // 1 December 2026): the edit is marked changed_here_at, so the import never overwrites it,
+    // and nothing is counted twice. Moving it to another day, adding or deleting stays TSheets'.
     const eStart = await startOfTarget(e.person_id)
-    const own = e.person_id === v.personId ? await startRefusal(v, e.person_id, dir, [e.entry_date, String(input.date ?? e.entry_date)], eStart) : null
+    // Only once they are on North Time: someone still recording in TSheets keeps fixing there.
+    const onNorthTime = !eStart.unread && !eStart.noWave && !!eStart.startsOn
+    const fixesImported = onNorthTime && e.source === 'tsheets' && String(input.date ?? e.entry_date) === e.entry_date
+    const own = e.person_id === v.personId && !fixesImported ? await startRefusal(v, e.person_id, dir, [e.entry_date, String(input.date ?? e.entry_date)], eStart) : null
     if (own) return own
     const switchDate = switchFor(catalog.switchDate, eStart.earlyFrom)
     const reason = reasonOf(input.reason)
@@ -445,6 +456,10 @@ export async function editEntry(input: EntryInput & { id: number }): Promise<Res
       start = r.start
       end = r.end
       trimOther = r.trimOther
+    }
+    // A TSheets entry fixed here keeps its day (see above): the times may change, the day may not.
+    if (fixesImported && e.person_id === v.personId && (start ? localDate(start, zone) : input.date) !== e.entry_date) {
+      return fail(IMPORTED_STAYS)
     }
     const next: Partial<EntryRow> = {
       started_at: start,
@@ -500,8 +515,9 @@ export async function deleteEntry(input: { id: number; reason: string }): Promis
     if (e.kind === 'absence') return fail('Time off changes through its request.')
     if (changeRight(v, dir.target(e.person_id)) === 'none') return fail(NOT_YOURS)
     // One's own entry from before the start date (or in no wave) is TSheets': not deleted here. Others keep their rights.
+    // A deleted TSheets entry would come back with the next import: it is deleted in TSheets.
     const own = e.person_id === v.personId ? await startRefusal(v, e.person_id, dir, [e.entry_date]) : null
-    if (own) return own
+    if (own) return e.source === 'tsheets' ? fail(DELETE_IN_TSHEETS) : own
     const reason = reasonOf(input.reason)
     if (!reason) return fail(REASON_REQUIRED)
     const lock = lockOn([e.entry_date], (await loadSubmissions(c, [e.person_id])).get(e.person_id) ?? [], e.state)
