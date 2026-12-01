@@ -21,6 +21,7 @@ import { AGENDA_GOOGLE_CLOSED_ROWS, buildRail, NORTH_TIME_CLOSED_ROWS } from '@/
 import { agendaGoogleOpen } from '@/lib/agenda/google-lock'
 import { northTimeOpen } from '@/lib/timeclock/north-time-lock'
 import { loadNavFacts } from '@/lib/access/nav-facts'
+import { renderStamp } from '@/lib/render-stamp'
 import { loadInbox } from '@/lib/notifications/inbox'
 import { Suspense } from 'react'
 import { ClockyTopBar } from '@/components/clocky/clock/ClockyTopBar'
@@ -59,6 +60,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const ntOpen = await northTimeOpen()
   const agOpen = await agendaGoogleOpen()
   const hidden = new Set([...(ntOpen || access.can('cs-rollout-open') ? [] : NORTH_TIME_CLOSED_ROWS), ...(agOpen ? [] : AGENDA_GOOGLE_CLOSED_ROWS)])
+  const stamp = await renderStamp()
   const rail = buildRail({ can: access.can, canTool: access.canTool, facts: await loadNavFacts(access), hidden: hidden.size ? hidden : undefined })
   // Clocky in the top bar (design handoff of 16 October 2026): the clock for
   // everyone with Time entries, Who's working for Team Leaders and up. Started
@@ -123,7 +125,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <div className="flex flex-1">
         <Sidebar
           rail={rail}
-          renderedAt={Date.now()}
+          renderedAt={stamp}
           twoStepDaysLeft={twoStepDays}
           canMyTeam={access.can('my-team')}
           user={{ email: me?.email ?? user?.email ?? null, name: me?.full_name ?? null, avatarUrl: me?.avatar_url ?? null }}

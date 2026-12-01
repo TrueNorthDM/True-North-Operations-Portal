@@ -7,7 +7,8 @@ const read = (p: string) => readFileSync(join(__dirname, p), 'utf8')
 
 describe('the rail and its panels read their counts again after every action', () => {
   it('the layout stamps each render, and the rail asks again when the stamp changes', () => {
-    expect(read('../app/(app)/layout.tsx')).toMatch(/<Sidebar\s+rail=\{rail\}\s+renderedAt=\{Date\.now\(\)\}/)
+    expect(read('../app/(app)/layout.tsx')).toMatch(/<Sidebar\s+rail=\{rail\}\s+renderedAt=\{stamp\}/)
+    expect(read('../app/(app)/layout.tsx')).toMatch(/const stamp = await renderStamp\(\)/)
     expect(read('Sidebar.tsx')).toMatch(/\}, \[countKeys, fixed, realPath, asked, renderedAt\]\)/)
   })
 })
