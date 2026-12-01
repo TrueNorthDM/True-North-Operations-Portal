@@ -232,14 +232,29 @@ export function ApprovalsList({ initialData, api, initial }: {
                       <span className="font-(family-name:--font-display) font-extrabold text-[14px] text-tn-ink tabular-nums lining-nums">{r.main}</span>
                     </div>
                     <span className="text-[13px] text-foreground tabular-nums lining-nums">{r.sub}</span>
-                    {r.flag && (
-                      <span className={`${pillClass(r.flag.tone)} self-start`}>{r.flag.text}</span>
-                    )}
+                    {/* With others: what is done here, and who it waits on in the next column (owner, 1 December 2026). */}
+                    {tab === 'others' && r.waitingOn
+                      ? r.progress && <span className="text-[12px] text-[#0d7a4f] font-semibold">{r.progress}</span>
+                      : r.flag && <span className={`${pillClass(r.flag.tone)} self-start`}>{r.flag.text}</span>}
+                    {tab === 'others' && r.waitingOn && <span className="text-[11.5px] text-muted">{r.asked}</span>}
                   </div>
-                  <div className="min-w-0 flex flex-col gap-1">
-                    {r.why && <span className="text-[13px] text-foreground leading-normal [text-wrap:pretty]">{r.why}</span>}
-                    <span className="text-[11.5px] text-muted">{r.asked}</span>
-                  </div>
+                  {tab === 'others' && r.waitingOn ? (
+                    <div className="min-w-0 flex items-center gap-2.5">
+                      <span className="flex-none w-[30px] h-[30px] rounded-full text-[10.5px] font-bold flex items-center justify-center"
+                        style={r.waitingOn.self ? { background: 'var(--warn-bg)', color: 'var(--warn-fg)' } : { background: 'var(--role-bg)', color: 'var(--color-tn-ink)' }}>{r.waitingOn.initials}</span>
+                      <div className="min-w-0 flex flex-col gap-0.5">
+                        <span className="text-[11px] font-(family-name:--font-display) font-extrabold tracking-[.06em] uppercase text-muted">Waiting on</span>
+                        <span className="font-(family-name:--font-display) font-extrabold text-[13.5px] text-tn-ink leading-[1.25]">{r.waitingOn.name}</span>
+                        <span className="text-[12.5px] font-semibold" style={{ color: r.waitingOn.self ? 'var(--warn-fg)' : 'var(--bdg-blue-fg)' }}>{r.waitingOn.step}</span>
+                        {r.waitingOn.since && <span className="text-[11.5px] text-muted [text-wrap:pretty]">{r.waitingOn.since}</span>}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="min-w-0 flex flex-col gap-1">
+                      {r.why && <span className="text-[13px] text-foreground leading-normal [text-wrap:pretty]">{r.why}</span>}
+                      <span className="text-[11.5px] text-muted">{r.asked}</span>
+                    </div>
+                  )}
                   <div className="min-w-0 flex items-center justify-end gap-2">
                     {tab === 'wait' && r.request?.canDecide && (
                       <>
@@ -267,7 +282,7 @@ export function ApprovalsList({ initialData, api, initial }: {
                         {tab === 'wait' ? 'Review' : 'Open'}
                       </button>
                     )}
-                    {tab === 'others' && !(r.type === 'ts' && r.href) && (
+                    {tab === 'others' && !(r.type === 'ts' && r.href) && !r.waitingOn && (
                       <span className="text-[12px] text-[var(--chip-neutral-fg)] bg-[var(--chip-neutral-bg)] rounded-full px-[11px] py-[5px] whitespace-nowrap">{r.own ? `Yours, with ${r.ownerName}` : `With ${r.ownerName}`}</span>
                     )}
                     {tab === 'done' && r.done && (

@@ -70,6 +70,23 @@ export interface QueueRow {
   card: ApprovalRow | null
   /** Time off, reimbursements and extra hours: their card (7C, 9C, 10D). */
   request: RequestCard | null
+  /**
+   * Who an open row waits on and the step they must take (owner, 1 December 2026: "With others" said
+   * neither). `self` is the person themselves (send the invoice), drawn amber; an approver blue.
+   */
+  waitingOn?: WaitingOn | null
+  /** What is already done on an open row: "Hours approved by Joy Deche, Dec 1". */
+  progress?: string | null
+}
+
+export interface WaitingOn {
+  name: string
+  initials: string
+  /** "Approve the hours", "Send the invoice", "Approve the invoice". */
+  step: string
+  self: boolean
+  /** "Since Dec 1 · 1 day", with what comes after: "then you, the invoice". */
+  since: string
 }
 
 export interface QueueData {
@@ -183,6 +200,25 @@ export async function loadQueue(v: Viewer, now = new Date(), opts: { waitingOnly
     }
     if (over > 0 && !isLead && (s.state === 'submitted' || s.state === 'hours_approved')) flag = { text: `${formatDuration(over)} over the allowance, not approved`, tone: 'warn' }
     const nR = inv ? rmbCount.get(inv.id) ?? 0 : 0
+    // Who it waits on, and the step (owner, 1 December 2026).
+    const you = (id: string | null) => (id && id === v.personId ? 'you' : nameOf(id))
+    const sendsOwn = route.isContractor && route.paysAs !== 'fixed_no_timesheet'
+    const at = (id: string | null) => ({ name: nameOf(id), initials: initials(nameOf(id)) })
+    let waitingOn: WaitingOn | null = null
+    if (s.state === 'submitted') {
+      const both = route.isContractor && oneStep(route, settings)
+      const next = !route.isContractor ? null
+        : sendsOwn && !sent ? `then ${who.name.split(' ')[0]} sends the invoice`
+        : !both && ib && ib !== hb ? `then ${you(ib)}, the invoice` : null
+      waitingOn = { ...at(step?.owner ?? hb), step: !route.isContractor ? 'Approve for payroll' : both && sent ? 'Approve hours and invoice' : 'Approve the hours', self: false, since: sinceText(s.submitted_at, now, v.zone, next) }
+    } else if (s.state === 'hours_approved') {
+      waitingOn = sendsOwn && !sent
+        ? { name: who.name, initials: who.initials, step: inv ? 'Fix the invoice and send it again' : 'Send the invoice', self: true, since: sinceText(s.hours_approved_at, now, v.zone, `then ${you(ib)}, the invoice`) }
+        : { ...at(step?.owner ?? ib), step: 'Approve the invoice', self: false, since: sinceText(s.hours_approved_at, now, v.zone) }
+    }
+    const progress = s.state === 'hours_approved' && s.hours_approved_by
+      ? `Hours approved by ${nameOf(s.hours_approved_by)}, ${dateLabel(localDate(s.hours_approved_at!, v.zone)).replace(/^[A-Z][a-z]{2}, /, '').replace(/, \d{4}$/, '')}`
+      : null
     const done: QueueRow['done'] = s.state === 'approved'
       ? { label: 'Approved', tone: 'ok', by: route.isContractor && !oneStep(route, settings) && s.hours_approved_by
         ? `Hours: ${nameOf(s.hours_approved_by)}, ${dateLabel(localDate(s.hours_approved_at!, v.zone)).replace(/, \d{4}$/, '')}. Invoice: ${nameOf(s.approved_by)}, ${shortStamp(s.approved_at!, v.zone)}.`
@@ -206,6 +242,8 @@ export async function loadQueue(v: Viewer, now = new Date(), opts: { waitingOnly
       href: `/clocky-hours/approvals/timesheet/${s.id}`,
       card: null,
       request: null,
+      waitingOn,
+      progress,
     }, step?.owner ?? null, who.teamId, s.person_id !== v.personId && [hb, ib, step?.owner, s.approved_by, s.hours_approved_by].includes(v.personId))
   }
 
@@ -231,6 +269,7 @@ export async function loadQueue(v: Viewer, now = new Date(), opts: { waitingOnly
       href: `/clocky-hours/approvals/invoice/${i.id}`,
       card: null,
       request: null,
+      waitingOn: i.state === 'waiting' ? { name: nameOf(ib), initials: initials(nameOf(ib)), step: 'Approve the invoice', self: false, since: sinceText(i.created_at, now, v.zone) } : null,
     }, i.state === 'waiting' ? ib : null, who.teamId, i.person_id !== v.personId && (ib === v.personId || i.approved_by === v.personId))
   }
 
@@ -271,6 +310,12 @@ export async function loadQueue(v: Viewer, now = new Date(), opts: { waitingOnly
     if (isLead) { const t = teamOf.get(r.key); return t != null && leadTeams.has(t) }
     return decidesOf.get(r.key) === true
   }
+  // Requests and added time: whoever decides, and the decision.
+  const DECIDE: Record<QueueType, string> = { ts: 'Approve', off: 'Decide the time off', rmb: 'Decide the reimbursement', xh: 'Decide the extra hours', cor: 'Decide the added time' }
+  for (const r of rows) {
+    if (r.done || r.waitingOn !== undefined || !r.ownerName) continue
+    r.waitingOn = { name: r.ownerName, initials: initials(r.ownerName.split(' or ')[0]), step: DECIDE[r.type], self: false, since: sinceText(r.askedAt || null, now, v.zone) }
+  }
   const byAsked = (a: QueueRow, b: QueueRow) => (a.askedAt < b.askedAt ? 1 : -1)
   return {
     level: v.level,
@@ -280,6 +325,18 @@ export async function loadQueue(v: Viewer, now = new Date(), opts: { waitingOnly
     done: rows.filter(r => r.done && inTeam(r)).sort(byAsked),
     note: "Hours go to the person each one reports to. Invoices, time off and extra hours follow the invoice approvers, and reimbursements their own list, both in Company settings > Invoices (Who approves what). When hours and invoice land on the same person it is one step. The Deputy Director's timesheet is recorded without approval.",
   }
+}
+
+/** "Since Dec 1 · 1 day", "Since Dec 2 · today", then what comes after, when something does. */
+export function sinceText(sinceIso: string | null, now: Date, zone: string, next?: string | null): string {
+  const parts: string[] = []
+  if (sinceIso) {
+    const day = localDate(sinceIso, zone)
+    const days = Math.max(0, Math.round((Date.parse(`${localDate(now.toISOString(), zone)}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 86_400_000))
+    parts.push(`Since ${dateLabel(day).replace(/^[A-Z][a-z]{2}, /, '').replace(/, \d{4}$/, '')} · ${days === 0 ? 'today' : `${days} day${days === 1 ? '' : 's'}`}`)
+  }
+  if (next) parts.push(next)
+  return parts.join(' · ')
 }
 
 function usd(n: number): string {
