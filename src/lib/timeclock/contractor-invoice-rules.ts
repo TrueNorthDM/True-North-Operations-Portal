@@ -222,16 +222,23 @@ const sumCents = (xs: readonly number[]) => xs.reduce((n, x) => n + Math.round(x
 export function compareInvoice(x: CompareInput): Comparison {
   const rows: CompareRow[] = []
   const diffs: string[] = []
-  const own = x.invoice.madeBy === 'own_file'
+  // Lines typed by hand in the builder name no client of the timesheet ("Work for November 2026"):
+  // they are checked as hours in all, as their own file is (Barack, owner, 1 December 2026: 168h on
+  // one typed line was "Not on timesheet" beside "COE Group, Missing", though hours and total matched).
+  const sheetClients = new Set(x.timesheet.map(c => c.client))
+  // Only when no line names a client of the timesheet: a line for a client the timesheet lacks, beside
+  // lines that do name its clients, is still "Not on timesheet".
+  const typedLines = x.invoice.madeBy === 'builder' && x.invoice.byClient.length > 0 && x.invoice.byClient.every(c => !sheetClients.has(c.client))
+  const own = x.invoice.madeBy === 'own_file' || typedLines
   // Made by the portal from this timesheet (before 4 November 2026): the hours are the timesheet's.
   const portal = x.invoice.madeBy == null
 
   if (x.pay.kind === 'hourly' && !portal) {
-    const clients = [...new Set([...x.timesheet.map(c => c.client), ...x.invoice.byClient.map(c => c.client)])]
+    const clients = own ? [...sheetClients] : [...new Set([...x.timesheet.map(c => c.client), ...x.invoice.byClient.map(c => c.client)])]
     for (const client of clients) {
       const t = x.timesheet.find(c => c.client === client)?.seconds ?? 0
       const iv = x.invoice.byClient.find(c => c.client === client)?.seconds
-      if (own) { rows.push({ label: client, timesheet: hm(t), invoice: 'On their file', difference: '', check: 'on-file' }); continue }
+      if (own) { rows.push({ label: client, timesheet: hm(t), invoice: typedLines ? 'In their lines' : 'On their file', difference: '', check: 'on-file' }); continue }
       if (iv === undefined) { rows.push({ label: client, timesheet: hm(t), invoice: '-', difference: signed(-t, hm), check: 'only-timesheet' }); diffs.push(`leaves out ${hm(t)} on ${client}`); continue }
       if (!t) { rows.push({ label: client, timesheet: '-', invoice: hm(iv), difference: signed(iv, hm), check: 'only-invoice' }); diffs.push(`bills ${hm(iv)} on ${client}, which is not on the timesheet`); continue }
       const same = sameSeconds(t, iv)
@@ -239,6 +246,7 @@ export function compareInvoice(x: CompareInput): Comparison {
       if (!same) diffs.push(`bills ${hm(gap(t, iv))} ${iv > t ? 'more' : 'less'} on ${client}`)
     }
     if (own && x.invoice.hours != null) {
+      // (typed builder lines: their hours added up, invoice-check-data passes them as hours)
       const t = x.timesheet.reduce((n, c) => n + c.seconds, 0)
       const iv = Math.round(x.invoice.hours * 3600)
       const same = sameSeconds(t, iv)
@@ -368,7 +376,11 @@ export function invoiceDetails(x: DetailsInput, cmp: Comparison = compareInvoice
     return { kind, facts, lines, checks: [], total, note: "Made by the portal from this timesheet before November 4, 2026: the hours are the timesheet's.", confirmed: x.confirmed }
   }
 
-  // Built in the portal: each line beside the timesheet's hours for its client.
+  // Built in the portal: each line beside the timesheet's hours for its client. Lines typed by hand
+  // name no client of the timesheet: then the hours are checked in all, below the lines (compareInvoice).
+  const sheet = new Set(x.timesheet.map(c => c.client))
+  const hourLines = sold.filter(l => l.hoursSeconds && l.client)
+  const typed = hourLines.length > 0 && hourLines.every(l => !sheet.has(l.client!))
   const invByClient = new Map<string, number>()
   for (const l of sold) if (l.hoursSeconds && l.client) invByClient.set(l.client, (invByClient.get(l.client) ?? 0) + l.hoursSeconds)
   for (const l of sold) {
@@ -376,7 +388,8 @@ export function invoiceDetails(x: DetailsInput, cmp: Comparison = compareInvoice
       description: l.description, sub: null, hours: l.hoursSeconds ? hm(l.hoursSeconds) : '-', rate: l.rate != null ? usd(l.rate) : '-', amount: usd(l.amount),
       check: null, checkText: '', checkSub: null,
     }
-    if (hourly && l.hoursSeconds && l.client) {
+    if (hourly && typed) { row.check = 'on-file'; row.checkText = checkWord('on-file') }
+    else if (hourly && l.hoursSeconds && l.client) {
       const t = x.timesheet.find(c => c.client === l.client)?.seconds ?? 0
       const iv = invByClient.get(l.client) ?? 0
       const several = sold.filter(o => o.client === l.client && o.hoursSeconds).length > 1
@@ -397,13 +410,14 @@ export function invoiceDetails(x: DetailsInput, cmp: Comparison = compareInvoice
       check: on ? 'match' : 'only-timesheet', checkText: checkWord(on ? 'match' : 'only-timesheet'), checkSub: null,
     })
   }
-  if (hourly) {
+  if (hourly && !typed) {
     for (const c of x.timesheet) {
       if (!c.seconds || invByClient.has(c.client)) continue
       lines.push({ description: c.client, sub: 'Not on the invoice', hours: '-', rate: '-', amount: '-', check: 'only-timesheet', checkText: checkWord('only-timesheet'), checkSub: `Timesheet ${hm(c.seconds)}` })
     }
   }
-  return { kind, facts, lines, checks: [], total, note: null, confirmed: x.confirmed }
+  const inAll = typed ? cmp.rows.filter(r => r.label === 'Hours in all') : []
+  return { kind, facts, lines, checks: inAll, total, note: null, confirmed: x.confirmed }
 }
 
 

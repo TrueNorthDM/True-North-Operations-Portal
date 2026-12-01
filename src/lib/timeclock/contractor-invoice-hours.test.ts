@@ -45,3 +45,23 @@ describe('the total is a match whether added client by client or all at once (St
     expect(own(3460.65).matches).toBe(false)
   })
 })
+
+describe('builder lines typed by hand are checked as hours in all (Barack, 1 December 2026)', () => {
+  it('168h on one typed line matches 168h on COE Group, with no Missing or Not on timesheet', async () => {
+    const { compareInvoice, invoiceDetails } = await import('./contractor-invoice-rules')
+    const H = 3600
+    const input = {
+      timesheet: [{ client: 'COE Group', seconds: 168 * H }],
+      pay: { kind: 'hourly' as const, rate: 3.75 },
+      reimbursements: [],
+      invoice: { madeBy: 'builder' as const, byClient: [{ client: 'Work for True for the month of November 2026', seconds: 168 * H }], hours: 168, total: 630, reimbursements: [] },
+    }
+    const cmp = compareInvoice(input)
+    expect(cmp.matches).toBe(true)
+    const d = invoiceDetails({ ...input, lines: [{ kind: 'hours', client: 'Work for True for the month of November 2026', description: 'Work for True for the month of November 2026', hoursSeconds: 168 * H, rate: 3.75, amount: 630 }], stated: { theirNumber: null, hours: null, total: null, covers: null }, confirmed: null }, cmp)
+    expect(d.lines.map(l => l.checkText)).toEqual(['-'])
+    expect(d.checks.map(c => [c.label, c.check])).toEqual([['Hours in all', 'match']])
+    // A wrong number of hours on a typed line still shows.
+    expect(compareInvoice({ ...input, invoice: { ...input.invoice, hours: 160, total: 600 } }).matches).toBe(false)
+  })
+})

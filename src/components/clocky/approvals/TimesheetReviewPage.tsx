@@ -583,6 +583,14 @@ function InvoiceDetailsBody({ check: c }: { check: NonNullable<NonNullable<Times
                 <span className="flex flex-col min-w-0"><span className="font-bold" style={{ color: CHECK_TONE(x.check) }}>{x.checkText}</span>{x.checkSub && <span className="text-[11.5px] text-muted">{x.checkSub}</span>}</span>
               </div>
             ))}
+            {/* Lines typed by hand (Barack, 1 December 2026): their hours checked in all, against the timesheet's. */}
+            {d.kind === 'builder' && d.checks.map(x => (
+              <div key={x.label} className={`grid ${LINE_COLS_GRID} gap-2 py-[7px] border-t border-[var(--row-rule)] items-start`}>
+                <span className="flex flex-col min-w-0"><span className="text-tn-ink font-semibold">{x.label}</span><span className="text-[11.5px] text-muted font-semibold">Timesheet {x.timesheet}</span></span>
+                <span className="text-right">{x.invoice}</span><span /><span />
+                <span className="font-bold" style={{ color: CHECK_TONE(x.check) }}>{checkWord(x.check, x.difference)}</span>
+              </div>
+            ))}
             <div className={`grid ${LINE_COLS_GRID} gap-2 py-[7px] ${d.lines.length ? 'border-t-2 border-[var(--panel-border)]' : ''} font-bold text-tn-ink items-start`}>
               <span className="flex flex-col min-w-0"><span>Total</span>{d.total.expected && <span className="text-[11.5px] text-muted font-semibold">{d.total.expected}</span>}</span>
               <span /><span /><span className="text-right">{d.total.amount}</span>
