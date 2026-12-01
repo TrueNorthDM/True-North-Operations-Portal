@@ -65,3 +65,14 @@ describe('builder lines typed by hand are checked as hours in all (Barack, 1 Dec
     expect(compareInvoice({ ...input, invoice: { ...input.invoice, hours: 160, total: 600 } }).matches).toBe(false)
   })
 })
+
+describe('an entry over 10 hours warns and does not stop the send (Saheed, 1 December 2026)', () => {
+  it('blocks on missing fields and overlaps, not on a long day', async () => {
+    const { blocksSubmit, attentionReason, OVER_TEN } = await import('./entry-rules')
+    expect(attentionReason({ kind: 'clock', seconds: 15 * 3600 })).toBe(OVER_TEN)
+    expect(blocksSubmit(OVER_TEN)).toBe(false)
+    expect(blocksSubmit(attentionReason({ kind: 'clock', missing: ['activity'] }))).toBe(true)
+    expect(blocksSubmit(attentionReason({ kind: 'clock', overlaps: true }))).toBe(true)
+    expect(blocksSubmit(null)).toBe(false)
+  })
+})

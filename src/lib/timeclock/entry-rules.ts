@@ -16,6 +16,14 @@ import { localDate, minutesLabel, localMinutes } from './format'
 export const DAY_SECONDS = 24 * 3600
 /** "Over 10 hours" in Needs attention. */
 export const LONG_ENTRY_SECONDS = 10 * 3600
+/**
+ * The reason a long entry needs attention. It warns and does not stop a timesheet being sent
+ * (Saheed, owner, 1 December 2026: real 11 to 15 hour days from TSheets could never be sent);
+ * whoever approves the hours sees each one. Missing fields and overlaps still stop it.
+ */
+export const OVER_TEN = 'Over 10 hours'
+/** Whether an attention reason stops a timesheet being sent. */
+export const blocksSubmit = (reason: string | null | undefined): boolean => !!reason && reason !== OVER_TEN
 
 // ── Copy (Time Entries.dc.html, 3E check line) ─────────────────────────────
 export const END_AFTER_START = 'End must be after start.'
@@ -263,7 +271,7 @@ export function attentionReason(x: AttentionInput): string | null {
   const order: MissingName[] = ['activity', 'company', 'project', 'billable', 'code']
   const miss = order.filter(m => x.missing?.includes(m)).map(m => FIELD_LABEL[m])
   if (miss.length) return `Missing ${miss.join(', ')}`
-  if ((x.seconds ?? 0) > LONG_ENTRY_SECONDS) return 'Over 10 hours'
+  if ((x.seconds ?? 0) > LONG_ENTRY_SECONDS) return OVER_TEN
   if (x.overlaps) return 'Overlaps another entry'
   return null
 }

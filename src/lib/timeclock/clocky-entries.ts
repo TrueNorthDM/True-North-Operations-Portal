@@ -15,7 +15,7 @@ import { entrySeconds } from './clocky-panel'
 import { clientOf, dayLabel, initials, localDate, timeLabel, zoneAbbr } from './format'
 import { clientFolder } from './invoices-data'
 import { formatDuration, recordedSeconds } from './rounding'
-import { attentionReason, missingFields, offeredOn, overlapsAmong } from './entry-rules'
+import { attentionReason, blocksSubmit, missingFields, offeredOn, overlapsAmong } from './entry-rules'
 import { historyLines, type AuditRow } from './history'
 import { holidaysBetween, offDays } from './time-off'
 import { reportActivity } from './structure-2026'
@@ -480,7 +480,8 @@ export async function loadPeriodSummary(v: Viewer, personId: string, now: Date, 
     const w = new Date(`${d}T00:00:00Z`).getUTCDay()
     if (w > 0 && w < 6 && !entries.some(e => e.entry_date === d)) noTime.push(dayLabel(d))
   }
-  const attention = attentionOrder(work.filter(r => r.attention)).map(r => attentionItem(r, false))
+  // What stops the send; an entry over 10 hours only warns, and its approver sees it (blocksSubmit).
+  const attention = attentionOrder(work.filter(r => blocksSubmit(r.attention))).map(r => attentionItem(r, false))
   const running = work.some(r => r.running)
   const mine = (subs.get(personId) ?? []).find(s => s.start === period.start && s.end === period.end)
   const done = isSent(mine?.state)

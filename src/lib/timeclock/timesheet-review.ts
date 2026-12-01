@@ -30,6 +30,7 @@ import type { EntryView } from './clocky-types'
 import { loadInvoiceCheck, type InvoiceCheck } from './invoice-check-data'
 import { loadInvoiceRecord, RECORD_ZONE, type InvoiceRecordView } from './invoice-record'
 import { recordPages } from '@/lib/pdf/invoice-pages'
+import { LONG_ENTRY_SECONDS } from './entry-rules'
 
 export type ReviewTone = 'ok' | 'warn' | 'bad' | 'neu' | 'teal'
 export type StepState = 'done' | 'now' | 'bad' | 'later'
@@ -325,6 +326,10 @@ function hoursOf(views: readonly ReviewView[], extraHours: number, allowance: Pa
     attention.push(e.autoOut!.confirmed
       ? { text: `${dayLabel(e.date)}: the clock stopped by itself. End time confirmed, ${e.end ? timeLabel(e.end, zone) : ''}.`, dot: '#a3aebb' }
       : { text: `${dayLabel(e.date)}: the clock stopped by itself and the end time was never confirmed.`, dot: '#d4a017' })
+  }
+  // Over 10 hours does not stop the send (Saheed, owner, 1 December 2026): the approver sees each one.
+  for (const e of work.filter(x => x.seconds > LONG_ENTRY_SECONDS)) {
+    attention.push({ text: `${dayLabel(e.date)}: one entry of ${hm(e.seconds)}${e.start && e.end ? `, ${timeLabel(e.start, zone)} to ${timeLabel(e.end, zone)}` : ''} (over 10 hours).`, dot: '#d4a017' })
   }
 
   // Time entries, by day, with the time off the clock between them.
