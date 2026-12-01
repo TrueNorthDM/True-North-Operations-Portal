@@ -11,6 +11,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { compareInvoice, invoiceDetails, type CompareInput, type Comparison, type InvoiceDetails, type MadeBy } from './contractor-invoice'
 import { hoursByClient } from './invoices-data'
 import { loadPayTerms } from './pay-terms'
+import { statedHoursMeant } from './contractor-invoice-rules'
 
 /** How a reimbursement is named on the check: its receipt number, else its purpose. */
 export const reimbursementLabel = (r: { receipt_number: string | null; id: number; purpose: string }): string =>
@@ -92,7 +93,8 @@ async function checkOrThrow(invoiceId: number, now: Date): Promise<InvoiceCheck 
     invoice: {
       madeBy,
       byClient: [...byClient].map(([client, seconds]) => ({ client, seconds })),
-      hours: madeBy === 'own_file' ? (inv.stated_hours == null ? null : Number(inv.stated_hours)) : builderHours,
+      // "40.15" written for 40h 15m (Benjamin, November 2026) reads as they meant it (statedHoursMeant).
+      hours: madeBy === 'own_file' ? statedHoursMeant(inv.stated_hours == null ? null : Number(inv.stated_hours), timesheet.reduce((n, c) => n + c.seconds, 0) / 3600) : builderHours,
       total: Number(inv.total),
       reimbursements: rmb.filter(r => onIt.has(r.id)).map(reimbursementLabel),
     },
@@ -101,7 +103,7 @@ async function checkOrThrow(invoiceId: number, now: Date): Promise<InvoiceCheck 
   const details = invoiceDetails({
     ...input,
     lines: lines.map(l => ({ kind: l.kind, client: l.client, description: l.description, hoursSeconds: l.hours_seconds, rate: l.rate == null ? null : Number(l.rate), amount: Number(l.amount) })),
-    stated: { theirNumber: inv.their_number, hours: inv.stated_hours == null ? null : Number(inv.stated_hours), total: inv.stated_total == null ? null : Number(inv.stated_total), covers: inv.covers },
+    stated: { theirNumber: inv.their_number, hours: input.invoice.madeBy === 'own_file' ? input.invoice.hours : inv.stated_hours == null ? null : Number(inv.stated_hours), total: inv.stated_total == null ? null : Number(inv.stated_total), covers: inv.covers },
     confirmed: inv.confirmed_text,
   }, cmp)
   return { ...cmp, madeBy, details }

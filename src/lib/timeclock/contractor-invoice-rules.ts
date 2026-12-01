@@ -399,3 +399,50 @@ export function invoiceDetails(x: DetailsInput, cmp: Comparison = compareInvoice
   return { kind, facts, lines, checks: [], total, note: null, confirmed: x.confirmed }
 }
 
+
+// ── Hours as people type them (Benjamin, owner, 1 December 2026) ────────────
+
+/**
+ * The hours someone typed, in hours: "40.25" and "40,25" as decimals, and
+ * "40:15", "40h 15m", "40h15" or "40h" as hours and minutes. Benjamin wrote
+ * "40.15" for 40 hours 15 minutes, which as a decimal is 40h 09m: the field
+ * now takes the clock form too and says how it read the number (hoursWords).
+ * Null when it is not a number of hours. Pure.
+ */
+export function parseHours(text: string): number | null {
+  const s = text.trim().toLowerCase().replace(/\s+/g, ' ')
+  if (!s) return null
+  const clock = /^(\d{1,4}):([0-5]?\d)$/.exec(s)
+  if (clock) return Number(clock[1]) + Number(clock[2]) / 60
+  const hm = /^(\d{1,4}(?:[.,]\d+)?) ?h(?:ours?|rs?)?(?: ?(\d{1,2}) ?m(?:in(?:utes?)?)?)?$/.exec(s) ?? /^(\d{1,4}) ?h ?(\d{1,2})$/.exec(s)
+  if (hm) {
+    const m = hm[2] ? Number(hm[2]) : 0
+    return m < 60 ? Number(hm[1].replace(',', '.')) + m / 60 : null
+  }
+  const dec = /^\d{1,4}(?:[.,]\d+)?$/.test(s) ? Number(s.replace(',', '.')) : NaN
+  return Number.isFinite(dec) ? dec : null
+}
+
+/** "40h 15m": hours in words, to the minute, so the person sees how their number was read. Pure. */
+export function hoursWords(hours: number): string {
+  const m = Math.round(hours * 60)
+  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
+}
+
+/**
+ * The hours stated on someone's own invoice, read the way they meant them.
+ * Written before the field took "40:15", "40.15" meant 40 hours 15 minutes
+ * (Benjamin, November 2026): when the decimal reading differs from the
+ * timesheet and the hours.minutes reading is exactly the timesheet's, the
+ * hours.minutes reading is the one. Anything else is kept as typed. Pure.
+ */
+export function statedHoursMeant(stated: number | null, timesheetHours: number): number | null {
+  if (stated == null) return null
+  const same = (a: number, b: number) => Math.abs(a - b) < 1 / 120
+  if (same(stated, timesheetHours)) return stated
+  const whole = Math.trunc(stated)
+  const minutes = Math.round((stated - whole) * 100)
+  if (minutes >= 60 || Math.abs((stated - whole) * 100 - minutes) > 1e-6) return stated
+  const clock = whole + minutes / 60
+  return same(clock, timesheetHours) ? clock : stated
+}

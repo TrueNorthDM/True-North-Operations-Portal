@@ -23,7 +23,7 @@ import { CHECKBOX, INPUT } from '@/lib/ui/fields'
 import { ERROR_BOX } from '@/lib/ui/feedback'
 import { CARD, CARD_TITLE, FIELD_LABEL, SECTION_TITLE } from '@/lib/ui/type'
 import { usd } from '@/lib/timeclock/invoice-doc'
-import { AMOUNT_NOTE, RATE_NOTE, builderProblem, confirmText, fixedLine, lineAmount, linesAtFileRate, linesFromTimesheet, missingOnFile, payOnFile, type BuilderLine, type MadeBy, type PayOnFile } from '@/lib/timeclock/contractor-invoice-rules'
+import { AMOUNT_NOTE, RATE_NOTE, builderProblem, hoursWords, parseHours, confirmText, fixedLine, lineAmount, linesAtFileRate, linesFromTimesheet, missingOnFile, payOnFile, type BuilderLine, type MadeBy, type PayOnFile } from '@/lib/timeclock/contractor-invoice-rules'
 import type { InvoiceToSend } from '@/lib/timeclock/send-invoice-data'
 import type { SendInvoiceData } from '@/lib/timeclock/send-invoice-data'
 import { reimbursementsFor } from '@/lib/timeclock/send-invoice-reimbursements'
@@ -37,7 +37,7 @@ const n = (s: string): number | null => (s.trim() === '' || !Number.isFinite(Num
 const hm = (seconds: number) => `${Math.floor(seconds / 3600)}h ${String(Math.round(seconds / 60) % 60).padStart(2, '0')}m`
 /** The line as billed: the rate or amount on file, never typed. */
 const toLine = (r: Row, pay: PayOnFile): BuilderLine => {
-  const typed: BuilderLine = { description: r.description, client: r.client, hours: n(r.hours), rate: null, amount: null }
+  const typed: BuilderLine = { description: r.description, client: r.client, hours: parseHours(r.hours), rate: null, amount: null }
   const billed = linesAtFileRate([typed], pay)
   return 'error' in billed ? typed : billed.lines[0]
 }
@@ -103,7 +103,7 @@ export function SendMyInvoice({ data, start: initial }: { data: SendInvoiceData;
   const fillFromTimesheet = () => setRows(timesheetRows(period, data))
 
   const problem = mode === 'builder' ? (missing ?? builderProblem(lines))
-    : mode === 'own_file' ? (!pdf ? 'Choose the PDF of your invoice.' : !(n(total) ?? 0) ? 'Write the total on your invoice.' : !fixed && !(n(hours) ?? 0) ? 'Write the hours on your invoice.' : null)
+    : mode === 'own_file' ? (!pdf ? 'Choose the PDF of your invoice.' : !(n(total) ?? 0) ? 'Write the total on your invoice.' : !fixed && !(parseHours(hours) ?? 0) ? 'Write the hours on your invoice, as 40.25 or 40:15.' : null)
       : 'Choose how you send your invoice.'
   const ready = !problem && confirmed && !busy
 
@@ -114,7 +114,7 @@ export function SendMyInvoice({ data, start: initial }: { data: SendInvoiceData;
       const fd = new FormData()
       fd.set('data', JSON.stringify({
         start, madeBy: mode, confirmed, reimbursementIds: rmb,
-        ...(mode === 'own_file' ? { theirNumber, statedHours: n(hours), statedTotal: n(total), covers } : { lines: lines.map(l => ({ description: l.description, client: l.client, hours: l.hours })) }),
+        ...(mode === 'own_file' ? { theirNumber, statedHours: parseHours(hours), statedTotal: n(total), covers } : { lines: lines.map(l => ({ description: l.description, client: l.client, hours: l.hours })) }),
       }))
       if (mode === 'own_file' && pdf) fd.set('own_pdf', pdf)
       const res = await fetch('/api/clocky/send-invoice', { method: 'POST', body: fd })
@@ -183,7 +183,14 @@ export function SendMyInvoice({ data, start: initial }: { data: SendInvoiceData;
                 )}
                 <div className={`grid grid-cols-1 ${fixed ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-3`}>
                   <label className="flex flex-col gap-1.5"><span className={FIELD_LABEL}>Your invoice number</span><input value={theirNumber} onChange={e => setTheirNumber(e.target.value)} maxLength={60} className={INPUT} /></label>
-                  {!fixed && <label className="flex flex-col gap-1.5"><span className={FIELD_LABEL}>Hours on it</span><input value={hours} onChange={e => setHours(e.target.value)} inputMode="decimal" placeholder="0.00" className={`${INPUT} tabular-nums`} /></label>}
+                  {!fixed && (
+                    <label className="flex flex-col gap-1.5">
+                      <span className={FIELD_LABEL}>Hours on it</span>
+                      <input value={hours} onChange={e => setHours(e.target.value)} placeholder="40.25 or 40:15" className={`${INPUT} tabular-nums`} />
+                      {/* How the number was read (Benjamin, 1 December 2026: "40.15" meant 40h 15m, and reads as 40h 09m). */}
+                      {hours.trim() && <span className={`text-[12px] font-semibold ${parseHours(hours) == null ? 'text-[#c8323d]' : 'text-tn-teal'}`}>{parseHours(hours) == null ? 'Write it as 40.25 or 40:15' : `= ${hoursWords(parseHours(hours)!)}`}</span>}
+                    </label>
+                  )}
                   <label className="flex flex-col gap-1.5"><span className={FIELD_LABEL}>Total (USD)</span><input value={total} onChange={e => setTotal(e.target.value)} inputMode="decimal" placeholder="0.00" className={`${INPUT} tabular-nums`} /></label>
                 </div>
                 {fixed && <label className="flex flex-col gap-1.5"><span className={FIELD_LABEL}>What it covers (optional)</span><input value={covers} onChange={e => setCovers(e.target.value)} maxLength={500} className={INPUT} /></label>}
@@ -224,7 +231,7 @@ export function SendMyInvoice({ data, start: initial }: { data: SendInvoiceData;
                             placeholder={`Client, ${period.label}`} className={`${INPUT} col-span-1`} />
                           <button type="button" aria-label={`Remove line ${i + 1}`} onClick={() => setRows(xs => (xs.length > 1 ? xs.filter(x => x.key !== r.key) : [blank(next())]))}
                             className="sm:order-last border-0 bg-transparent text-muted text-[18px] cursor-pointer hover:text-[#c8323d]">×</button>
-                          <input aria-label={`Line ${i + 1}, hours`} value={r.hours} onChange={e => setRow(r.key, { hours: e.target.value })} inputMode="decimal" placeholder="Hours" className={`${INPUT} text-right tabular-nums`} />
+                          <input aria-label={`Line ${i + 1}, hours`} title={r.hours.trim() && parseHours(r.hours) != null ? `= ${hoursWords(parseHours(r.hours)!)}` : 'Hours, as 40.25 or 40:15'} value={r.hours} onChange={e => setRow(r.key, { hours: e.target.value })} placeholder="Hours" className={`${INPUT} text-right tabular-nums`} />
                           <span aria-label={`Line ${i + 1}, rate`} className="text-right text-tn-ink tabular-nums">{pay.kind === 'hourly' && pay.rate != null ? usd(pay.rate) : '-'}</span>
                           <span className="text-right font-bold text-tn-ink tabular-nums">{amt == null ? '-' : usd(amt)}</span>
                         </div>
