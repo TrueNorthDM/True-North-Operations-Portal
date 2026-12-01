@@ -8,7 +8,7 @@ import { RMB_CHANGED, rmbVersion } from '@/lib/timeclock/reimbursement-reports'
 let fake = fakeDb({})
 let canMoney = true
 let finance: string[] = []
-const route = { personId: 'ana', isContractor: true, paysAs: 'hourly', reportsTo: 'dave' }
+const route: { personId: string; isContractor: boolean; paysAs: string; reportsTo: string } = { personId: 'ana', isContractor: true, paysAs: 'hourly', reportsTo: 'dave' }
 
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }))
 vi.mock('@/lib/auth/view-as-server', () => ({ getViewAs: async () => null }))
@@ -145,6 +145,9 @@ describe('decideReimbursementReport', () => {
 describe('an invoice check that could not be read is a refusal, never a pass', () => {
   const UNREAD = 'The invoice check could not be read. Try again in a moment.'
 
+  // An invoice alone is someone paid a fixed amount's (an hourly one goes with the timesheet, 1 December 2026).
+  beforeEach(() => { route.paysAs = 'fixed_no_timesheet' })
+
   it('decideInvoice', async () => {
     readInvoiceCheck.mockResolvedValue({ ok: true, check: null })
     fake = fakeDb({ invoices: [{ id: 5, number: 'INV-2026-150', person_id: 'ana', state: 'waiting', kind: 'fixed_no_timesheet', source: null, total: 1000, period_start: '2026-10-01', period_end: '2026-10-31' }] })
@@ -167,5 +170,15 @@ describe('an invoice check that could not be read is a refusal, never a pass', (
     fake = fakeDb({ invoices: [{ id: 5, number: 'INV-2026-150', person_id: 'ana', state: 'waiting', kind: 'fixed_no_timesheet', source: null, total: 1000, period_start: '2026-10-01', period_end: '2026-10-31' }] })
     expect((await decideInvoice({ id: 5, decision: 'approve' })).ok).toBe(true)
     expect(fake.db.invoices[0].state).toBe('approved')
+  })
+
+  it('an invoice alone is never approved for someone paid by the hour (owner, 1 December 2026)', async () => {
+    route.paysAs = 'hourly'
+    readInvoiceCheck.mockResolvedValue({ ok: true, check: { matches: true, summary: '' } })
+    fake = fakeDb({ invoices: [{ id: 5, number: 'INV-2026-150', person_id: 'ana', state: 'waiting', kind: 'fixed_no_timesheet', source: 'form_fixed', total: 1000, period_start: '2026-10-01', period_end: '2026-10-31' }] })
+    const r = await decideInvoice({ id: 5, decision: 'approve' })
+    expect(r.ok).toBe(false)
+    expect(fake.db.invoices[0].state).toBe('waiting')
+    route.paysAs = 'hourly'
   })
 })

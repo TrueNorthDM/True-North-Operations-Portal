@@ -752,6 +752,9 @@ export async function reopenTimesheet(input: { id: number; reason: string }): Pr
  * it (their decision is the invoice's, so their receipts go to Drive), and its
  * sender hears the answer by email.
  */
+/** Why an invoice alone is not approved for someone paid by the hour (owner, 1 December 2026). */
+const HOURLY_INVOICE_WAITS = 'This person is paid by the hour, so the invoice is approved with their timesheet, after their Team Leader approves the hours. Send it back and ask them to send the invoice from their timesheet.'
+
 export async function decideInvoice(input: { id: number; decision: 'approve' | 'return'; note?: string }): Promise<Result<{ toast: string }>> {
   const v = await decider()
   if (isFail(v)) return v
@@ -767,6 +770,10 @@ export async function decideInvoice(input: { id: number; decision: 'approve' | '
     if (input.decision === 'return' && !note) return fail(REASON_REQUIRED)
     const at = new Date().toISOString()
     const approve = input.decision === 'approve'
+    // An invoice is never approved before the timesheet, for whoever has one (owner, 1 December 2026:
+    // Samuel's and Hosea's form invoices were approved before their Team Leaders approved the hours).
+    // Someone paid by the hour records hours: their invoice goes with the timesheet, after the hours.
+    if (approve && route.isContractor && route.paysAs === 'hourly') return fail(HOURLY_INVOICE_WAITS)
     // A fixed amount sent from the portal is checked against the amount on file (4 November 2026); one that
     // does not match is approved only with a reason. The form's invoices have no amount on file to check.
     if (approve && !inv.source) {

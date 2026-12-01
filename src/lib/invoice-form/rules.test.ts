@@ -442,3 +442,22 @@ describe('a fixed amount is for people paid a fixed amount (owner, 1 December 20
     expect(route.indexOf('HOURLY_SENDS_TIMESHEET(monthName)')).toBeLessThan(route.indexOf('createUploadClient()'))
   })
 })
+
+describe('the public form tells someone paid by the hour to use the portal (owner, 1 December 2026)', () => {
+  it('shows the portal steps instead of the form, as soon as it knows who they are', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const page = readFileSync(join(__dirname, '../../app/send/page.tsx'), 'utf8')
+    const form = readFileSync(join(__dirname, '../../components/invoice-form/SendInvoice.tsx'), 'utf8')
+    expect(page).toMatch(/const hourly = !!terms\?\.route\.isContractor && terms\.paysAs === 'hourly'/)
+    expect(page).toMatch(/usePortal: hourly \? \{ href: '\/clocky-hours' \} : null/)
+    expect(form).toMatch(/if \(ctx\?\.usePortal\) return <UsePortal/)
+    expect(form).toMatch(/Submit your timesheet for the month\./)
+  })
+  it('an invoice alone is never approved for someone paid by the hour', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const actions = readFileSync(join(__dirname, '../../app/(app)/clocky-hours/approvals/actions.ts'), 'utf8')
+    expect(actions).toMatch(/if \(approve && route\.isContractor && route\.paysAs === 'hourly'\) return fail\(HOURLY_INVOICE_WAITS\)/)
+  })
+})

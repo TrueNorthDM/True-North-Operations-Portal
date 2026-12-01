@@ -63,6 +63,11 @@ export interface SendContext {
   defaultMonth: string
   /** The sentence they tick, each way, with MONTH_SLOT where the month goes (confirmText, on the server). */
   confirm: Record<MadeBy, string>
+  /**
+   * Paid by the hour (owner, 1 December 2026): this form is not for them. Their invoice goes in the
+   * portal, with their timesheet, after their Team Leader approves the hours. Set, the form is not shown.
+   */
+  usePortal?: { href: string } | null
 }
 
 type Fail = { ok: false; error: string }
@@ -96,6 +101,33 @@ function Frame({ crumb, title, children }: { crumb: string; title: string; child
 }
 
 /** While North Time is closed: the form says so and takes nothing. */
+/**
+ * Someone paid by the hour reached the public form (owner, 1 December 2026): it is not for them, and
+ * says so as soon as it knows who they are. Their timesheet first, then the invoice, both in the portal.
+ */
+function UsePortal({ api, name, href }: { api: SendApi; name: string; href: string }) {
+  const router = useRouter()
+  const first = name.split(' ')[0]
+  const notMe = async () => { try { await api.forgetDevice() } finally { router.refresh() } }
+  return (
+    <Frame crumb="True North · Send an invoice" title="Send your invoice in the portal">
+      <div className="flex flex-col gap-3.5 text-[14px] leading-[1.55] text-foreground">
+        <p className="m-0 font-semibold text-tn-ink">{first ? `Hi ${first}. ` : ''}You are paid by the hour, so you can&apos;t use this form. Your invoice goes in the portal, together with your timesheet.</p>
+        <ol className="m-0 pl-5 flex flex-col gap-1.5">
+          <li>Sign in to the portal and open <b>North Time &gt; Time entries</b>.</li>
+          <li>Submit your timesheet for the month.</li>
+          <li>Right after, the portal asks for your invoice: upload your own PDF, or build it there from your hours.</li>
+        </ol>
+        <p className="m-0 text-[13px] text-muted">Your Team Leader approves your hours first, and then your invoice is approved. This form is only for people paid a fixed amount.</p>
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          <a href={href} className={BTN_MAIN}>Open the portal</a>
+          <button type="button" onClick={() => void notMe()} className={LINK}>Not you? Use another email</button>
+        </div>
+      </div>
+    </Frame>
+  )
+}
+
 export function SendClosed() {
   return (
     <Frame crumb="True North · Send an invoice" title="Not open yet">
@@ -692,6 +724,7 @@ export function SendInvoice({ ctx, api }: { ctx: SendContext | null; api: SendAp
   const [codeFor, setCodeFor] = useState<string | null>(null)
   const [sent, setSent] = useState<{ number: string | null; email: string; madeBy: MadeBy; sentAt: string } | null>(null)
   if (sent) return <ThankYou {...sent} />
+  if (ctx?.usePortal) return <UsePortal api={api} name={ctx.found?.name ?? ''} href={ctx.usePortal.href} />
   if (ctx) return <InvoicePage api={api} ctx={ctx} kind={kind} setKind={setKind} startName={name} onSent={r => { setSent(r); window.scrollTo({ top: 0 }) }} />
   if (codeFor) return <CheckEmail api={api} email={codeFor} onBack={() => setCodeFor(null)} onDone={() => { setCodeFor(null); router.refresh() }} />
   return <WhoAreYou api={api} kind={kind} setKind={setKind} name={name} setName={setName} onSent={setCodeFor} />

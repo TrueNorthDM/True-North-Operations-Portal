@@ -6,7 +6,7 @@
 
 import type { Metadata } from 'next'
 import { northTimeOpen } from '@/lib/timeclock/north-time-lock'
-import { loadInvoiceSettings } from '@/lib/timeclock/pay-terms'
+import { loadInvoiceSettings, loadPayTerms } from '@/lib/timeclock/pay-terms'
 import { loadClients } from '@/lib/timeclock/requests-data'
 import { toAddressForm } from '@/lib/address'
 import { confirmText } from '@/lib/timeclock/contractor-invoice'
@@ -28,7 +28,11 @@ export default async function SendPage() {
     const rates = ratesFor(companyRates(settings), sender ? await ownRates(sender.personId) : null)
     const address = toAddressForm(sender?.address)
     const today = formToday()
+    // Paid by the hour: the form is not theirs (owner, 1 December 2026); their invoice goes with the timesheet, in the portal.
+    const terms = sender ? (await loadPayTerms([sender.personId])).get(sender.personId) : null
+    const hourly = !!terms?.route.isContractor && terms.paysAs === 'hourly'
     ctx = {
+      usePortal: hourly ? { href: '/clocky-hours' } : null,
       email,
       // Only what is theirs: their own name and address, never anyone else's.
       found: sender ? { name: sender.name, address } : null,
