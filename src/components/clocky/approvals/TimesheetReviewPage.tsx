@@ -105,10 +105,12 @@ export function TimesheetReviewPage({ review: r, api, initial }: {
   const a = r.act
   const noteNeeded = (!!a.overWarn || !!a.needsReason) && !note.trim()
   const si = r.sentInvoice ?? null
-  const hasTabs = r.kind === 'timesheet'
+  // An invoice with no timesheet still shows the time entries recorded for its period (owner, 1 December 2026).
+  const hasTabs = r.kind === 'timesheet' || r.entryCount > 0
+  const invoiceOnly = !!r.noTimesheet && !r.entryCount
   const first = r.who.split(' ')[0]
   // On a phone one column, in the same order (owner, 5 November 2026).
-  const cols = r.noTimesheet ? (r.invoice ? 'grid-cols-[minmax(0,1fr)] md:grid-cols-[minmax(0,.8fr)_minmax(0,1.2fr)]' : 'grid-cols-[minmax(0,1fr)]')
+  const cols = invoiceOnly ? (r.invoice ? 'grid-cols-[minmax(0,1fr)] md:grid-cols-[minmax(0,.8fr)_minmax(0,1.2fr)]' : 'grid-cols-[minmax(0,1fr)]')
     : r.invoice || r.payroll ? 'grid-cols-[minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_minmax(0,1.06fr)]' : 'grid-cols-[minmax(0,1fr)]'
 
   // Combined: the chosen day (or the first with time), its neighbours and its entries.
@@ -213,24 +215,31 @@ export function TimesheetReviewPage({ review: r, api, initial }: {
 
       {(!hasTabs || tab === 'sum') && (
         <div className={`grid ${cols} gap-[18px] items-start`}>
-          {r.noTimesheet ? (
+          {invoiceOnly ? (
             <div className={`${CARD} px-[22px] py-5 flex flex-col gap-3.5 min-w-0`}>
               <span className="font-(family-name:--font-display) font-extrabold text-[18px] text-tn-ink">No timesheet</span>
               {person}
-              {r.noTimesheet.map(l => (
+              {(r.noTimesheet ?? []).map(l => (
                 <div key={l} className="flex gap-[9px] text-[13px] text-foreground leading-normal"><span className="flex-none w-[7px] h-[7px] rounded-full bg-tn-teal mt-[7px]" /><span className="[text-wrap:pretty]">{l}</span></div>
               ))}
-              <div className="text-[12px] text-tn-teal font-semibold bg-tn-teal-soft rounded-[10px] px-[11px] py-[9px]">Pays as &quot;Fixed monthly, no timesheet&quot; in Rates &amp; Costs.</div>
+              {r.payLine && <div className="text-[12px] text-tn-teal font-semibold bg-tn-teal-soft rounded-[10px] px-[11px] py-[9px]">{r.payLine}</div>}
             </div>
           ) : (
             <div className={`${CARD} px-[22px] py-5 flex flex-col gap-[18px] min-w-0`}>
               <div className="flex items-center justify-between gap-2.5">
-                <span className="font-(family-name:--font-display) font-extrabold text-[18px] text-tn-ink">Timesheet</span>
+                <span className="font-(family-name:--font-display) font-extrabold text-[18px] text-tn-ink">{r.noTimesheet ? 'Time entries' : 'Timesheet'}</span>
                 <button type="button" onClick={() => setTab('entries')} className="inline-flex items-center gap-1.5 border-0 bg-transparent p-0 cursor-pointer text-[12.5px] font-bold text-tn-teal hover:text-tn-ink">
                   See the time entries<Svg d="M9 6l6 6-6 6" size={13} stroke="currentColor" sw={2.4} />
                 </button>
               </div>
               {person}
+              {r.hoursNote && (
+                <div className="flex flex-col gap-1.5 border border-[#f0e2a8] bg-[#fdf8e7] rounded-[12px] px-3.5 py-3">
+                  <span className="text-[13px] text-[#8a6d1a] font-semibold leading-[1.45] [text-wrap:pretty]">{r.hoursNote}</span>
+                  {r.noTimesheet?.slice(1).map(l => <span key={l} className="text-[12.5px] text-foreground leading-[1.45]">{l}</span>)}
+                  {r.payLine && <span className="text-[12px] text-tn-teal font-semibold">{r.payLine}</span>}
+                </div>
+              )}
               <div className="grid grid-cols-3 gap-2.5">
                 {r.stats.map(c => (
                   <div key={c.label} className="bg-subtle rounded-[12px] px-[13px] py-[11px] flex flex-col gap-1 min-w-0">

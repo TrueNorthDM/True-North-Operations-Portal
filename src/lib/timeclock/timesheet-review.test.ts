@@ -66,6 +66,24 @@ describe('the 6C page (buildReview)', () => {
     expect(buildReview(src({ me: 'p', level: 'user' }))!.invoice?.number).toBe('INV-2026-0143')
   })
 
+  it('an invoice with no timesheet still shows the time entries recorded for its period (owner, 1 December 2026)', () => {
+    const base = src({})
+    const formInv = { ...base.inv!, submission_id: null, kind: 'fixed_no_timesheet', source: 'form_fixed' } as unknown as Src['inv']
+    const r = buildReview({ ...base, sub: null, inv: formInv })!
+    expect(r.entryCount).toBe(10)
+    expect(r.totalText).not.toBe('')
+    expect(r.stats[0].label).toBe('Total recorded')
+    expect(r.hoursNote).toMatch(/Timesheet not sent/)
+    expect(r.noTimesheet?.[0]).toMatch(/did not send the October timesheet/)
+    // What Rates & Costs really says, never "Fixed monthly, no timesheet" by default.
+    expect(r.payLine).toBe('Pays as "Hourly" in Rates & Costs.')
+    // No entries at all: the invoice alone, and it says so.
+    const none = buildReview({ ...base, sub: null, inv: formInv, views: [] })!
+    expect(none.entryCount).toBe(0)
+    expect(none.hoursNote).toBeNull()
+    expect(none.noTimesheet?.[0]).toMatch(/recorded no time entries/)
+  })
+
   it('one step for the invoice approver: Approve both, with the invoice', () => {
     const r = buildReview(src({}))!
     expect(r.act.kind).toBe('both')

@@ -90,8 +90,12 @@ export interface TimesheetReview {
   entryClients: { client: string; color: string; count: number }[]
   entryCount: number
   totalText: string
-  // Fixed, no timesheet
+  // An invoice with no timesheet behind it
   noTimesheet: string[] | null
+  /** Over the hours of an invoice with no timesheet: they were recorded, the timesheet was not sent. */
+  hoursNote: string | null
+  /** How Rates & Costs says they are paid, as the invoice-only card shows it. */
+  payLine: string | null
   // Money (seesMoney: the person, Super Admins, Finance)
   invoice: InvoiceDocView | null
   previous: { title: string; rows: { per: string; hrs: string; amt: string; st: string; stTone: ReviewTone; current: boolean }[]; diff: string } | null
@@ -193,7 +197,8 @@ export async function gatherReview(v: Viewer, kind: 'timesheet' | 'invoice', id:
   const p = dir.people.get(personId)
   const team = p?.teamId ? dir.teams.get(p.teamId) : undefined
   const [views, extra, invLines, prevData] = await Promise.all([
-    sub ? loadPeriodViews(v, personId, start, end, now) : Promise.resolve([] as EntryView[]),
+    // An invoice alone still shows the period's time entries beside it (owner, 1 December 2026).
+    loadPeriodViews(v, personId, start, end, now),
     loadApprovedExtra([personId], start, end),
     inv ? linesOf(inv.id) : Promise.resolve([] as LineRow[]),
     inv ? c.from('invoices').select('id, total, state, period_start, period_end, paid_on').eq('person_id', personId).lt('period_start', inv.period_start).order('period_start', { ascending: false }).limit(2).then(r => rowsOf(r, 'The last invoices could not be read')) : Promise.resolve([]),
@@ -254,86 +259,27 @@ export function sentLineOf(i: { id: number }, info: SendInfo | null | undefined,
   return { sentLine: `Sent by ${by} on ${noYear(stampLabel(info.sent_at, zone))} · ${how}${from}`, ownPdfHref: info.own_pdf_path ? `/clocky-hours/invoices/${i.id}/own-pdf` : null }
 }
 
-/** Builds the page from its source: pure. */
-export function buildReview(src: ReviewSource): TimesheetReview | null {
-  const { viewer: v, sub, inv, settings, terms: t, now } = src
-  const personId = sub?.person_id ?? inv!.person_id
-  const start = sub?.tc_periods?.start_date ?? inv!.period_start
-  const end = sub?.tc_periods?.end_date ?? inv!.period_end
-  const route = t.route
-  const me = v.personId
-  const isLead = v.level === 'team_leader'
-  const hb = hoursApprover(route, settings)
-  // An invoice alone (no timesheet) from the invoice form follows the form's rule (migration 147).
-  const ib = !sub && inv ? loneInvoiceApprover(route, settings, inv.source) : invoiceApprover(route, settings)
-  // Who opens it: the person, whoever decides it, whoever sees every approval (ck-approvals-all), Finance, and a Team Leader of the person's team.
-  const ledHere = !!src.person.teamId && v.ledTeamIds.has(src.person.teamId)
-  if (!(v.can('ck-approvals-all') || me === personId || me === hb || me === ib || ledHere || settings.finance.includes(me))) return null
-  // Money by the one rule, nothing else: deciding the invoice does not show its amount (owner, 5 November 2026).
-  const money = seesMoney({ can: v.can, personId: me }, personId, settings)
-  const nameOf = (pid: string | null) => (pid ? src.names[pid] ?? 'Someone' : 'Nobody yet')
-  const youOr = (pid: string | null) => (pid && pid === me ? 'you' : nameOf(pid))
-  const who = nameOf(personId)
-  const first = who.split(' ')[0]
-  const team = src.person.team
-  const zone = src.person.zone
-  const zoneCity = (zone.split('/').pop() ?? zone).replace(/_/g, ' ')
-  const period = periodLabel({ start, end })
-  const ratePart = money ? (t.paysAs === 'hourly' ? (t.hourlyRate ? ` · ${usd(t.hourlyRate)}/h` : '') : t.fixedAmount ? ` · fixed ${usd(t.fixedAmount)} a month` : '') : ''
+/** "Pays as "Hourly" in Rates & Costs.": what is really set there, never assumed (owner, 1 December 2026). */
+export function payLineOf(paysAs: PayTerms['paysAs']): string {
+  const label = paysAs === 'hourly' ? 'Hourly' : paysAs === 'fixed_monthly' ? 'Fixed monthly' : paysAs === 'fixed_no_timesheet' ? 'Fixed monthly, no timesheet' : null
+  return label ? `Pays as "${label}" in Rates & Costs.` : 'Pays as: not set in Rates & Costs.'
+}
 
-  // ── Fixed, no timesheet: the invoice alone ────────────────────────────────
-  if (!sub) {
-    const i = inv!
-    const st: TimesheetState | 'approved' | 'returned' = i.state === 'waiting' ? 'submitted' : i.state === 'draft' ? 'returned' : 'approved'
-    const done = st !== 'submitted'
-    const canBoth = !done && me === ib && me !== personId
-    const invoiceView = money ? withRecord(invoiceDocOf(i, src.invLines, period.full), src.record, src.sendInfo) : null
-    const form = !!i.source
-    const result = st === 'approved'
-      ? { text: `Approved by ${youOr(i.approved_by)}, ${noYear(stampLabel(i.approved_at!, v.zone))}. ${i.number} waits for Finance to pay it.`, tone: 'ok' as const, icon: 'check' as const }
-      : st === 'returned' ? { text: `Sent back: the invoice is back to Draft.`, tone: 'bad' as const, icon: 'undo' as const } : null
-    return {
-      id: i.id, kind: 'invoice', personId, who, initials: initialsOf(who), team, zoneCity,
-      title: `${who}, ${period.full}`,
-      state: { label: st === 'approved' ? 'Approved' : st === 'returned' ? 'Sent back' : 'Waiting for approval', tone: st === 'approved' ? 'ok' : 'warn' },
-      submitted: `${form ? 'Sent through the invoice form' : 'Created by itself'}, ${dateLabel(localDate(i.created_at, v.zone))}`,
-      steps: [{ n: st === 'approved' ? '✓' : '1', label: `Invoice · ${nameOf(ib)}`, sub: st === 'approved' ? `Approved ${noYear(stampLabel(i.approved_at!, v.zone))}` : st === 'returned' ? 'Returned' : 'Waiting. No hours to approve', state: st === 'approved' ? 'done' : st === 'returned' ? 'bad' : 'now' }],
-      result, readOnly: !canBoth && !done ? `Read only. Invoice: ${nameOf(ib)}.` : null,
-      cadenceLine: form ? `Came from the invoice form, ${i.source === 'form_fixed' ? 'fixed amount' : 'deliverables'} · reports to ${nameOf(route.reportsTo)}` : `Contractor · fixed monthly, no timesheet · reports to ${nameOf(route.reportsTo)}`,
-      isContractor: true, stats: [], allowance: null, clients: [], calendar: [], attention: [], days: [], entryClients: [], entryCount: 0, totalText: '',
-      noTimesheet: form ? [
-        `${who} sent this invoice through the invoice form on ${dateLabel(localDate(i.created_at, v.zone)).replace(/, \d{4}$/, '')}, for ${period.label}. There is no timesheet behind it.`,
-        i.source === 'form_deliverables' ? 'Each line is a Monday item at its rate; an item already sent with the same kind was refused.' : 'The amount and what it covers are as the sender wrote them.',
-        invoiceView?.reimb.length ? 'Their reimbursements are on the invoice as lines, with the receipts; approving the invoice approves them.' : 'No reimbursements on it.',
-      ] : [
-        `${who} is paid a fixed amount every month and does not track time in North Time.`,
-        `This invoice was made by itself on ${dateLabel(localDate(i.created_at, v.zone)).replace(/, \d{4}$/, '')} for ${period.label} and went straight to approval. Nobody submitted anything.`,
-        invoiceView?.reimb.length ? 'Approved reimbursements are on the invoice as lines.' : 'Approved reimbursements would show here as lines on the invoice; there are none this month.',
-      ],
-      invoice: invoiceView,
-      previous: money ? previousOf(src, invoiceView!, first, 0, true) : null,
-      history: [
-        st === 'approved' ? { text: 'Approved', when: noYear(dateLabel(localDate(i.approved_at!, v.zone))), dot: '#1E9E6A' } : { text: `Waiting for ${youOr(ib)}`, when: 'Now', dot: '#F2C40A' },
-        { text: form ? `Sent through the invoice form for ${period.label}` : `Created by itself for ${period.label} (fixed monthly)`, when: noYear(dateLabel(localDate(i.created_at, v.zone))), dot: '#1E7D7F' },
-      ],
-      payroll: null,
-      act: { kind: canBoth ? 'invoice' : null, label: 'Approve invoice', barNote: 'No timesheet: approving sends the invoice to Finance. Return sends it back to Draft, with your reason.', overWarn: null, overInfo: null, returnTitle: `Return ${period.label} to ${first}?`, returnText: `${i.number} goes back to Draft. ${first} sees your reason.`, canReopen: false, reopenWarn: null,
-        needsReason: canBoth && !form && !!src.check && !src.check.matches },
-      sentInvoice: money ? (() => { const l = sentLineOf(i, src.sendInfo, nameOf, v.zone, who); return l || src.check ? { sentLine: l?.sentLine ?? '', ownPdfHref: l?.ownPdfHref ?? null, check: form ? null : src.check ?? null } : null })() : null,
-      awaitingInvoice: null,
-    }
-  }
-
-  // ── A timesheet ───────────────────────────────────────────────────────────
-  const s = sub
-  const views = src.views
+/**
+ * The hours of a period, as the Summary, Time entries and Combined tabs show
+ * them: totals, by day, by client, what needs attention, and the entries by
+ * day. One place for a sent timesheet and for an invoice with no timesheet
+ * behind it, whose hours are shown beside it all the same (owner, 1 December
+ * 2026: the invoice is always compared with the time entries).
+ */
+function hoursOf(views: readonly ReviewView[], extraHours: number, allowance: PayTerms['allowance'], start: string, end: string, zone: string, now: Date) {
   const work = views.filter(e => e.kind !== 'absence')
   const off = views.filter(e => e.kind === 'absence')
   const tot = work.reduce((n, e) => n + e.seconds, 0)
   const bill = work.filter(e => e.billable === 'yes').reduce((n, e) => n + e.seconds, 0)
-  const pre = src.extraHours
+  const pre = extraHours
   // Only where the timesheet is one window of the limit, its month or its pay period (owner, 9 November 2026).
-  const capHours = t.allowance ? hoursForPeriod(t.allowance, start, end) : null
+  const capHours = allowance ? hoursForPeriod(allowance, start, end) : null
   const over = capHours != null ? allowanceStatus(tot, capHours, pre).over : 0
 
   // By day, Monday first, the weeks around the period.
@@ -395,6 +341,92 @@ export function buildReview(src: ReviewSource): TimesheetReview | null {
     days.push({ iso: date, day: dayLabel(date), total: hm(list.reduce((n, e) => n + e.seconds, 0)), rows })
   }
   const entryClients = [...cl.keys()].map(client => ({ client, color: clientColor(client), count: work.filter(e => billedClient(e) === client).length }))
+  return { work, off, tot, bill, pre, capHours, over, ptoDay, byDay, skip, calendar, clients, attention, days, entryClients }
+}
+
+/** Builds the page from its source: pure. */
+export function buildReview(src: ReviewSource): TimesheetReview | null {
+  const { viewer: v, sub, inv, settings, terms: t, now } = src
+  const personId = sub?.person_id ?? inv!.person_id
+  const start = sub?.tc_periods?.start_date ?? inv!.period_start
+  const end = sub?.tc_periods?.end_date ?? inv!.period_end
+  const route = t.route
+  const me = v.personId
+  const isLead = v.level === 'team_leader'
+  const hb = hoursApprover(route, settings)
+  // An invoice alone (no timesheet) from the invoice form follows the form's rule (migration 147).
+  const ib = !sub && inv ? loneInvoiceApprover(route, settings, inv.source) : invoiceApprover(route, settings)
+  // Who opens it: the person, whoever decides it, whoever sees every approval (ck-approvals-all), Finance, and a Team Leader of the person's team.
+  const ledHere = !!src.person.teamId && v.ledTeamIds.has(src.person.teamId)
+  if (!(v.can('ck-approvals-all') || me === personId || me === hb || me === ib || ledHere || settings.finance.includes(me))) return null
+  // Money by the one rule, nothing else: deciding the invoice does not show its amount (owner, 5 November 2026).
+  const money = seesMoney({ can: v.can, personId: me }, personId, settings)
+  const nameOf = (pid: string | null) => (pid ? src.names[pid] ?? 'Someone' : 'Nobody yet')
+  const youOr = (pid: string | null) => (pid && pid === me ? 'you' : nameOf(pid))
+  const who = nameOf(personId)
+  const first = who.split(' ')[0]
+  const team = src.person.team
+  const zone = src.person.zone
+  const zoneCity = (zone.split('/').pop() ?? zone).replace(/_/g, ' ')
+  const period = periodLabel({ start, end })
+  const ratePart = money ? (t.paysAs === 'hourly' ? (t.hourlyRate ? ` · ${usd(t.hourlyRate)}/h` : '') : t.fixedAmount ? ` · fixed ${usd(t.fixedAmount)} a month` : '') : ''
+
+  // ── Fixed, no timesheet: the invoice alone ────────────────────────────────
+  if (!sub) {
+    const i = inv!
+    const h = hoursOf(src.views, src.extraHours, t.allowance, start, end, zone, now)
+    const hasHours = h.work.length > 0
+    const st: TimesheetState | 'approved' | 'returned' = i.state === 'waiting' ? 'submitted' : i.state === 'draft' ? 'returned' : 'approved'
+    const done = st !== 'submitted'
+    const canBoth = !done && me === ib && me !== personId
+    const invoiceView = money ? withRecord(invoiceDocOf(i, src.invLines, period.full), src.record, src.sendInfo) : null
+    const form = !!i.source
+    const result = st === 'approved'
+      ? { text: `Approved by ${youOr(i.approved_by)}, ${noYear(stampLabel(i.approved_at!, v.zone))}. ${i.number} waits for Finance to pay it.`, tone: 'ok' as const, icon: 'check' as const }
+      : st === 'returned' ? { text: `Sent back: the invoice is back to Draft.`, tone: 'bad' as const, icon: 'undo' as const } : null
+    return {
+      id: i.id, kind: 'invoice', personId, who, initials: initialsOf(who), team, zoneCity,
+      title: `${who}, ${period.full}`,
+      state: { label: st === 'approved' ? 'Approved' : st === 'returned' ? 'Sent back' : 'Waiting for approval', tone: st === 'approved' ? 'ok' : 'warn' },
+      submitted: `${form ? 'Sent through the invoice form' : 'Created by itself'}, ${dateLabel(localDate(i.created_at, v.zone))}`,
+      steps: [{ n: st === 'approved' ? '✓' : '1', label: `Invoice · ${nameOf(ib)}`, sub: st === 'approved' ? `Approved ${noYear(stampLabel(i.approved_at!, v.zone))}` : st === 'returned' ? 'Returned' : 'Waiting. No hours to approve', state: st === 'approved' ? 'done' : st === 'returned' ? 'bad' : 'now' }],
+      result, readOnly: !canBoth && !done ? `Read only. Invoice: ${nameOf(ib)}.` : null,
+      cadenceLine: form ? `Came from the invoice form, ${i.source === 'form_fixed' ? 'fixed amount' : 'deliverables'} · reports to ${nameOf(route.reportsTo)}` : `Contractor · fixed monthly, no timesheet · reports to ${nameOf(route.reportsTo)}`,
+      isContractor: true,
+      stats: hasHours ? [
+        { label: 'Total recorded', val: hm(h.tot), tone: 'ink', size: 22 },
+        { label: 'Billable', val: `${hm(h.bill)} (${h.tot ? Math.round((h.bill / h.tot) * 100) : 0}%)`, tone: 'ink', size: 16 },
+        { label: 'Weekdays with no time', val: h.skip.length ? h.skip.map(dayLabel).join(', ') : 'None', tone: h.skip.length ? 'warn' : 'ok', size: 14 },
+      ] : [],
+      allowance: null, clients: h.clients, calendar: hasHours ? h.calendar : [], attention: h.attention, days: h.days, entryClients: h.entryClients, entryCount: h.work.length, totalText: hasHours ? hm(h.tot) : '',
+      hoursNote: hasHours ? `Timesheet not sent. These are the ${period.label} time entries ${first} recorded, shown to compare with the invoice.` : null,
+      payLine: payLineOf(t.paysAs),
+      noTimesheet: form ? [
+        `${who} sent this invoice through the invoice form on ${dateLabel(localDate(i.created_at, v.zone)).replace(/, \d{4}$/, '')}, for ${period.label}. ${hasHours ? `It is not linked to a timesheet: ${first} did not send the ${period.label} timesheet. The hours beside it are the time entries ${first} recorded, to compare with the invoice.` : `There is no timesheet behind it, and ${first} recorded no time entries for ${period.label}.`}`,
+        i.source === 'form_deliverables' ? 'Each line is a Monday item at its rate; an item already sent with the same kind was refused.' : 'The amount and what it covers are as the sender wrote them.',
+        invoiceView?.reimb.length ? 'Their reimbursements are on the invoice as lines, with the receipts; approving the invoice approves them.' : 'No reimbursements on it.',
+      ] : [
+        `${who} is paid a fixed amount every month and does not track time in North Time.`,
+        `This invoice was made by itself on ${dateLabel(localDate(i.created_at, v.zone)).replace(/, \d{4}$/, '')} for ${period.label} and went straight to approval. Nobody submitted anything.`,
+        invoiceView?.reimb.length ? 'Approved reimbursements are on the invoice as lines.' : 'Approved reimbursements would show here as lines on the invoice; there are none this month.',
+      ],
+      invoice: invoiceView,
+      previous: money ? previousOf(src, invoiceView!, first, h.tot, t.paysAs !== 'hourly') : null,
+      history: [
+        st === 'approved' ? { text: 'Approved', when: noYear(dateLabel(localDate(i.approved_at!, v.zone))), dot: '#1E9E6A' } : { text: `Waiting for ${youOr(ib)}`, when: 'Now', dot: '#F2C40A' },
+        { text: form ? `Sent through the invoice form for ${period.label}` : `Created by itself for ${period.label} (fixed monthly)`, when: noYear(dateLabel(localDate(i.created_at, v.zone))), dot: '#1E7D7F' },
+      ],
+      payroll: null,
+      act: { kind: canBoth ? 'invoice' : null, label: 'Approve invoice', barNote: 'No timesheet: approving sends the invoice to Finance. Return sends it back to Draft, with your reason.', overWarn: null, overInfo: null, returnTitle: `Return ${period.label} to ${first}?`, returnText: `${i.number} goes back to Draft. ${first} sees your reason.`, canReopen: false, reopenWarn: null,
+        needsReason: canBoth && !form && !!src.check && !src.check.matches },
+      sentInvoice: money ? (() => { const l = sentLineOf(i, src.sendInfo, nameOf, v.zone, who); return l || src.check ? { sentLine: l?.sentLine ?? '', ownPdfHref: l?.ownPdfHref ?? null, check: form ? null : src.check ?? null } : null })() : null,
+      awaitingInvoice: null,
+    }
+  }
+
+  // ── A timesheet ───────────────────────────────────────────────────────────
+  const s = sub
+  const { work, off, tot, bill, pre, capHours, over, ptoDay, byDay, skip, calendar, clients, attention, days, entryClients } = hoursOf(src.views, src.extraHours, t.allowance, start, end, zone, now)
 
   // The step, the state and what this viewer may do.
   const one = oneStep(route, settings)
@@ -497,6 +529,8 @@ export function buildReview(src: ReviewSource): TimesheetReview | null {
     clients, calendar, attention,
     days, entryClients, entryCount: work.length, totalText: hm(tot),
     noTimesheet: null,
+    hoursNote: null,
+    payLine: null,
     invoice: invoiceView,
     previous: invoiceView && inv ? previousOf(src, invoiceView, first, tot, t.paysAs !== 'hourly') : null,
     sentInvoice: money && inv && sent && sendsOwn ? (() => { const l = sentLineOf(inv, src.sendInfo, nameOf, v.zone, who); return { sentLine: l?.sentLine ?? '', ownPdfHref: l?.ownPdfHref ?? null, check: src.check ?? null } })() : null,
