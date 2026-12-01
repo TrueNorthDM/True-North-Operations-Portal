@@ -156,12 +156,15 @@ export async function loadNeedsYou(now: Date = new Date()): Promise<NeedsYouData
     const rows = parts.flatMap(p => p.rows)
     return { rows: sort ? rows.sort(sort) : rows, errors: uniqueErrors([...extra, ...parts.map(p => p.error)]) }
   }
+  // An invoice sent back to you is yours to fix now: Needs you, not Requests (owner, 1 December 2026).
+  const sentBack: Part = { rows: mine.flatMap(p => p.rows).filter(r => r.kind !== 'mine') }
+  const ownOnly = mine.map(p => ({ ...p, rows: p.rows.filter(r => r.kind === 'mine') }))
   return {
-    needs: tab([system, invites, approvals, decisions, invoices, payInv, payDocs, reviews], byDue, unlinked && viewerKinds.some(Boolean) ? [{ text: NOT_LINKED }] : []),
+    needs: tab([system, invites, approvals, decisions, invoices, payInv, payDocs, reviews, sentBack], byDue, unlinked && viewerKinds.some(Boolean) ? [{ text: NOT_LINKED }] : []),
     work: access.can('my-work') ? tab([work]) : null,
     // Waiting first, then done; each kind already newest first.
     mine: (() => {
-      const t = tab(mine)
+      const t = tab(ownOnly)
       return { ...t, rows: [...t.rows.filter(r => r.mine?.state === 'wait'), ...t.rows.filter(r => r.mine?.state !== 'wait')] }
     })(),
     today,
@@ -604,11 +607,18 @@ async function invoicesToSend(v: Viewer, now: Date): Promise<HomeRow[]> {
   if (!data) return []
   const today = localDate(now, v.zone)
   // A month with no timesheet is owed once it has ended.
-  return newestFirst(data.toSend.filter(x => x.kind !== 'fixed_no_timesheet' || x.end < today).map((x): Mine => ({
-    key: `send${x.start}`, kind: 'mine', title: `Send your invoice for ${x.label}`,
-    sub: x.returned ? `${x.returned.number} was sent back to you${x.returned.reason ? `: "${x.returned.reason}"` : ''}. Fix it and send it again.` : 'You make it and send it: your own file, or the invoice builder.',
-    due: null, button: 'Send', panel: null, href: `/clocky-hours/invoices/new?start=${x.start}`, mine: { state: 'wait', icon: 'client-reports' }, at: `${x.end}T23:59:59Z`,
-  })))
+  return newestFirst(data.toSend.filter(x => x.kind !== 'fixed_no_timesheet' || x.end < today).map((x): Mine => (x.returned
+    // Sent back (owner, 1 December 2026): a row of Needs you, in red, until it is sent again.
+    ? {
+      key: `sentback${x.start}`, kind: 'invoices', title: `Your ${x.label} invoice was sent back`,
+      sub: `${x.returned.number}${x.returned.reason ? ` · "${x.returned.reason}"` : ''}. Fix it and send it again.`,
+      due: { label: 'Sent back', tone: 'late', at: `${x.end}T23:59:59Z` }, button: 'Fix and send', panel: null, href: `/clocky-hours/invoices/new?start=${x.start}`, at: `${x.end}T23:59:59Z`,
+    }
+    : {
+      key: `send${x.start}`, kind: 'mine', title: `Send your invoice for ${x.label}`,
+      sub: 'You make it and send it: your own file, or the invoice builder.',
+      due: null, button: 'Send', panel: null, href: `/clocky-hours/invoices/new?start=${x.start}`, mine: { state: 'wait', icon: 'client-reports' }, at: `${x.end}T23:59:59Z`,
+    })))
 }
 
 /** "September invoice, $2,180.00", "Paid on Oct 6": a contractor's own invoices, waiting or paid in the last 30 days. */
