@@ -425,3 +425,20 @@ describe('the receipt files (audit, 5 November 2026)', () => {
     for (const t of ['text/html', 'image/svg+xml', 'application/octet-stream', '', null, 'toString']) expect(opensInline(t)).toBe(false)
   })
 })
+
+describe('a fixed amount is for people paid a fixed amount (owner, 1 December 2026)', () => {
+  it('sends someone paid by the hour to their timesheet, where the Team Leader approves the hours first', async () => {
+    const { HOURLY_SENDS_TIMESHEET } = await import('./rules')
+    const text = HOURLY_SENDS_TIMESHEET('November 2026')
+    expect(text).toMatch(/paid by the hour/)
+    expect(text).toMatch(/send your November 2026 timesheet/)
+    expect(text).toMatch(/Team Leader approves the hours/)
+  })
+  it('the form route refuses it before anything is stored', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const route = readFileSync(join(__dirname, '../../app/send/submit/route.ts'), 'utf8')
+    expect(route).toMatch(/if \(t\?\.route\.isContractor && t\.paysAs === 'hourly'\) return no\(HOURLY_SENDS_TIMESHEET\(monthName\)\)/)
+    expect(route.indexOf('HOURLY_SENDS_TIMESHEET(monthName)')).toBeLessThan(route.indexOf('createUploadClient()'))
+  })
+})

@@ -103,6 +103,13 @@ export function emailOf(raw: unknown): string | null {
 // ── How they are paid, and the Monday items ────────────────────────────────
 
 export type FormKind = 'fixed' | 'deliverables'
+
+/**
+ * Why a fixed amount is refused to someone paid by the hour (owner, 1 December 2026): their
+ * invoice comes from their North Time timesheet, after their Team Leader approves the hours.
+ */
+export const HOURLY_SENDS_TIMESHEET = (monthName: string): string =>
+  `You are paid by the hour, so your invoice for ${monthName} comes from your timesheet, not from this form. In North Time, send your ${monthName} timesheet: your Team Leader approves the hours, and then you send the invoice from there.`
 export type FormSource = 'form_fixed' | 'form_deliverables'
 export type Deliverable = 'page' | 'asset'
 

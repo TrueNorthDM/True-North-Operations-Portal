@@ -30,7 +30,7 @@ import { NextResponse } from 'next/server'
 import { createUploadClient } from '@/lib/supabase/admin'
 import { allCountries } from '@/lib/countries'
 import { northTimeOpen } from '@/lib/timeclock/north-time-lock'
-import { loadInvoiceSettings } from '@/lib/timeclock/pay-terms'
+import { loadInvoiceSettings, loadPayTerms } from '@/lib/timeclock/pay-terms'
 import { loadClients } from '@/lib/timeclock/requests-data'
 import { periodLabel } from '@/lib/timeclock/periods'
 import { usd } from '@/lib/timeclock/invoice-doc'
@@ -41,7 +41,7 @@ import {
   type StoredFile,
 } from '@/lib/invoice-form/data'
 import {
-  MAX_FILE, MAX_RECEIPTS, MAX_TOTAL_FILES, RECEIPT_TYPES, SNIFF_BYTES, checkSubmission, firstDuplicate, formInvoice, formRecord, itemKey, monthBounds, monthTakenText, ratesFor, sniffReceipt,
+  HOURLY_SENDS_TIMESHEET, MAX_FILE, MAX_RECEIPTS, MAX_TOTAL_FILES, RECEIPT_TYPES, SNIFF_BYTES, checkSubmission, firstDuplicate, formInvoice, formRecord, itemKey, monthBounds, monthTakenText, ratesFor, sniffReceipt,
   type RawSubmission,
 } from '@/lib/invoice-form/rules'
 
@@ -105,6 +105,18 @@ export async function POST(request: Request) {
   if (!checked.ok) return no(checked.error)
   const sub = checked.value
   const monthName = periodLabel(monthBounds(sub.month)).full
+  // A fixed amount is for people paid a fixed amount (owner, 1 December 2026). Someone paid by the
+  // hour sends their timesheet in North Time: their Team Leader approves the hours first, and the
+  // invoice is made from them. Sent here, it skipped the Team Leader (Samuel, Hosea, November 2026).
+  if (sender && sub.work.kind === 'fixed') {
+    try {
+      const t = (await loadPayTerms([sender.personId])).get(sender.personId)
+      if (t?.route.isContractor && t.paysAs === 'hourly') return no(HOURLY_SENDS_TIMESHEET(monthName))
+    } catch (e) {
+      console.error('[invoice form] pay terms:', e instanceof Error ? e.message : e)
+      return no(TRY_AGAIN, 500)
+    }
+  }
   // The sentence they ticked, word for word as the page showed it, built here.
   const confirmed = confirmText(sub.madeBy, monthName)
   const now = new Date()
