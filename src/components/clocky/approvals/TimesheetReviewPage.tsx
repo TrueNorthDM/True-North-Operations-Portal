@@ -14,6 +14,7 @@ import { TEXTAREA_SHAPE } from '@/lib/ui/fields'
 import { useEffect, useRef, useState } from 'react'
 import { failText } from '@/lib/ui/action-error'
 import { useRouter } from 'next/navigation'
+import { withViewAs } from '@/components/ViewAsKeeper'
 import { Breadcrumb } from '@/components/ui/Breadcrumb'
 import { useModal } from '@/components/ui/useModal'
 import { BTN, BTN_ICON } from '@/lib/ui/buttons'
@@ -58,6 +59,9 @@ const DAY = {
 const HEADS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const ICONS = { check: 'M5 12l5 5 9-10', undo: 'M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3', alert: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z', send: 'M22 2 11 13M22 2l-7 20-4-9-9-4z', lock: STATUS_ICON.locked, eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', refresh: 'M21 12a9 9 0 1 1-3-6.7M21 4v5h-5' }
 const LABEL = FIELD_LABEL
+/** Approvals, where a decision made here goes back to, after the result has shown for a moment. */
+const APPROVALS_HREF = '/clocky-hours/approvals'
+const BACK_AFTER_MS = 2000
 const CARD = SHARED_CARD
 const ENT_COLS = 'grid-cols-[178px_84px_minmax(220px,1.4fr)_140px_170px_100px_104px_minmax(150px,1fr)]'
 
@@ -87,7 +91,9 @@ export function TimesheetReviewPage({ review: r, api, initial }: {
     setToast({ text, error })
     timer.current = setTimeout(() => setToast(null), 4200)
   }
-  const run = async (call: () => Promise<Res>, after?: () => void) => {
+  // A decision made (approved, sent back): the result shows, and 2 seconds later the page goes
+  // back to Approvals, to the next one (owner, 1 December 2026). Reopen stays on the page.
+  const run = async (call: () => Promise<Res>, after?: () => void, back = false) => {
     setBusy(true)
     try {
       const res = await call()
@@ -95,6 +101,7 @@ export function TimesheetReviewPage({ review: r, api, initial }: {
       after?.()
       say(res.toast)
       router.refresh()
+      if (back) setTimeout(() => router.push(withViewAs(APPROVALS_HREF)), BACK_AFTER_MS)
     } catch (e) {
       say(failText(e), true)
     } finally {
@@ -471,7 +478,7 @@ export function TimesheetReviewPage({ review: r, api, initial }: {
               <Svg d={ICONS.undo} size={15} stroke={BTN_ICON.white} />{r.kind === 'timesheet' ? 'Send the hours back' : 'Return'}
             </button>
             {a.hoursOnly && api.approveHours && (
-              <button type="button" disabled={busy} onClick={() => void run(() => api.approveHours!())} className={`${BTN.white} disabled:opacity-60`}>
+              <button type="button" disabled={busy} onClick={() => void run(() => api.approveHours!(), undefined, true)} className={`${BTN.white} disabled:opacity-60`}>
                 <Svg d={ICONS.check} size={14} stroke={BTN_ICON.white} sw={3} />Approve the hours only
               </button>
             )}
@@ -481,7 +488,7 @@ export function TimesheetReviewPage({ review: r, api, initial }: {
                 <Svg d={ICONS.undo} size={15} stroke={a.needsReason ? BTN_ICON.navy : BTN_ICON.white} />Send the invoice back
               </button>
             )}
-            <button type="button" disabled={busy || noteNeeded} onClick={() => void run(() => api.approve(note.trim() || undefined))}
+            <button type="button" disabled={busy || noteNeeded} onClick={() => void run(() => api.approve(note.trim() || undefined), undefined, true)}
               className={`${a.needsReason ? BTN.white : BTN.navy} disabled:opacity-45 disabled:cursor-not-allowed`}>
               <Svg d={ICONS.check} size={14} stroke={a.needsReason ? BTN_ICON.white : BTN_ICON.navy} sw={3} />{a.needsReason ? `${a.label} anyway` : a.label}
             </button>
@@ -496,7 +503,7 @@ export function TimesheetReviewPage({ review: r, api, initial }: {
           action={modal === 'return' ? (r.kind === 'invoice' ? 'Return' : 'Send the hours back') : 'Reopen'}
           warn={modal === 'reopen' ? a.reopenWarn : null}
           reason={reason} setReason={setReason} busy={busy} onClose={() => setModal(null)}
-          onConfirm={() => void run(() => (modal === 'return' ? api.return(reason.trim()) : api.reopen(reason.trim())), () => setModal(null))} />
+          onConfirm={() => void run(() => (modal === 'return' ? api.return(reason.trim()) : api.reopen(reason.trim())), () => setModal(null), modal === 'return')} />
       )}
       {modal === 'sendBack' && a.sendBack && api.sendBack && (
         <ReasonDialog
@@ -504,7 +511,7 @@ export function TimesheetReviewPage({ review: r, api, initial }: {
           text={`The invoice goes back to ${first} with your reason; the hours stay as they are. ${first} fixes it and sends it again, with the same number.`}
           action="Send it back"
           reason={reason} setReason={setReason} busy={busy} onClose={() => setModal(null)}
-          onConfirm={() => void run(() => api.sendBack!(a.sendBack!, reason.trim()), () => setModal(null))} />
+          onConfirm={() => void run(() => api.sendBack!(a.sendBack!, reason.trim()), () => setModal(null), true)} />
       )}
       {modal === 'pdf' && r.invoice && <InvoicePdfModal invoice={r.invoice} onClose={() => setModal(null)} onDownloaded={name => say(`Downloaded ${name}`)} />}
       <Toast toast={toast} />

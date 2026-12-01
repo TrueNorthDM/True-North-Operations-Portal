@@ -123,6 +123,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <div className="flex flex-1">
         <Sidebar
           rail={rail}
+          renderedAt={Date.now()}
           twoStepDaysLeft={twoStepDays}
           canMyTeam={access.can('my-team')}
           user={{ email: me?.email ?? user?.email ?? null, name: me?.full_name ?? null, avatarUrl: me?.avatar_url ?? null }}

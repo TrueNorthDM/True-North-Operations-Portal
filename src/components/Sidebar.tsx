@@ -99,9 +99,16 @@ function RailBadge({ n }: { n: number }) {
 const attention = (n: number) => (n > 0 ? `${n} need${n === 1 ? 's' : ''} your attention` : '')
 
 export function Sidebar({
-  rail, user, menuOpen = false, startHub = null, twoStepDaysLeft = null, canMyTeam = true, startCounts, activePath,
+  rail, user, menuOpen = false, startHub = null, twoStepDaysLeft = null, canMyTeam = true, startCounts, activePath, renderedAt = 0,
 }: {
   rail: ResolvedEntry[]
+  /**
+   * When the server last drew the layout. Every action that changes the page refreshes it (a
+   * server action's revalidate, or router.refresh), and a new value has the rail read its counts
+   * again at once: approving an invoice takes it off Approvals' count right away, in the rail and
+   * in the module's panel, on every page (owner, 1 December 2026).
+   */
+  renderedAt?: number
   /** The person signed in (or previewed), for the avatar at the foot of the rail. */
   user: { email: string | null; name: string | null; avatarUrl: string | null }
   /** Design check only: the account menu open. */
@@ -139,7 +146,7 @@ export function Sidebar({
     let live = true
     getRailCounts(countKeys.split('|')).then(c => { if (live) setCounts(prev => ({ ...prev, ...c })) }).catch(() => {})
     return () => { live = false }
-  }, [countKeys, fixed, realPath, asked])
+  }, [countKeys, fixed, realPath, asked, renderedAt])
   // A save that changes a count (Rates & Costs) asks for them again with a
   // "rail-counts" event, and so does coming back to the tab.
   useEffect(() => {
