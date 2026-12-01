@@ -16,6 +16,7 @@ import type { EntryRow } from './clocky-store'
 import { buildInvoiceLines, dueOn, missingRate, type ReimbursementForInvoice } from './invoice-lines'
 import { loadInvoiceSettings, loadPayTerms, paysWhat } from './pay-terms'
 import { periodLabel } from './periods'
+import { roundSeconds } from './rounding'
 import type { PaysAs } from './routing'
 import { placeOf, type PersonAddress } from '@/lib/address'
 
@@ -36,7 +37,15 @@ export async function hoursByClient(personId: string, start: string, end: string
     const c = entryClient2026(j, r.fields as Record<string, string> | null, catalog.keys) ?? clientFolder(j?.path ?? '')
     by.set(c, (by.get(c) ?? 0) + entrySeconds(r, now))
   }
-  return [...by.entries()].map(([client, seconds]) => ({ client, seconds })).sort((a, b) => b.seconds - a.seconds)
+  // Billed on the quarter hour (rounding.ts), as every screen shows it. Entries from TSheets are to
+  // the minute: Ashery's November is 80h 05m exactly and 80h 00m on his timesheet, and the check
+  // flagged the 5 minutes he could not see (owner, 1 December 2026: the quarter hour everywhere).
+  return quarterHours(by)
+}
+
+/** Each client's seconds on the nearest quarter hour, biggest first. Pure. */
+export function quarterHours(by: ReadonlyMap<string, number>): { client: string; seconds: number }[] {
+  return [...by.entries()].map(([client, seconds]) => ({ client, seconds: roundSeconds(seconds) })).sort((a, b) => b.seconds - a.seconds)
 }
 
 /** The approved reimbursements waiting for this person's next invoice (Requests). */
