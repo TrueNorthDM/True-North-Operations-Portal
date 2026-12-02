@@ -93,14 +93,14 @@ describe('buildPayroll', () => {
   })
   it('writes the file in Tina\'s shape, the PTO row under its person', () => {
     expect(payrollCsv(lines)).toBe([
-      'type,hours,fname,lname,pto_type,advance_deduction,advances',
-      'REG,64,Clarise,Nixon,,,',
-      'PTO,8,,,Vacation,,',
-      'PTO,8,,,Sick,,',
-      'REG,80.75,David,Sharpe,,,',
-      'REG,0,Nobody,Here,,,',
-      'REG,72,Tina,Gennette,,,',
-      'PTO,8,,,Holiday,,',
+      'type,hours,fname,lname,pto_type,advance_deduction,bonus,advances,bonuses',
+      'REG,64,Clarise,Nixon,,,,,',
+      'PTO,8,,,Vacation,,,,',
+      'PTO,8,,,Sick,,,,',
+      'REG,80.75,David,Sharpe,,,,,',
+      'REG,0,Nobody,Here,,,,,',
+      'REG,72,Tina,Gennette,,,,,',
+      'PTO,8,,,Holiday,,,,',
       '',
     ].join('\n'))
   })
@@ -108,9 +108,17 @@ describe('buildPayroll', () => {
     const clarise = lines.find(l => l.fname === 'Clarise')!
     const d = { lines: ['Advance deduction ADV-2026-003 (1 of 4): -$75.00', 'Advance deduction ADV-2026-004 (1 of 1): -$50.00'], amount: 125, total: '-$125.00', items: ['ADV-2026-003 (1 of 4)', 'ADV-2026-004 (1 of 1)'] }
     const csv = payrollCsv(lines, { [clarise.personId]: d }).split('\n')
-    expect(csv[1]).toBe('REG,64,Clarise,Nixon,,125.00,ADV-2026-003 (1 of 4); ADV-2026-004 (1 of 1)')
-    expect(csv[2]).toBe('PTO,8,,,Vacation,,')
-    expect(csv[4]).toBe('REG,80.75,David,Sharpe,,,')
+    expect(csv[1]).toBe('REG,64,Clarise,Nixon,,125.00,,ADV-2026-003 (1 of 4); ADV-2026-004 (1 of 1),')
+    expect(csv[2]).toBe('PTO,8,,,Vacation,,,,')
+    expect(csv[4]).toBe('REG,80.75,David,Sharpe,,,,,')
+  })
+  it('puts the bonuses on the REG row beside the deductions, as the page shows them (December 2026)', async () => {
+    const { payrollBonusesOf } = await import('./payroll-summary')
+    const { payrollBonuses } = await import('./bonus-rules')
+    const b = payrollBonusesOf(payrollBonuses([{ id: 2, number: 'BON-2026-002', reason: 'Year-end bonus', amount: 250, periodStart: '2026-12-20', periodEnd: '2027-01-02' }], { from: '2026-12-20', to: '2027-01-02' }))
+    expect(b).toEqual({ lines: ['Bonus BON-2026-002: Year-end bonus, +$250.00'], amount: 250, total: '+$250.00', items: ['BON-2026-002: Year-end bonus'] })
+    const david = lines.find(l => l.fname === 'David')!
+    expect(payrollCsv(lines, {}, { [david.personId]: b! }).split('\n')[4]).toBe('REG,80.75,David,Sharpe,,,250.00,,BON-2026-002: Year-end bonus')
   })
 })
 

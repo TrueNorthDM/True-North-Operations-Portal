@@ -1,5 +1,5 @@
 // The Requests guides (owner, 4 November 2026): time off, reimbursements,
-// extra hours, advances (December 2026), and Approvals for the people who decide them. Written from the
+// extra hours, advances and bonuses (December 2026), and Approvals for the people who decide them. Written from the
 // built screens (components/requests, components/clocky/approvals) and their
 // rules (requests/actions.ts, reimbursements/new/route.ts, routing.ts); the
 // pictures are those screens with made-up data. North Time's own rules (the
@@ -8,7 +8,7 @@
 
 import Link from 'next/link'
 import { GuideHeader, Picture, Step, Tip } from '../GuideParts'
-import { AdvancesPicture, ApprovalsPicture, ExtraHoursPicture, ReimbursementsPicture, RmbDocPicture, TimeOffPicture } from './RequestsPictures'
+import { AdvancesPicture, ApprovalsPicture, BonusesPicture, ExtraHoursPicture, ReimbursementsPicture, RmbDocPicture, TimeOffPicture } from './RequestsPictures'
 
 const LINK = 'font-bold text-tn-teal'
 
@@ -155,6 +155,42 @@ export function AdvancesGuide() {
       </Step>
 
       <Tip title="Who sees the amounts.">Your own advances are yours to see. Anyone else&apos;s are shown only to Super Admins, Finance, and the reimbursement approvers for the ones they decide; never to Team Leaders, or to Admins who are not Finance.</Tip>
+    </div>
+  )
+}
+
+export function BonusesGuide() {
+  return (
+    <div className="flex flex-col gap-7">
+      <GuideHeader eyebrow="Requests" title="Bonuses" minutes={4}>
+        A bonus is a gift or bonus True North decided to give someone. It is added to their next invoice (contractors) or their next pay (employees). It never changes hours: timesheets, reports, job codes and budgets read hours only.
+      </GuideHeader>
+
+      <Step n={1} title="Open Bonuses" picture={<Picture caption="Bonuses, as Finance sees them: one waiting for the invoice, one on the payroll summary." height={420}><BonusesPicture show="page" /></Picture>}>
+        <p className="m-0">On the left rail, click the Requests icon, then <strong>Bonuses</strong>. Each line shows the number (like BON-2026-001) with what it is for and who approved it, the person, the amount, where it goes and its state: <strong>Waiting for the invoice</strong>, <strong>On invoice INV-...</strong>, <strong>On the payroll summary</strong> or <strong>Paid</strong>.</p>
+        <p className="m-0">Everyone sees their own bonuses. Finance and Super Admins see everyone&apos;s.</p>
+      </Step>
+
+      <Step n={2} title="Record a bonus (Finance and Super Admins)" picture={<Picture caption="Record a bonus, with the line it makes." height={720}><BonusesPicture show="record" /></Picture>}>
+        <p className="m-0">Click <strong>Record a bonus</strong>. Pick the <strong>Person</strong>, write the <strong>Amount (USD)</strong> and <strong>What it is for</strong> (like &quot;Christmas gift&quot;: the person sees it, and so does the invoice), and pick <strong>Approved by</strong>. There is no approval step in the portal: it is recorded as decided.</p>
+        <p className="m-0"><strong>Goes on</strong> starts on the person&apos;s next invoice (contractors) or next pay period (employees); pick a later one if it is meant for later. The line under it shows what it makes, like <strong>Sam&apos;s December 2026 invoice, +$100.00</strong>. Click <strong>Record bonus</strong>; the person hears it in the bell.</p>
+        <p className="m-0">While no invoice carries it, <strong>Edit</strong> and <strong>Remove</strong> are on its line. After that it stays as it is, as history.</p>
+      </Step>
+
+      <Step n={3} title="On a contractor's invoice">
+        <p className="m-0">The bonus goes on by itself. An invoice built in the portal gets a line <strong>Bonus BON-2026-001: Christmas gift</strong> with the amount, marked <strong>From True North</strong>, that the contractor cannot remove. Sending their own PDF, the send screen says <strong>Add $100.00 for the bonus BON-2026-001 (Christmas gift)</strong> and the total expected. The invoice form for fixed-pay people does the same.</p>
+        <p className="m-0">Whoever approves the invoice sees the bonus as its own row of the check: <strong>Matches</strong>, or <strong>Missing</strong> when their PDF leaves it out (they can still approve, with a reason). The expected total is hours x rate, plus reimbursements and bonuses, less any advance installments. In Invoices, To pay, the invoice says <strong>includes +$100.00 bonus BON-2026-001</strong> under its amount.</p>
+      </Step>
+
+      <Step n={4} title="On an employee's pay">
+        <p className="m-0">The bonus is a line of the <strong>Payroll summary</strong> for its pay period, like <strong>Bonus BON-2026-002: Year-end bonus, +$250.00</strong>, in the CSV file (the bonus column, next to advance_deduction) and in the payroll part of the timesheet review. Finance adds it to the pay in Rippling.</p>
+      </Step>
+
+      <Step n={5} title="See it later">
+        <p className="m-0">Requests, Bonuses and the <strong>Payments</strong> tab of a person&apos;s page show each bonus and where it is. Home lists your own under Requests.</p>
+      </Step>
+
+      <Tip title="Who sees the amounts.">Your own bonuses are yours to see. Anyone else&apos;s are shown only to Super Admins and Finance; never to Team Leaders, or to Admins who are not Finance.</Tip>
     </div>
   )
 }

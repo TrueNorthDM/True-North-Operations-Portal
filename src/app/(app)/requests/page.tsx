@@ -9,14 +9,15 @@ import { loadNavFacts } from '@/lib/access/nav-facts'
 
 export default async function RequestsPage() {
   const access = await loadAccess()
-  const timeOff = access.can('rq-time-off'), rmb = access.can('rq-reimbursements'), extra = access.can('rq-extra-hours'), adv = access.can('rq-advances')
-  if (!timeOff && !rmb && !extra && !adv) redirect(await previewHref('/'))
+  const timeOff = access.can('rq-time-off'), rmb = access.can('rq-reimbursements'), extra = access.can('rq-extra-hours'), adv = access.can('rq-advances'), bon = access.can('rq-bonuses')
+  if (!timeOff && !rmb && !extra && !adv && !bon) redirect(await previewHref('/'))
   // Time off is an employee's; a contractor who holds it still lands on it when it is all they have.
   const employee = timeOff && (await loadNavFacts(access)).has('employee')
   const to = employee ? '/requests/time-off'
     : rmb ? '/requests/reimbursements'
       : extra ? '/requests/extra-hours'
         : adv ? '/requests/advances'
-          : '/requests/time-off'
+          : bon ? '/requests/bonuses'
+            : '/requests/time-off'
   redirect(await previewHref(to))
 }

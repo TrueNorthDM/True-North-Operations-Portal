@@ -13,6 +13,7 @@ import type { ExtraPage, ReimbursementsPage, RmbDocPage } from '@/lib/timeclock/
 import type { QueueData, QueueRow } from '@/lib/timeclock/approval-queue'
 import type { RequestCard } from '@/lib/timeclock/request-cards'
 import type { AdvancesPage } from '@/lib/timeclock/advances-data'
+import type { BonusesPage, BonusView } from '@/lib/timeclock/bonuses-data'
 import type { CadenceRules } from '@/lib/timeclock/periods'
 
 const TODAY = '2026-11-10'
@@ -285,5 +286,33 @@ export function advancesSample(finance = false): AdvancesPage {
       rules: { sp: MONTHLY, jl: { changes: [{ cadence: 'biweekly', effectiveFrom: '2026-01-01' }], fallback: 'monthly', anchors: [{ anchor: '2026-11-22', effectiveFrom: null }] } },
       invoices: { sp: [{ value: '150', label: 'INV-2026-150 · November 2026 · $2,451.71' }] },
     } : null,
+  }
+}
+
+// ── Bonuses (December 2026) ─────────────────────────────────────────────────
+
+/** Finance's Bonuses page: a contractor's gift waiting for the invoice, an employee's year-end bonus on the payroll summary. */
+export function bonusesSample(): BonusesPage {
+  const who = (name: string, team: string) => ({ name, initials: name.split(' ').map(w => w[0]).join(''), team, color: '#cfe8e8' })
+  const everyone: BonusView[] = [
+    {
+      id: 1, number: 'BON-2026-001', reason: 'Christmas gift', personId: 'sp', who: who('Sam Patel', 'SEO'), approvedBy: APPROVER, amount: '+$100.00', value: 100,
+      goesOn: 'December 2026 invoice', st: { label: 'Waiting for the invoice', tone: 'warn' }, editable: true, employee: false,
+      periodStart: '2026-12-01', periodEnd: '2026-12-31', recordedAt: '2026-12-02T15:00:00Z', doneOn: null,
+    },
+    {
+      id: 2, number: 'BON-2026-002', reason: 'Year-end bonus', personId: 'jl', who: who('Jordan Lee', 'Design'), approvedBy: APPROVER, amount: '+$250.00', value: 250,
+      goesOn: 'Pay period Dec 20 to Jan 2', st: { label: 'On the payroll summary', tone: 'teal' }, editable: true, employee: true,
+      periodStart: '2026-12-20', periodEnd: '2027-01-02', recordedAt: '2026-12-02T15:05:00Z', doneOn: null,
+    },
+  ]
+  return {
+    me: 'fin', rows: [], everyone, today: '2026-12-02',
+    record: {
+      people: [{ value: 'sp', label: 'Sam Patel', employee: false }, { value: 'jl', label: 'Jordan Lee', employee: true }],
+      approvers: [{ value: 'ct', label: APPROVER }], defaultApprover: 'ct',
+      rules: { sp: MONTHLY, jl: { changes: [{ cadence: 'biweekly', effectiveFrom: '2026-01-01' }], fallback: 'monthly', anchors: [{ anchor: '2026-11-22', effectiveFrom: null }] } },
+      lastInvoiced: { sp: '2026-11-30', jl: null },
+    },
   }
 }

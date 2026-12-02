@@ -236,7 +236,7 @@ export type FormWork =
 
 /** One line of the invoice, as invoice_lines keeps it. `reimbursement` is its index in the reimbursements. */
 export interface FormLine {
-  kind: 'fixed' | 'deliverable' | 'reimbursement' | 'advance'
+  kind: 'fixed' | 'deliverable' | 'reimbursement' | 'advance' | 'bonus'
   client: string | null
   description: string
   rate: number | null
@@ -247,6 +247,19 @@ export interface FormLine {
   sort: number
   /** kind 'advance' (December 2026): the installment it takes off, with a negative amount. */
   advance?: { id: number; installment: number }
+  /** kind 'bonus' (December 2026): the bonus it adds, a positive amount. */
+  bonus?: { id: number }
+}
+
+/** A bonus due on the month invoiced (December 2026): a locked "Bonus BON-2026-001: Christmas gift" line, from True North. */
+export interface FormBonus { bonusId: number; number: string; reason: string; line: string; amount: number }
+
+/** The bonus lines, after the work and the reimbursements: positive amounts. */
+export function bonusFormLines(bonuses: readonly FormBonus[], from: number): FormLine[] {
+  return bonuses.map((b, i) => ({
+    kind: 'bonus', client: null, description: b.line, rate: null, amount: money(cents(b.amount)), deliverableKind: null, deliverableKey: null,
+    reimbursement: null, sort: from + i, bonus: { id: b.bonusId },
+  }))
 }
 
 /**
@@ -510,16 +523,17 @@ export const withMonth = (template: string, monthName: string): string => templa
  * total is the one on it (stated_total, leadership 4 November 2026); the
  * Monday items stay as lines at the rates so the approver can compare the two.
  */
-export function formInvoice(sub: Pick<CheckedSubmission, 'work' | 'reimbursements' | 'own'>, rates: Rates, advances: readonly FormAdvance[] = []): { lines: FormLine[]; total: number } {
+export function formInvoice(sub: Pick<CheckedSubmission, 'work' | 'reimbursements' | 'own'>, rates: Rates, advances: readonly FormAdvance[] = [], bonuses: readonly FormBonus[] = []): { lines: FormLine[]; total: number } {
   const built = buildFormLines(sub.work, rates, sub.reimbursements)
-  // Advance installments due (December 2026): taken off the lines' total; their own PDF keeps its own total, and the check reads it.
-  const lines = [...built.lines, ...advanceFormLines(advances, built.lines.length)]
+  // Bonuses added and advance installments taken off (December 2026); their own PDF keeps its own total, and the check reads it.
+  const withBonuses = [...built.lines, ...bonusFormLines(bonuses, built.lines.length)]
+  const lines = [...withBonuses, ...advanceFormLines(advances, withBonuses.length)]
   return { lines, total: sub.own ? sub.own.statedTotal : money(lines.reduce((s, l) => s + cents(l.amount), 0)) }
 }
 
 /** What their own PDF should come to (December 2026): the lines at True North's amounts, plus reimbursements, less the installments due. */
-export function expectedFormTotal(work: FormWork, rates: Rates, reimbursements: readonly Pick<FormReimbursement, 'category' | 'purpose' | 'amount'>[], advances: readonly FormAdvance[]): number {
-  return money(cents(buildFormLines(work, rates, reimbursements).total) - advances.reduce((s, a) => s + cents(a.amount), 0))
+export function expectedFormTotal(work: FormWork, rates: Rates, reimbursements: readonly Pick<FormReimbursement, 'category' | 'purpose' | 'amount'>[], advances: readonly FormAdvance[], bonuses: readonly Pick<FormBonus, 'amount'>[] = []): number {
+  return money(cents(buildFormLines(work, rates, reimbursements).total) + bonuses.reduce((s, b) => s + cents(b.amount), 0) - advances.reduce((s, a) => s + cents(a.amount), 0))
 }
 
 /**
@@ -531,9 +545,9 @@ export function expectedFormTotal(work: FormWork, rates: Rates, reimbursements: 
  */
 export function formRecord(
   sub: Pick<CheckedSubmission, 'madeBy' | 'own' | 'work' | 'reimbursements'>,
-  x: { rates: Rates; sentBy: string | null; email: string; confirmed: string; ownPdf: { path: string; name: string } | null; advances?: readonly FormAdvance[] },
+  x: { rates: Rates; sentBy: string | null; email: string; confirmed: string; ownPdf: { path: string; name: string } | null; advances?: readonly FormAdvance[]; bonuses?: readonly FormBonus[] },
 ): SendRecord {
-  const { lines, total } = formInvoice(sub, x.rates, x.advances)
+  const { lines, total } = formInvoice(sub, x.rates, x.advances, x.bonuses)
   const builderLines: BuilderLine[] = sub.madeBy === 'own_file' ? [] : lines.map(l => ({
     description: l.kind === 'reimbursement' ? `Reimbursement: ${l.client}, ${l.description}` : l.description,
     client: null, hours: null, rate: null, amount: l.amount,

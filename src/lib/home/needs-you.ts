@@ -26,7 +26,7 @@
  *   My Work     the person's own My Work list, due within 7 days or late, by
  *               date; New York's day, as My Work works it out; my-work
  *   Requests    what the person asked for and where it is: time off,
- *   (theirs)    reimbursements, advances, extra hours, time corrections, timesheets
+ *   (theirs)    reimbursements, advances, bonuses, extra hours, time corrections, timesheets
  *               (clocky-hours) and invoices (clocky-invoices, as the
  *               Invoices page); each row's button opens its page
  *
@@ -66,6 +66,7 @@ import { loadNoWave } from '@/lib/timeclock/waves-data'
 import { byDue, dueOnDay, dueSince, dueToday, advancesToPayRow, documentsToPayRow, invoicesToPayRow, ownTimeOffShown, timesheetRow, uniqueErrors, type HomeRow, type HomeTab, type NeedsYouData, type Panel, type TabError } from './needs-you-model'
 import { loadInvoicesToSend } from '@/lib/timeclock/send-invoice-data'
 import { installmentNotes, loadAdvancesToPay, loadPersonAdvances } from '@/lib/timeclock/advances-data'
+import { loadPersonBonuses } from '@/lib/timeclock/bonuses-data'
 
 const APPROVALS = '/clocky-hours/approvals'
 const AUTOMATIONS = '/admin/automations'
@@ -88,7 +89,7 @@ const andList = (xs: readonly string[]) => (xs.length <= 1 ? xs[0] ?? '' : `${xs
 const firstName = (n: string) => n.trim().split(/\s+/)[0] ?? n
 
 /** The North Time items behind Needs you's rows, off while North Time is closed. */
-const NORTH_TIME_KEYS: ReadonlySet<string> = new Set(['clocky-hours', 'clocky-approvals', 'clocky-invoices', 'rq-decide', 'rq-time-off', 'rq-reimbursements', 'rq-extra-hours', 'rq-advances'])
+const NORTH_TIME_KEYS: ReadonlySet<string> = new Set(['clocky-hours', 'clocky-approvals', 'clocky-invoices', 'rq-decide', 'rq-time-off', 'rq-reimbursements', 'rq-extra-hours', 'rq-advances', 'rq-bonuses'])
 
 export async function loadNeedsYou(now: Date = new Date()): Promise<NeedsYouData> {
   const real = await loadAccess()
@@ -128,7 +129,7 @@ export async function loadNeedsYou(now: Date = new Date()): Promise<NeedsYouData
   // 1 November 2026); North Time closed, nobody decides.
   const approvalsOpen = access.can('clocky-approvals')
   const decides = approvalsOpen
-  const viewerKinds = [approvalsOpen, decides, access.can('my-work'), access.can('rq-time-off'), access.can('rq-reimbursements'), access.can('rq-extra-hours'), access.can('rq-advances'), access.can('clocky-hours'), access.can('clocky-invoices')]
+  const viewerKinds = [approvalsOpen, decides, access.can('my-work'), access.can('rq-time-off'), access.can('rq-reimbursements'), access.can('rq-extra-hours'), access.can('rq-advances'), access.can('rq-bonuses'), access.can('clocky-hours'), access.can('clocky-invoices')]
   const [system, invites, approvals, decisions, invoices, payInv, payDocs, payAdv, reviews, work, ...mine] = await Promise.all([
     // Every System row leads to Automations: no rows for who cannot open it (audit, 25 October 2026).
     read('system', { text: 'System health could not be read just now. Open Automations to see it.', href: AUTOMATIONS }, access.can('home-health') && access.can('automations'), () => systemRows(access, zone, now)),
@@ -147,6 +148,7 @@ export async function loadNeedsYou(now: Date = new Date()): Promise<NeedsYouData
     read('own reimbursements', { text: 'Your reimbursements could not be read just now.' }, needsViewer(access.can('rq-reimbursements')), withViewer(x => myReimbursements(x, now))),
     read('own extra hours', { text: 'Your extra hours could not be read just now.' }, needsViewer(access.can('rq-extra-hours')), withViewer(x => myExtraHours(x, now))),
     read('own advances', { text: 'Your advances could not be read just now.' }, needsViewer(access.can('rq-advances')), withViewer(x => myAdvances(x, now))),
+    read('own bonuses', { text: 'Your bonuses could not be read just now.' }, needsViewer(access.can('rq-bonuses')), withViewer(x => myBonuses(x, now))),
     read('own corrections', { text: 'Your requests to add time could not be read just now.' }, needsViewer(access.can('clocky-hours')), withViewer(x => myCorrections(x, now))),
     // Your own timesheet and invoice, where each is (owner, 25 October 2026, as the prototype's Requests tab).
     read('own timesheets', { text: 'Your timesheets could not be read just now.' }, needsViewer(access.can('clocky-hours')), withViewer(x => myTimesheets(x, now))),
@@ -585,6 +587,26 @@ async function myAdvances(v: Viewer, now: Date): Promise<HomeRow[]> {
     else if (a.st.label === 'Repaying') rows.push(mineRow(`adv${a.id}`, title, `Paid: ${a.left} left to repay`, 'wait', 'client-reports', a.decidedAt ?? asked))
     else if (a.st.label === 'Declined') { if ((a.decidedAt ?? '').slice(0, 10) >= since) rows.push(mineRow(`adv${a.id}`, title, a.info, 'done', 'client-reports', a.decidedAt ?? asked)) }
     else if ((a.lastDue ?? '') >= since) rows.push(mineRow(`adv${a.id}`, title, 'Repaid', 'done', 'client-reports', `${a.lastDue}T23:59:59Z`))
+  }
+  return newestFirst(rows)
+}
+
+/**
+ * "Bonus BON-2026-001, +$100.00" (December 2026): the person's own bonuses.
+ * Waiting for the invoice, on an invoice or on the payroll summary are waiting
+ * rows; paid ones stay 30 days.
+ */
+async function myBonuses(v: Viewer, now: Date): Promise<HomeRow[]> {
+  const mineRow = mineRows('/requests/bonuses')
+  const today = localDate(now, v.zone)
+  const list = await loadPersonBonuses(v.personId, today)
+  const since = localDate(sinceIso(now), v.zone)
+  const rows: Mine[] = []
+  for (const b of list) {
+    const title = `Bonus ${b.number}, ${b.amount}`
+    const sub = `${b.reason} · ${b.goesOn}`
+    if (b.st.label !== 'Paid') rows.push(mineRow(`bon${b.id}`, title, `${b.st.label}. ${sub}`, 'wait', 'client-reports', b.recordedAt))
+    else if ((b.doneOn ?? '') >= since) rows.push(mineRow(`bon${b.id}`, title, `Paid. ${sub}`, 'done', 'client-reports', `${b.doneOn}T23:59:59Z`))
   }
   return newestFirst(rows)
 }

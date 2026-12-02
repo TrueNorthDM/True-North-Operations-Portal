@@ -15,8 +15,9 @@ import { teamColour } from '@/lib/directory/team-colour'
 import { localDate } from './format'
 import { loadRouteSettings, seesAllMoney } from './pay-terms'
 import { loadSubmissions } from './clocky-store'
-import { buildPayroll, expectedHours, payrollDeductionsOf, payrollPeriod, type PayrollDeductions, type PayrollEntry, type PayrollLine, type PayrollQuery } from './payroll-summary'
+import { buildPayroll, expectedHours, payrollBonusesOf, payrollDeductionsOf, payrollPeriod, type PayrollBonuses, type PayrollDeductions, type PayrollEntry, type PayrollLine, type PayrollQuery } from './payroll-summary'
 import { loadDeductions } from './advances-data'
+import { loadPayrollBonuses } from './bonuses-data'
 export type { PayrollQuery }
 
 export interface PayrollPage {
@@ -36,6 +37,8 @@ export interface PayrollPage {
   file: string
   /** Advance deductions by person (owner, December 2026): each installment taken off the pay in this range. */
   deductions: Record<string, PayrollDeductions>
+  /** Bonuses by person (December 2026): each one on the pay of this range. */
+  bonuses: Record<string, PayrollBonuses>
 }
 
 /** Timesheet states whose hours count as approved. */
@@ -95,6 +98,9 @@ export async function loadPayroll(query: PayrollQuery, now = new Date()): Promis
   const byPerson = await loadDeductions(pool.map(p => p.id), { from, to })
   const deductions: PayrollPage['deductions'] = {}
   for (const [id, list] of byPerson) { const d = payrollDeductionsOf(list); if (d) deductions[id] = d }
+  const bonusesBy = await loadPayrollBonuses(pool.map(p => p.id), { from, to })
+  const bonuses: PayrollPage['bonuses'] = {}
+  for (const [id, list] of bonusesBy) { const b = payrollBonusesOf(list); if (b) bonuses[id] = b }
   const looks: PayrollPage['looks'] = {}
   for (const p of pool) {
     const d = dir.people.get(p.id), t = d?.teamId ? dir.teams.get(d.teamId) : undefined
@@ -106,5 +112,6 @@ export async function loadPayroll(query: PayrollQuery, now = new Date()): Promis
     lines: buildPayroll(pool, rows, expected),
     file: `payroll-summary-${from}-to-${to}`,
     deductions,
+    bonuses,
   }
 }

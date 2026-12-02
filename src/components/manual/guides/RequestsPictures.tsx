@@ -13,9 +13,10 @@ import { ReimbursementsView, type Draft } from '@/components/requests/Reimbursem
 import { RmbDocView } from '@/components/requests/RmbDocView'
 import { ExtraHoursView } from '@/components/requests/ExtraHoursView'
 import { AdvancesView } from '@/components/requests/AdvancesView'
+import { BonusesView } from '@/components/requests/BonusesView'
 import { ApprovalsList, type QueueApi } from '@/components/clocky/approvals/ApprovalsList'
 import {
-  EXTRA_FORM, QUEUE_CARDS, TIME_OFF_FORM, advancesSample, employeeReimbursementsSample, extraSample, queueSample, reimbursementsSample, rmbDocSample, timeOffSample,
+  EXTRA_FORM, QUEUE_CARDS, TIME_OFF_FORM, advancesSample, bonusesSample, employeeReimbursementsSample, extraSample, queueSample, reimbursementsSample, rmbDocSample, timeOffSample,
 } from '@/lib/manual/samples/requests'
 
 const EXAMPLE = { ok: true as const, toast: 'This is an example.' }
@@ -92,6 +93,14 @@ export function AdvancesPicture({ show }: { show: 'page' | 'ask' | 'record' }) {
   if (show === 'ask') return <Frame minHeight={720}><AdvancesView data={advancesSample()} api={ADVANCES_API} initial={{ ask: true, draft: { amount: '300', installments: '3', reason: 'A new laptop before the January projects start.' } }} /></Frame>
   if (show === 'record') return <Frame minHeight={860}><AdvancesView data={advancesSample(true)} api={ADVANCES_API} initial={{ record: true }} /></Frame>
   return <Frame><AdvancesView data={advancesSample()} api={ADVANCES_API} /></Frame>
+}
+
+const BONUSES_API = { recordBonus: noop, editBonus: noop, removeBonus: noop }
+
+/** Bonuses (December 2026): Finance's list, and Record a bonus filled in. */
+export function BonusesPicture({ show }: { show: 'page' | 'record' }) {
+  if (show === 'record') return <Frame minHeight={720}><BonusesView data={bonusesSample()} api={BONUSES_API} initial={{ record: true, draft: { personId: 'sp', amount: '100', reason: 'Christmas gift', approvedBy: 'ct' } }} /></Frame>
+  return <Frame><BonusesView data={bonusesSample()} api={BONUSES_API} /></Frame>
 }
 
 const QUEUE_API: QueueApi = {

@@ -69,6 +69,7 @@ export const PAGES: readonly ManualPage[] = [
   g('Requests', 'time-off', 'Time off', 4, { videos: [{ vimeo: '1247981310/791d71cdbe' }] }),
   g('Requests', 'reimbursements', 'Reimbursements', 5, { videos: [{ vimeo: '1247981307/1e85a093b9' }] }),
   g('Requests', 'advances', 'Advances', 5),
+  g('Requests', 'bonuses', 'Bonuses', 4),
   g('Requests', 'extra-hours', 'Extra hours', 3, { videos: [{ vimeo: '1247981235/a54bdea76c' }] }),
   g('Requests', 'approvals', 'Approvals', 4, { videos: [{ vimeo: '1247981238/fa528c07d6' }] }),
   g('People', 'directory', 'Directory', 6),

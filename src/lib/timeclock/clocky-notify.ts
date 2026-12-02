@@ -16,7 +16,7 @@ import {
   notifyClockyTimesheetSubmitted, notifyClockyTimesheetDecided,
   notifyClockyInvoiceMade, notifyClockyInvoiceApproved, notifyClockyInvoicePaid,
   notifyClockyReimbursementRequested, notifyClockyReimbursementDecided, notifyClockyRmbReady, notifyClockyRmbPaid, notifyClockyExtraRequested, notifyClockyExtraDecided,
-  notifyClockyAdvanceRequested, notifyClockyAdvanceDecided, notifyClockyAdvanceReady, notifyClockyAdvancePaid,
+  notifyClockyAdvanceRequested, notifyClockyAdvanceDecided, notifyClockyAdvanceReady, notifyClockyAdvancePaid, notifyClockyBonusAdded,
 } from '@/lib/notifications/run'
 import type { Db } from '@/lib/supabase/types'
 import { loadDirectory } from './clocky-context'
@@ -389,4 +389,9 @@ export async function announceAdvanceReady(x: { id: number; personId: string; nu
 /** "ADV-2026-001 was paid on Dec 3, 2026. Ref. ACH-1. It comes off your December 2026 invoice." To its person. */
 export async function announceAdvancePaid(x: { id: number; personId: string; number: string; paidOn: string; ref: string | null; first: string | null }): Promise<void> {
   await quiet('advance paid', () => notifyClockyAdvancePaid({ id: x.id, personId: x.personId, text: `${x.number} was paid on ${x.paidOn}.${x.ref ? ` Ref. ${x.ref}.` : ''}${x.first ? ` It starts coming off your ${x.first.replace(/^Pay period/, 'pay for the pay period')}.` : ''}` }))
+}
+
+/** "True North added a $100.00 Christmas gift to your December invoice." (bonus-rules.ts bonusBellText) To its person. */
+export async function announceBonusAdded(x: { id: number; personId: string; text: string; key?: string }): Promise<void> {
+  await quiet('bonus added', () => notifyClockyBonusAdded(x))
 }

@@ -201,6 +201,12 @@ const QUICK: Audience[] = [
         'Contractors: each part comes off your next invoices by itself, as a **Less advance** line on an invoice you build, or as the amount the send screen tells you to take off your own PDF. Employees: each part is a line of the Payroll summary for its pay period, and Finance takes it off your pay.',
         'Requests, **Advances** and the **Payments** tab of your page show what is left to repay.',
       ] },
+      { t: 'Bonuses', steps: [
+        'A bonus is a gift or bonus from True North, added to your next invoice or your next pay. It never changes your hours, and you hear it in the bell.',
+        'Contractors: an invoice you build gets a **Bonus BON-2026-001** line from True North by itself; sending your own PDF, the send screen tells you how much to add and the total expected.',
+        'Employees: it is a line of the Payroll summary for its pay period, and Finance adds it to your pay.',
+        'Requests, **Bonuses** and the **Payments** tab of your page show each one and where it is.',
+      ] },
     ],
   },
   {
@@ -292,6 +298,7 @@ const QUICK: Audience[] = [
         'An approved advance waits in North Time, **Invoices**, under **Advances to pay**, and on Home as **Advances to pay**. Pay it, then press **Mark paid** with the day and a reference.',
         'Agreed outside the portal? Requests, **Advances**, **Record an advance**: the person, the amount, the parts, **Approved by**, and **Paid**: **Not yet**, **On its own** (with the day) or **With an invoice** (contractors only). Paid with an invoice, its To pay row shows the total and the advance beside it, and one Mark paid pays both.',
         'An invoice that takes off a part says so under its amount, like **includes -$100.00 advance ADV-2026-001 (1 of 1)**: its total is already less the part, and you pay that total.',
+        'Bonuses: Requests, **Bonuses**, **Record a bonus**: the person, the amount, what it is for, **Approved by**, and **Goes on** (their next invoice or pay period, or a later one). No approval step: it is recorded as decided. A contractor’s goes on their invoice as a line from True North (the To pay row says **includes +$100.00 bonus BON-2026-001**); an employee’s is a line of the Payroll summary (**Bonus BON-2026-002: Year-end bonus, +$250.00**) and of the CSV’s bonus column. Edit or remove it while no invoice carries it.',
         'Employees: each part is a line of the **Payroll summary** for its pay period (**Advance deduction ADV-2026-003 (1 of 4): -$75.00**), with the period’s total, and in the payroll part of the timesheet review. Take it off the pay in Rippling; the hours and the file stay as they are.',
       ] },
       { t: 'RMB documents', steps: [

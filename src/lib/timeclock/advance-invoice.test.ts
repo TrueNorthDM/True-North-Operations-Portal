@@ -82,7 +82,7 @@ describe('where advances touch the database (source)', () => {
   it('takes the installments off an invoice when it is sent, and pays an advance with its invoice', () => {
     expect(invoice).toMatch(/const due = await dueOnInvoice\(x\.personId, \{ start: x\.start, end: x\.end \}, existing\?\.id \?\? null\)/)
     expect(invoice).toMatch(/kind: 'advance'[\s\S]*amount: -d\.amount/)
-    expect(invoice).toMatch(/\[\.\.\.builderRows, \.\.\.rmbRows, \.\.\.advRows\]/)
+    expect(invoice).toMatch(/\[\.\.\.builderRows, \.\.\.rmbRows, \.\.\.bonRows, \.\.\.advRows\]/)
     expect(paid).toMatch(/await settleAdvancesPaidWith\(inv\.id, paidOn, ref, v\.personId\)/)
   })
 
@@ -91,9 +91,9 @@ describe('where advances touch the database (source)', () => {
     const data = read('../invoice-form/data.ts')
     const formActions = read('../../app/send/actions.ts')
     expect(route).toMatch(/const advances = await formAdvances\(sender\?\.personId \?\? null, sub\.month, month\.kind === 'again' \? month\.invoiceId : null\)/)
-    expect(route).toMatch(/formInvoice\(sub, rates, advances\)/)
-    expect(route).toMatch(/writeFormInvoice\(\{[^}]*advances \}\)/)
-    expect(data).toMatch(/advance_id: l\.advance\?\.id \?\? null, advance_installment: l\.advance\?\.installment \?\? null/)
+    expect(route).toMatch(/formInvoice\(sub, rates, advances, bonuses\)/)
+    expect(route).toMatch(/writeFormInvoice\(\{[^}]*advances, bonuses \}\)/)
+    expect(data).toMatch(/advance_id: l\.advance\?\.id \?\? null, advance_installment: l\.advance\?\.installment \?\? null, bonus_id: l\.bonus\?\.id \?\? null/)
     expect(data).toMatch(/const due = await dueOnInvoice\(personId, monthBounds\(ym\), againId\)/)
     expect(formActions).toMatch(/advances: due\.map\(d => \(\{ line: d\.line, amount: d\.amount \}\)\)/)
   })

@@ -524,17 +524,18 @@ function WhoApproves({ data, canEdit, saveReimbursers }: { data: InvoiceSettings
   )
 }
 
-export function InvoiceSettings({ data, canEdit, save, saveFinance, saveReimbursers, saveFormRates }: { data: InvoiceSettingsData; canEdit: boolean; save: (i: { prefix: string; nextNumber: string; rmbPrefix: string; rctPrefix: string; advPrefix: string; billingName: string; address: string; country: string; email: string; paymentDays: string; mileageRate: string }) => Promise<Done>; saveFinance: (i: { personIds: string[] }) => Promise<Done>; saveReimbursers: (i: { personIds: string[] }) => Promise<Done>; saveFormRates?: (i: { pageRate: string; assetRate: string }) => Promise<Done> }) {
+export function InvoiceSettings({ data, canEdit, save, saveFinance, saveReimbursers, saveFormRates }: { data: InvoiceSettingsData; canEdit: boolean; save: (i: { prefix: string; nextNumber: string; rmbPrefix: string; rctPrefix: string; advPrefix: string; bonPrefix: string; billingName: string; address: string; country: string; email: string; paymentDays: string; mileageRate: string }) => Promise<Done>; saveFinance: (i: { personIds: string[] }) => Promise<Done>; saveReimbursers: (i: { personIds: string[] }) => Promise<Done>; saveFormRates?: (i: { pageRate: string; assetRate: string }) => Promise<Done> }) {
   const router = useRouter()
   const [toast, say] = useToast()
   const [busy, setBusy] = useState(false)
-  const [f, setF] = useState({ prefix: data.prefix, nextNumber: data.nextNumber, rmbPrefix: data.rmbPrefix, rctPrefix: data.rctPrefix, advPrefix: data.advPrefix ?? 'ADV', billingName: data.billing.name, address: data.billing.address, country: data.billing.country, email: data.billing.email, paymentDays: String(data.paymentDays), mileageRate: String(data.mileageRate) })
+  const [f, setF] = useState({ prefix: data.prefix, nextNumber: data.nextNumber, rmbPrefix: data.rmbPrefix, rctPrefix: data.rctPrefix, advPrefix: data.advPrefix ?? 'ADV', bonPrefix: data.bonPrefix ?? 'BON', billingName: data.billing.name, address: data.billing.address, country: data.billing.country, email: data.billing.email, paymentDays: String(data.paymentDays), mileageRate: String(data.mileageRate) })
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF(x => ({ ...x, [k]: e.target.value }))
   const y = data.nextInvoice.split('-')[1]
   const nextInv = docNumber(f.prefix.toUpperCase(), y, Number(f.nextNumber) || 0)
   const nextRmb = `${f.rmbPrefix.toUpperCase()}-${y}-${data.nextRmb.split('-')[2]}`
   const nextRct = `${f.rctPrefix.toUpperCase()}-${y}-${data.nextRct.split('-')[2]}`
   const nextAdv = `${f.advPrefix.toUpperCase()}-${y}-${(data.nextAdv ?? 'ADV-0-001').split('-')[2]}`
+  const nextBon = `${f.bonPrefix.toUpperCase()}-${y}-${(data.nextBon ?? 'BON-0-001').split('-')[2]}`
   const due = (() => { const d = new Date(Date.UTC(Number(y), 11, 1)); d.setUTCDate(d.getUTCDate() + (parseInt(f.paymentDays, 10) || 0)); return `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}` })()
   const field = (k: keyof typeof f, label: string, num = false) => (
     <label key={k} className="flex flex-col gap-[5px]"><span className={LABEL}>{label}</span><input value={f[k]} onChange={set(k)} disabled={!canEdit} inputMode={num ? (k === 'mileageRate' ? 'decimal' : 'numeric') : undefined} className={`${INPUT} ${num ? 'tabular-nums lining-nums' : ''}`} /></label>
@@ -561,8 +562,8 @@ export function InvoiceSettings({ data, canEdit, save, saveFinance, saveReimburs
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,.9fr)] gap-4 items-start">
         <div className={`${CARD} px-[22px] py-5 flex flex-col gap-3.5`}>
           <span className="font-(family-name:--font-display) font-extrabold text-[15px] text-tn-ink">Numbering</span>
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">{field('prefix', 'Prefix')}{field('nextNumber', 'Next number', true)}{field('rmbPrefix', 'Reimbursement prefix')}{field('rctPrefix', 'Receipt prefix')}{field('advPrefix', 'Advance prefix')}</div>
-          <div className="text-[12.5px] text-foreground bg-subtle rounded-[10px] px-3 py-2.5 tabular-nums lining-nums">Next invoice: <b className="text-tn-ink">{nextInv}</b> · next reimbursement document: <b className="text-tn-ink">{nextRmb}</b> · next receipt: <b className="text-tn-ink">{nextRct}</b> · next advance: <b className="text-tn-ink">{nextAdv}</b>. The count never restarts: only the year changes ({f.prefix.toUpperCase()}-2026-059, then {f.prefix.toUpperCase()}-2027-060).</div>
+          <div className="grid grid-cols-2 md:grid-cols-6 gap-3">{field('prefix', 'Prefix')}{field('nextNumber', 'Next number', true)}{field('rmbPrefix', 'Reimbursement prefix')}{field('rctPrefix', 'Receipt prefix')}{field('advPrefix', 'Advance prefix')}{field('bonPrefix', 'Bonus prefix')}</div>
+          <div className="text-[12.5px] text-foreground bg-subtle rounded-[10px] px-3 py-2.5 tabular-nums lining-nums">Next invoice: <b className="text-tn-ink">{nextInv}</b> · next reimbursement document: <b className="text-tn-ink">{nextRmb}</b> · next receipt: <b className="text-tn-ink">{nextRct}</b> · next advance: <b className="text-tn-ink">{nextAdv}</b> · next bonus: <b className="text-tn-ink">{nextBon}</b>. The count never restarts: only the year changes ({f.prefix.toUpperCase()}-2026-059, then {f.prefix.toUpperCase()}-2027-060).</div>
           <span className="font-(family-name:--font-display) font-extrabold text-[15px] text-tn-ink mt-1">True North&apos;s billing details</span>
           {field('billingName', 'Billing name')}{field('address', 'Address')}{field('country', 'Country')}{field('email', 'Billing email')}
           <div className="grid grid-cols-2 gap-3">

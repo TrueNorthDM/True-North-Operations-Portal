@@ -205,14 +205,15 @@ const cell = (v: string | number): string => {
  * one PTO row under the person for each type of paid time off they had. Then
  * advance_deduction and advances on the REG row (owner, December 2026).
  */
-export function payrollCsv(lines: readonly PayrollLine[], deductions: Readonly<Record<string, PayrollDeductions>> = {}): string {
+export function payrollCsv(lines: readonly PayrollLine[], deductions: Readonly<Record<string, PayrollDeductions>> = {}, bonuses: Readonly<Record<string, PayrollBonuses>> = {}): string {
   // Advance deductions (owner, December 2026): on the person's REG row, their total for the range and which
   // installments it is ("ADV-2026-003 (1 of 4); ADV-2026-004 (1 of 1)"), as the page shows them. Empty for no advance.
-  const out = ['type,hours,fname,lname,pto_type,advance_deduction,advances']
+  // Bonuses (December 2026): the bonus column next to advance_deduction, and which ones ("BON-2026-002: Year-end bonus").
+  const out = ['type,hours,fname,lname,pto_type,advance_deduction,bonus,advances,bonuses']
   for (const l of lines) {
-    const d = deductions[l.personId]
-    out.push(['REG', l.reg, l.fname, l.lname, '', d ? d.amount.toFixed(2) : '', d ? d.items.join('; ') : ''].map(cell).join(','))
-    for (const t of l.ptoTypes) out.push(['PTO', t.hours, '', '', t.type, '', ''].map(cell).join(','))
+    const d = deductions[l.personId], b = bonuses[l.personId]
+    out.push(['REG', l.reg, l.fname, l.lname, '', d ? d.amount.toFixed(2) : '', b ? b.amount.toFixed(2) : '', d ? d.items.join('; ') : '', b ? b.items.join('; ') : ''].map(cell).join(','))
+    for (const t of l.ptoTypes) out.push(['PTO', t.hours, '', '', t.type, '', '', '', ''].map(cell).join(','))
   }
   return out.join('\n') + '\n'
 }
@@ -238,5 +239,22 @@ export function payrollDeductionsOf(list: readonly { text: string; amount: numbe
   return {
     lines: list.map(d => d.text), amount: cents / 100, items: list.map(d => `${d.number} (${d.installment} of ${d.of})`),
     total: `-$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+  }
+}
+
+/**
+ * Bonuses (Finance, December 2026): an employee's bonus is its own line under
+ * the person on the summary of the pay period it goes on ("Bonus BON-2026-002:
+ * Year-end bonus, +$250.00"), with the period's total, for Finance to add to
+ * the pay in Rippling. Never hours.
+ */
+export interface PayrollBonuses { lines: string[]; total: string; amount: number; items: string[] }
+
+export function payrollBonusesOf(list: readonly { text: string; amount: number; number: string }[]): PayrollBonuses | null {
+  if (!list.length) return null
+  const cents = list.reduce((n, b) => n + Math.round(b.amount * 100), 0)
+  return {
+    lines: list.map(b => b.text), amount: cents / 100, items: list.map(b => b.text.replace(/^Bonus /, '').replace(/, \+\$[\d,.]+$/, '')),
+    total: `+$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
   }
 }

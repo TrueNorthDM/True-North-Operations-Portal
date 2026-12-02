@@ -391,6 +391,16 @@ export const NOTIFICATION_TYPES: readonly NotificationType[] = [
     who: 'You', audience: { kind: 'everyone' },
     button: { label: 'Open', href: '/requests/advances' },
   },
+  // Bonuses (Finance, December 2026): a gift or bonus added to the next invoice or pay.
+  {
+    key: 'clocky-bonus-added', src: 'Requests · bonus', block: 'tools', icon: 'clocky', defaultTiming: 'instant', available: true,
+    timings: 'instant', section: 'Bonuses', stat: 'bonuses added', statOne: 'bonus added',
+    example: { title: 'True North added a $100.00 Christmas gift to your December invoice', body: 'It comes on its own line, from True North.' },
+    title: 'True North added a bonus for you',
+    description: 'A gift or bonus Finance recorded for you: it goes on your next invoice, or on your pay. In the bell only.',
+    who: 'You', audience: { kind: 'everyone' },
+    button: { label: 'Open', href: '/requests/bonuses' },
+  },
   {
     key: 'clocky-extra-requested', src: 'Requests · extra hours', block: 'tools', icon: 'clocky', defaultTiming: 'instant', available: true,
     timings: 'instant', section: 'Extra hours', stat: 'extra hours to decide', statOne: 'extra hours request to decide',

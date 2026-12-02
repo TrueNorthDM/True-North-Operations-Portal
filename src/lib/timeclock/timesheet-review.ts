@@ -14,7 +14,8 @@
  */
 
 import { loadDeductions } from './advances-data'
-import { payrollDeductionsOf, type PayrollDeductions } from './payroll-summary'
+import { payrollBonusesOf, payrollDeductionsOf, type PayrollBonuses, type PayrollDeductions } from './payroll-summary'
+import { loadPayrollBonuses } from './bonuses-data'
 import type { AccessLevel } from '@/lib/access/catalogue'
 import type { Viewer } from './clocky-context'
 import { db, loadDirectory, oneOf, rowsOf } from './clocky-context'
@@ -103,7 +104,7 @@ export interface TimesheetReview {
   invoice: InvoiceDocView | null
   previous: { title: string; rows: { per: string; hrs: string; amt: string; st: string; stTone: ReviewTone; current: boolean }[]; diff: string } | null
   history: { text: string; when: string; dot: string }[]
-  payroll: { rows: { day: string; w: string; o: string; pto: boolean; worked: boolean }[]; total: string; worked: string; off: string; period: string; st: { label: string; tone: ReviewTone }; rip: { text: string; tone: ReviewTone; icon: 'check' | 'alert' | 'send' }; line: string; /** Advance deductions this pay period (December 2026): money, so only for who sees it. */ deductions?: PayrollDeductions | null } | null
+  payroll: { rows: { day: string; w: string; o: string; pto: boolean; worked: boolean }[]; total: string; worked: string; off: string; period: string; st: { label: string; tone: ReviewTone }; rip: { text: string; tone: ReviewTone; icon: 'check' | 'alert' | 'send' }; line: string; /** Advance deductions this pay period (December 2026): money, so only for who sees it. */ deductions?: PayrollDeductions | null; /** Bonuses on this pay (December 2026), the same. */ bonuses?: PayrollBonuses | null } | null
   // What this viewer may do
   act: {
     kind: 'hours' | 'invoice' | 'both' | 'payroll' | null
@@ -166,6 +167,8 @@ export interface ReviewSource {
   record?: InvoiceRecordView | null
   /** An employee's advance deductions this pay period (December 2026). */
   deductions?: PayrollDeductions | null
+  /** An employee's bonuses this pay period (December 2026). */
+  bonuses?: PayrollBonuses | null
 }
 
 export type SubRow = {
@@ -239,6 +242,9 @@ export async function gatherReview(v: Viewer, kind: 'timesheet' | 'invoice', id:
     deductions: t.route.isContractor ? null : await loadDeductions([personId], { from: start, to: end })
       .then(m => payrollDeductionsOf(m.get(personId) ?? []))
       .catch(e => { console.error('[review] advances:', e instanceof Error ? e.message : e); return null }),
+    bonuses: t.route.isContractor ? null : await loadPayrollBonuses([personId], { from: start, to: end })
+      .then(m => payrollBonusesOf(m.get(personId) ?? []))
+      .catch(e => { console.error('[review] bonuses:', e instanceof Error ? e.message : e); return null }),
   }
 }
 
@@ -510,6 +516,7 @@ export function buildReview(src: ReviewSource): TimesheetReview | null {
       rip,
       line: `${team?.name ?? 'No team'} · US Employee · paid through Rippling payroll`,
       deductions: money ? src.deductions ?? null : null,
+      bonuses: money ? src.bonuses ?? null : null,
     }
   })()
 

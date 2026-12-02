@@ -171,6 +171,9 @@ export interface InvoiceSettingsData {
   /** Advances' prefix (migration 170): ADV. */
   advPrefix?: string
   nextAdv?: string
+  /** Bonuses' prefix (migration 171): BON. */
+  bonPrefix?: string
+  nextBon?: string
   nextInvoice: string
   nextRmb: string
   nextRct: string
@@ -214,7 +217,7 @@ export async function loadInvoiceSettingsData(now = new Date()): Promise<Invoice
   return {
     prefix: s.prefix, nextNumber: seqText(s.nextNumber), rmbPrefix: s.rmbPrefix, rctPrefix: s.rctPrefix,
     nextInvoice: docNumber(s.prefix, y, s.nextNumber), nextRmb: docNumber(s.rmbPrefix, y, s.rmbNextNumber), nextRct: docNumber(s.rctPrefix, y, s.rctNextNumber),
-    advPrefix: s.advPrefix, nextAdv: docNumber(s.advPrefix, y, s.advNextNumber),
+    advPrefix: s.advPrefix, nextAdv: docNumber(s.advPrefix, y, s.advNextNumber), bonPrefix: s.bonPrefix, nextBon: docNumber(s.bonPrefix, y, s.bonNextNumber),
     approvers: [
       ...(def ? [{ name: dir.nameOf(def), who: others.length ? `Everyone, except the people who report to ${others.map(o => dir.nameOf(o)).join(' or ')}` : 'Everyone' }] : []),
       ...others.map(o => ({ name: dir.nameOf(o), who: 'The people who report to them' })),

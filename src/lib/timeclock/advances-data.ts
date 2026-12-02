@@ -300,6 +300,9 @@ export const firstInstallment = (amount: number, n: number): number => splitInst
 /** "-$100.00 advance ADV-2026-001 (1 of 1)": how an installment on an invoice is said under its amount. Pure. */
 export const installmentNote = (amount: number, description: string): string => `-${usd(Math.abs(amount))} ${description.replace(/^Less advance /, 'advance ')}`
 
+/** "+$100.00 bonus BON-2026-001": a bonus on an invoice, under its amount in To pay. Pure. */
+export const bonusNote = (amount: number, description: string): string => `+${usd(Math.abs(amount))} bonus ${(/^Bonus (\S+?):/.exec(description)?.[1]) ?? description}`
+
 /**
  * The advance installments each of these invoices carries, as notes for
  * Invoices > To pay and Home (owner, December 2026): the invoice total is
@@ -309,9 +312,10 @@ export async function installmentNotes(invoiceIds: readonly number[]): Promise<M
   const out = new Map<number, string[]>()
   if (!invoiceIds.length) return out
   for (let i = 0; i < invoiceIds.length; i += 200) {
-    const { data, error } = await c().from('invoice_lines').select('invoice_id, description, amount').eq('kind', 'advance').in('invoice_id', invoiceIds.slice(i, i + 200)).order('sort')
+    // Bonuses too (December 2026): "+$100.00 bonus BON-2026-001".
+    const { data, error } = await c().from('invoice_lines').select('invoice_id, kind, description, amount').in('kind', ['advance', 'bonus']).in('invoice_id', invoiceIds.slice(i, i + 200)).order('sort')
     if (error) throw new Error(`The advances on invoices could not be read: ${error.message}`)
-    for (const l of data ?? []) (out.get(l.invoice_id) ?? out.set(l.invoice_id, []).get(l.invoice_id)!).push(installmentNote(Number(l.amount), l.description))
+    for (const l of data ?? []) (out.get(l.invoice_id) ?? out.set(l.invoice_id, []).get(l.invoice_id)!).push(l.kind === 'bonus' ? bonusNote(Number(l.amount), l.description) : installmentNote(Number(l.amount), l.description))
   }
   return out
 }

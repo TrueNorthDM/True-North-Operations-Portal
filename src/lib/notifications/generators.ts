@@ -638,6 +638,13 @@ export function clockyAdvancePaidDrafts(ctx: Ctx, x: { id: number; personId: str
   })
 }
 
+/** A bonus added (December 2026): to its person, once per bonus and change. */
+export function clockyBonusAddedDrafts(ctx: Ctx, x: { id: number; personId: string; text: string; key?: string }): Draft[] {
+  return draftFor(ctx, 'clocky-bonus-added', ctx.aud.byId.get(x.personId), {
+    title: x.text, body: '', href: '/requests/bonuses', dedupeKey: x.key ?? String(x.id),
+  })
+}
+
 /** A timesheet reminder (13C): to its person, once per period and kind (late: once a day). */
 export function clockyReminderDrafts(ctx: Ctx, x: { personId: string; key: string; text: string }): Draft[] {
   return draftFor(ctx, 'clocky-reminder', ctx.aud.byId.get(x.personId), { title: x.text, body: '', href: '/clocky-hours', dedupeKey: x.key })

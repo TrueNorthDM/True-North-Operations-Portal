@@ -261,6 +261,8 @@ const TREE: Node[] = [
     ] },
     // Advances (owner and Finance, December 2026): money paid ahead of an invoice, taken off the next ones.
     { key: 'rq-advances', label: 'Advances: ask for money ahead of an invoice', kind: 'page', v: [1, 1, 1], note: 'Contractors ask for their own; the Reimbursements list decides. Finance and Super Admins also see everyone\'s and record one already agreed. Amounts: their own, or with See other people\'s money or Finance.' },
+    // Bonuses (Finance, December 2026): a gift or bonus added to the next invoice or pay.
+    { key: 'rq-bonuses', label: 'Bonuses: see the bonuses True North adds to your invoice or pay', kind: 'page', v: [1, 1, 1], note: 'Everyone sees their own. Finance and Super Admins see everyone\'s and record, change and remove them. Amounts: their own, or with See other people\'s money or Finance.' },
     { key: 'rq-extra-hours', label: 'Extra hours: ask before going over the allowance', kind: 'page', v: [1, 1, 1], ch: [
       { key: 'rq-xh-team', label: 'Ask for extra hours for people on the teams they lead', kind: 'action', v: [1, 1, 0] },
     ] },

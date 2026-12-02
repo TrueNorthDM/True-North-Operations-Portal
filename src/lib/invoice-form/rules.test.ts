@@ -379,6 +379,21 @@ describe('their own invoice (leadership, 4 November 2026)', () => {
     expect(expectedFormTotal({ kind: 'fixed', covers: 'Video editing', amount: 1200 }, rates, [{ category: 'Software', purpose: 'Adobe', amount: 50 }], adv)).toBe(1200)
   })
 
+  it('adds a bonus as a locked line from True North, with advances together (December 2026)', () => {
+    const bon = [{ bonusId: 3, number: 'BON-2026-001', reason: 'Christmas gift', line: 'Bonus BON-2026-001: Christmas gift', amount: 100 }]
+    const adv = [{ advanceId: 7, installment: 1, line: 'Less advance ADV-2026-001 (1 of 2)', amount: 50 }]
+    const b = checkSubmission({ ...own, madeBy: 'builder', amount: '1,200', reimbursements: [rmb] }, ctx)
+    if (!b.ok) throw new Error(b.error)
+    const inv = formInvoice(b.value, rates, adv, bon)
+    expect(inv.lines.map(l => `${l.kind} ${l.amount}`)).toEqual(['fixed 1200', 'reimbursement 50', 'bonus 100', 'advance -50'])
+    expect(inv.lines.find(l => l.kind === 'bonus')).toMatchObject({ description: 'Bonus BON-2026-001: Christmas gift', bonus: { id: 3 } })
+    expect(inv.total).toBe(1300)
+    const o = checkSubmission(own, ctx)
+    if (!o.ok) throw new Error(o.error)
+    expect(formInvoice(o.value, rates, adv, bon).total).toBe(1250)
+    expect(expectedFormTotal({ kind: 'fixed', covers: 'Video editing', amount: 1200 }, rates, [], adv, bon)).toBe(1250)
+  })
+
   it('shows the page the same sentence the server keeps', () => {
     for (const m of ['own_file', 'builder'] as const) expect(withMonth(confirmText(m, MONTH_SLOT), 'October 2026')).toBe(confirmText(m, 'October 2026'))
     expect(confirmText('own_file', 'October 2026')).toBe('This is my invoice. I made it and I am sending it to True North for October 2026.')

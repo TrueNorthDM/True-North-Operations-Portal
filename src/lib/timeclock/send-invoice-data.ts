@@ -19,6 +19,8 @@ import { periodLabel } from './periods'
 import { isSentInvoice, type PaysAs } from './routing'
 import { dueOnInvoice } from './advances-data'
 import type { DueInstallment } from './advance-rules'
+import { bonusesOnInvoice } from './bonuses-data'
+import type { BonusDue } from './bonus-rules'
 
 import type { SendableReimbursement } from './send-invoice-reimbursements'
 export type { SendableReimbursement } from './send-invoice-reimbursements'
@@ -44,6 +46,8 @@ export interface InvoiceToSend {
    * own. Empty when none is due.
    */
   advances: DueInstallment[]
+  /** Bonuses due on this invoice (December 2026): added by the portal to a built invoice; their own PDF adds them. */
+  bonuses: BonusDue[]
 }
 
 export interface SendInvoiceData {
@@ -87,7 +91,7 @@ export async function loadInvoicesToSend(personId: string, now = new Date(), opt
       // Sent back: only the portal's own is sent again here; the form's is sent again with the form.
       const inv = (invs ?? []).find(i => i.source == null && i.state === 'draft')
       if (inv) returnedId.set(m.start, inv.id)
-      toSend.push({ ...m, label: periodLabel(m).full, kind: 'fixed_no_timesheet', submissionId: null, returned: inv ? { number: inv.number, reason: inv.paid_note, reimbursements: [] } : null, timesheet: [], advances: [] })
+      toSend.push({ ...m, label: periodLabel(m).full, kind: 'fixed_no_timesheet', submissionId: null, returned: inv ? { number: inv.number, reason: inv.paid_note, reimbursements: [] } : null, timesheet: [], advances: [], bonuses: [] })
     }
   } else {
     const { data: subs, error } = await c.from('tc_submissions').select('id, state, tc_periods(start_date, end_date)').eq('person_id', personId)
@@ -114,6 +118,7 @@ export async function loadInvoicesToSend(personId: string, now = new Date(), opt
         returned: inv ? { number: inv.number, reason: inv.paid_note, reimbursements: [] } : null,
         timesheet: opts.hours === false ? [] : await hoursByClient(personId, span.start, span.end, now),
         advances: [],
+        bonuses: [],
       })
     }
   }
@@ -133,7 +138,12 @@ export async function loadInvoicesToSend(personId: string, now = new Date(), opt
     }
   }
   // What comes off each one: the advances paid to them, in installments (advance-rules.ts).
-  if (opts.hours !== false) for (const p of toSend) p.advances = await dueOnInvoice(personId, p, returnedId.get(p.start) ?? null)
+  if (opts.hours !== false) {
+    for (const p of toSend) {
+      p.advances = await dueOnInvoice(personId, p, returnedId.get(p.start) ?? null)
+      p.bonuses = await bonusesOnInvoice(personId, p, returnedId.get(p.start) ?? null)
+    }
+  }
   return {
     toSend: toSend.sort((a, b) => a.start.localeCompare(b.start)),
     reimbursements: (rmb ?? []).map(sendable),

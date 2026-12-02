@@ -785,6 +785,64 @@ export type Database = {
         }
         Relationships: []
       }
+      bonuses: {
+        Row: {
+          amount: number
+          approved_by: string | null
+          id: number
+          number: string
+          period_end: string
+          period_start: string
+          person_id: string
+          reason: string
+          recorded_at: string
+          recorded_by: string | null
+          removed_at: string | null
+          removed_by: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          amount: number
+          approved_by?: string | null
+          id?: number
+          number: string
+          period_end: string
+          period_start: string
+          person_id: string
+          reason: string
+          recorded_at?: string
+          recorded_by?: string | null
+          removed_at?: string | null
+          removed_by?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          amount?: number
+          approved_by?: string | null
+          id?: number
+          number?: string
+          period_end?: string
+          period_start?: string
+          person_id?: string
+          reason?: string
+          recorded_at?: string
+          recorded_by?: string | null
+          removed_at?: string | null
+          removed_by?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bonuses_person_id_fkey"
+            columns: ["person_id"]
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tc_time_off_balances: {
         Row: {
           as_of: string
@@ -1465,6 +1523,7 @@ export type Database = {
         Row: {
           advance_id: number | null
           advance_installment: number | null
+          bonus_id: number | null
           deliverable_kind: string | null
           deliverable_key: string | null
           amount: number
@@ -1481,6 +1540,7 @@ export type Database = {
         Insert: {
           advance_id?: number | null
           advance_installment?: number | null
+          bonus_id?: number | null
           deliverable_kind?: string | null
           deliverable_key?: string | null
           amount: number
@@ -1497,6 +1557,7 @@ export type Database = {
         Update: {
           advance_id?: number | null
           advance_installment?: number | null
+          bonus_id?: number | null
           deliverable_kind?: string | null
           deliverable_key?: string | null
           amount?: number
@@ -1536,6 +1597,9 @@ export type Database = {
           adv_next_number: number
           adv_number_year: number | null
           adv_prefix: string
+          bon_next_number: number
+          bon_number_year: number | null
+          bon_prefix: string
           form_token: string | null
           page_rate: number
           asset_rate: number
@@ -1566,6 +1630,9 @@ export type Database = {
           adv_next_number?: number
           adv_number_year?: number | null
           adv_prefix?: string
+          bon_next_number?: number
+          bon_number_year?: number | null
+          bon_prefix?: string
           form_token?: string | null
           page_rate?: number
           asset_rate?: number
@@ -1596,6 +1663,9 @@ export type Database = {
           adv_next_number?: number
           adv_number_year?: number | null
           adv_prefix?: string
+          bon_next_number?: number
+          bon_number_year?: number | null
+          bon_prefix?: string
           form_token?: string | null
           page_rate?: number
           asset_rate?: number

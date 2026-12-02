@@ -37,7 +37,7 @@ import { usd } from '@/lib/timeclock/invoice-doc'
 import { confirmText } from '@/lib/timeclock/contractor-invoice'
 import { provedEmail } from '@/lib/invoice-form/device'
 import {
-  companyRates, findSender, formAdvances, formToday, mailSender, monthFor, ownRates, sentBefore, storeSubmission, tellApprover, writeBackAddress, writeFormInvoice,
+  companyRates, findSender, formAdvances, formBonuses, formToday, mailSender, monthFor, ownRates, sentBefore, storeSubmission, tellApprover, writeBackAddress, writeFormInvoice,
   type StoredFile,
 } from '@/lib/invoice-form/data'
 import {
@@ -157,11 +157,12 @@ export async function POST(request: Request) {
 
     // Advance installments due on this month (December 2026): taken off by the form, as the builder does.
     const advances = await formAdvances(sender?.personId ?? null, sub.month, month.kind === 'again' ? month.invoiceId : null)
-    const { lines, total } = formInvoice(sub, rates, advances)
+    const bonuses = await formBonuses(sender?.personId ?? null, sub.month, month.kind === 'again' ? month.invoiceId : null)
+    const { lines, total } = formInvoice(sub, rates, advances, bonuses)
     const mailLines = lines.map(l => ({ text: l.kind === 'reimbursement' ? `Reimbursement: ${l.client}, ${l.description}` : l.description, amount: usd(l.amount) }))
     if (sender) {
-      const record = formRecord(sub, { rates, sentBy: sender.personId, email, confirmed, ownPdf, advances })
-      const made = await writeFormInvoice({ personId: sender.personId, email, sub, rates, receipts, ownPdf, againId: month.kind === 'again' ? month.invoiceId : null, record, sentAt: now, now, advances })
+      const record = formRecord(sub, { rates, sentBy: sender.personId, email, confirmed, ownPdf, advances, bonuses })
+      const made = await writeFormInvoice({ personId: sender.personId, email, sub, rates, receipts, ownPdf, againId: month.kind === 'again' ? month.invoiceId : null, record, sentAt: now, now, advances, bonuses })
       if (sub.saveToRecord) await writeBackAddress(sender.personId, sub.sender)
       await tellApprover({ invoiceId: made.id, submissionId: null, personId: sender.personId, text: `${made.number} (${sub.sender.name}, ${usd(total)}) came from the invoice form for ${monthName}. It waits for your approval.`, plain: `${made.number} (${sub.sender.name}) came from the invoice form for ${monthName}. It waits for your approval.` })
       await mailSender(email, { kind: 'received', number: made.number, month: monthName, total: usd(total), lines: mailLines }, `received:${made.id}:${Date.now()}`)

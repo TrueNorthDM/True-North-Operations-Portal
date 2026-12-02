@@ -23,6 +23,7 @@ import { formatDuration } from './rounding'
 import { hoursApprover, invoiceApprover, loneInvoiceApprover, oneStep, type RoutePerson, type RouteSettings } from './routing'
 import { INVOICE_STATE, stateKey } from './invoices-view'
 import { loadPersonAdvances, type AdvanceView } from './advances-data'
+import { loadPersonBonuses, type BonusView } from './bonuses-data'
 
 export type PayTone = 'ok' | 'warn' | 'bad' | 'neu' | 'teal' | 'navy'
 
@@ -154,13 +155,26 @@ export function advancesTable(rows: readonly AdvanceView[], employee: boolean): 
   }
 }
 
+/** Bonuses (Finance, December 2026): the person's bonuses and where each is. Pure. */
+export function bonusesTable(rows: readonly BonusView[], employee: boolean): PaymentsData['tables'][number] {
+  return {
+    title: 'Bonuses',
+    sub: `Gifts and bonuses from True North, added to ${employee ? 'the pay' : 'the invoice'}.`,
+    heads: heads(['Number', 'For', 'Goes on', 'Amount', 'State', 'Approved by', ''], 3),
+    rows: rows.map(b => ({ key: `b${b.id}`, c1: b.number, c2: b.reason, c3: b.goesOn, c4: b.amount, st: b.st, c5: b.approvedBy, doc: null })),
+    empty: 'No bonuses.',
+  }
+}
+
 /** The tab for this viewer, or null when it is not theirs to see: only the person, Super Admins and Finance (seesMoney). */
 export async function loadPayments(personId: string, v: Pick<Access, 'personId' | 'can'>, zone: string, now = new Date()): Promise<PaymentsData | null> {
   const data = await loadPaymentsBase(personId, v, zone, now)
   if (!data) return null
   // A failed read of the advances leaves the rest of the tab as it is, and the log says why.
   const advances = await loadPersonAdvances(personId, localDate(now, zone)).catch(e => { console.error('[payments] advances:', e instanceof Error ? e.message : e); return null })
-  return advances ? { ...data, tables: [...data.tables, advancesTable(advances, data.kind === 'employee')] } : data
+  const bonuses = await loadPersonBonuses(personId, localDate(now, zone)).catch(e => { console.error('[payments] bonuses:', e instanceof Error ? e.message : e); return null })
+  const employee = data.kind === 'employee'
+  return { ...data, tables: [...data.tables, ...(advances ? [advancesTable(advances, employee)] : []), ...(bonuses ? [bonusesTable(bonuses, employee)] : [])] }
 }
 
 async function loadPaymentsBase(personId: string, v: Pick<Access, 'personId' | 'can'>, zone: string, now: Date): Promise<PaymentsData | null> {

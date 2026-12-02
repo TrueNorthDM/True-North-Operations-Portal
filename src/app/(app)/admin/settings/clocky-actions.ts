@@ -273,7 +273,7 @@ export async function retryIntegrationJob(input: { id: number }): Promise<Done> 
 
 // ── 13B Invoices ────────────────────────────────────────────────────────────
 
-export async function saveInvoiceSettings(input: { prefix: string; nextNumber: string; rmbPrefix: string; rctPrefix?: string; advPrefix?: string; billingName: string; address: string; country: string; email: string; paymentDays: string; mileageRate: string }): Promise<Done> {
+export async function saveInvoiceSettings(input: { prefix: string; nextNumber: string; rmbPrefix: string; rctPrefix?: string; advPrefix?: string; bonPrefix?: string; billingName: string; address: string; country: string; email: string; paymentDays: string; mileageRate: string }): Promise<Done> {
   if (!(await allowedTo('cs-invoices-edit'))) return no('Only Super Admins change the invoice settings.')
   const prefix = String(input.prefix ?? '').trim().toUpperCase()
   const rmb = String(input.rmbPrefix ?? '').trim().toUpperCase()
@@ -286,6 +286,10 @@ export async function saveInvoiceSettings(input: { prefix: string; nextNumber: s
   const adv = input.advPrefix == null ? null : String(input.advPrefix).trim().toUpperCase()
   if (adv != null && !/^[A-Z]{2,6}$/.test(adv)) return no('A prefix is 2 to 6 letters, like INV, RMB, RCT or ADV.')
   if (adv != null && [prefix, rmb, rct].includes(adv)) return no('Advances need a prefix of their own, different from invoices, reimbursement documents and receipts.')
+  // Bonuses (migration 171): the same, kept when the form leaves the field out.
+  const bon = input.bonPrefix == null ? null : String(input.bonPrefix).trim().toUpperCase()
+  if (bon != null && !/^[A-Z]{2,6}$/.test(bon)) return no('A prefix is 2 to 6 letters, like INV, RMB, RCT, ADV or BON.')
+  if (bon != null && [prefix, rmb, rct, adv].includes(bon)) return no('Bonuses need a prefix of their own, different from the other documents.')
   const next = Number(String(input.nextNumber ?? '').trim())
   if (!Number.isInteger(next) || next < 1 || next > 9999) return no('The next number goes from 1 to 9999.')
   const days = Number(String(input.paymentDays ?? '').trim())
@@ -311,7 +315,7 @@ export async function saveInvoiceSettings(input: { prefix: string; nextNumber: s
   if (next <= top.n) return no(`${top.number} is already used: the next number must be ${top.n + 1} or more.`)
   const me = await getRealPerson()
   const { error } = await c.from('invoice_settings').update({
-    prefix, next_number: next, rmb_prefix: rmb, ...(rct != null ? { rct_prefix: rct } : {}), ...(adv != null ? { adv_prefix: adv } : {}), billing_name: name,
+    prefix, next_number: next, rmb_prefix: rmb, ...(rct != null ? { rct_prefix: rct } : {}), ...(adv != null ? { adv_prefix: adv } : {}), ...(bon != null ? { bon_prefix: bon } : {}), billing_name: name,
     billing_address: [String(input.address ?? '').trim(), String(input.country ?? '').trim()].filter(Boolean).join('\n') || null,
     billing_email: email || null, payment_days: days, mileage_rate: rate, updated_by: me?.id ?? null, updated_at: new Date().toISOString(),
   }).eq('singleton_id', 1)

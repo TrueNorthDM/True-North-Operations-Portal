@@ -14,6 +14,7 @@ import { periodLabel } from './periods'
 import { builderProblem, lineAmount, linesAtFileRate, payOnFile, type BuilderLine, type MadeBy, type SentFrom } from './contractor-invoice-rules'
 import { placeOf, type PersonAddress } from '@/lib/address'
 import { dueOnInvoice } from './advances-data'
+import { bonusesOnInvoice } from './bonuses-data'
 
 export * from './contractor-invoice-rules'
 
@@ -136,6 +137,9 @@ export async function writeSentInvoice(x: {
   // Read here, so a send never goes out without them; this invoice's own lines (sent again) do not count as taken.
   const due = await dueOnInvoice(x.personId, { start: x.start, end: x.end }, existing?.id ?? null)
   const advCents = due.reduce((n, d) => n + Math.round(d.amount * 100), 0)
+  // Bonuses due on it (December 2026): added by the portal, from True North.
+  const bonuses = await bonusesOnInvoice(x.personId, { start: x.start, end: x.end }, existing?.id ?? null)
+  const bonCents = bonuses.reduce((n, b) => n + Math.round(b.amount * 100), 0)
 
   let record = x.record
   if (record.madeBy === 'builder') {
@@ -144,7 +148,7 @@ export async function writeSentInvoice(x: {
     if ('error' in billed) throw new Error(billed.error)
     const problem = builderProblem(billed.lines)
     if (problem) throw new Error(problem)
-    const total = (Math.round((billed.lines.reduce((n, l) => n + (lineAmount(l) ?? 0), 0) + rmb.reduce((n, r) => n + Number(r.amount), 0)) * 100) - advCents) / 100
+    const total = (Math.round((billed.lines.reduce((n, l) => n + (lineAmount(l) ?? 0), 0) + rmb.reduce((n, r) => n + Number(r.amount), 0)) * 100) + bonCents - advCents) / 100
     record = { ...record, lines: billed.lines, total }
   }
 
@@ -162,6 +166,11 @@ export async function writeSentInvoice(x: {
     kind: 'advance', client: null as string | null, description: d.line,
     hours_seconds: null as number | null, rate: null as number | null, amount: -d.amount, reimbursement_id: null as number | null, sort: 2000 + i,
     advance_id: d.advanceId as number | null, advance_installment: d.installment as number | null,
+  }))
+  const bonRows = bonuses.map((b, i) => ({
+    kind: 'bonus', client: null as string | null, description: b.line,
+    hours_seconds: null as number | null, rate: null as number | null, amount: b.amount, reimbursement_id: null as number | null, sort: 1500 + i,
+    bonus_id: b.bonusId as number | null,
   }))
   const fields = {
     person_id: x.personId, submission_id: x.submissionId, period_start: x.start, period_end: x.end, kind: x.kind,
@@ -208,7 +217,7 @@ export async function writeSentInvoice(x: {
       if (error) throw new Error(`The invoice was not saved: ${error.message}`)
       oldLines = (ol ?? []).map(l => l.id as number)
     }
-    const all = [...builderRows, ...rmbRows, ...advRows].map(l => ({ ...l, invoice_id: id }))
+    const all = [...builderRows, ...rmbRows, ...bonRows, ...advRows].map(l => ({ ...l, invoice_id: id }))
     if (all.length) {
       const { data: ls, error } = await c.from('invoice_lines').insert(all).select('id')
       if (error) throw new Error(`The invoice lines were not saved: ${error.message}`)

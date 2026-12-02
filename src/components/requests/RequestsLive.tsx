@@ -12,6 +12,9 @@ import { RmbDocView } from './RmbDocView'
 import type { DocFilter } from './RmbDocsList'
 import { ExtraHoursView } from './ExtraHoursView'
 import { AdvancesView } from './AdvancesView'
+import { BonusesView } from './BonusesView'
+import { editBonus, recordBonus, removeBonus } from '@/app/(app)/requests/bonuses/actions'
+import type { BonusesPage } from '@/lib/timeclock/bonuses-data'
 import { askAdvance, recordAdvance } from '@/app/(app)/requests/advances/actions'
 import type { AdvancesPage } from '@/lib/timeclock/advances-data'
 
@@ -33,4 +36,8 @@ export function ExtraHoursLive({ data, ask = false }: { data: ExtraPage; ask?: b
 
 export function AdvancesLive({ data }: { data: AdvancesPage }) {
   return <AdvancesView data={data} api={{ askAdvance, recordAdvance }} />
+}
+
+export function BonusesLive({ data }: { data: BonusesPage }) {
+  return <BonusesView data={data} api={{ recordBonus, editBonus, removeBonus }} />
 }

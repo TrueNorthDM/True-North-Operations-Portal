@@ -47,6 +47,7 @@ export default async function PayrollRoute({ searchParams }: { searchParams: Pro
 
   const flagged = page.lines.filter(l => l.gap !== 0).length
   const deducted = Object.values(page.deductions)
+  const bonused = Object.values(page.bonuses)
   const sum = (k: 'reg' | 'pto' | 'pending') => Math.round(page.lines.reduce((n, l) => n + l[k], 0) * 100) / 100
   const stats = [
     { label: 'US employees', value: String(page.lines.length), tone: 'text-tn-ink' },
@@ -97,6 +98,13 @@ export default async function PayrollRoute({ searchParams }: { searchParams: Pro
                   <span className="min-w-0">
                     <span className="block font-(family-name:--font-display) font-bold text-sm text-tn-ink truncate">{name}</span>
                     <span className="block text-xs text-muted truncate">{look?.team ?? 'No team'}{l.expected !== page.expected ? ` · ${l.expected} h expected` : ''}</span>
+                    {/* Bonuses (December 2026): each its own line, then the total to add to the pay. */}
+                    {page.bonuses[l.personId] && (
+                      <span className="block mt-1 text-[11.5px] leading-[1.45] tabular-nums lining-nums text-tn-teal">
+                        {page.bonuses[l.personId].lines.map(t => <span key={t} className="block">{t}</span>)}
+                        {page.bonuses[l.personId].lines.length > 1 && <span className="block font-bold">Bonuses: {page.bonuses[l.personId].total}</span>}
+                      </span>
+                    )}
                     {/* Advance deductions (December 2026): each installment its own line, then the total to take off the pay. */}
                     {page.deductions[l.personId] && (
                       <span className="block mt-1 text-[11.5px] leading-[1.45] tabular-nums lining-nums text-[var(--bdg-orange-fg)]">
@@ -124,7 +132,10 @@ export default async function PayrollRoute({ searchParams }: { searchParams: Pro
       {deducted.length > 0 && (
         <p className="m-0 text-[12.5px] text-muted mx-0.5">Advance deductions this period: {deducted.length} {deducted.length === 1 ? 'person' : 'people'}, -${(deducted.reduce((n, d) => n + Math.round(d.amount * 100), 0) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} in all. Take each off that person&apos;s pay in Rippling; the hours and the file stay as they are.</p>
       )}
-      <p className="m-0 text-[12.5px] text-muted mx-0.5">{page.lines.length} people · {page.label}. The CSV keeps Tina&apos;s layout (type, hours, fname, lname) and adds pto_type: one PTO row under the person for each type of paid time off. advance_deduction and advances on the REG row are the advance installments to take off the pay. Unpaid time off is left out.</p>
+      {bonused.length > 0 && (
+        <p className="m-0 text-[12.5px] text-muted mx-0.5">Bonuses this period: {bonused.length} {bonused.length === 1 ? 'person' : 'people'}, +${(bonused.reduce((n, b) => n + Math.round(b.amount * 100), 0) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} in all. Add each to that person&apos;s pay in Rippling; the hours stay as they are.</p>
+      )}
+      <p className="m-0 text-[12.5px] text-muted mx-0.5">{page.lines.length} people · {page.label}. The CSV keeps Tina&apos;s layout (type, hours, fname, lname) and adds pto_type: one PTO row under the person for each type of paid time off. advance_deduction and advances on the REG row are the advance installments to take off the pay; bonus and bonuses, the bonuses to add to it. Unpaid time off is left out.</p>
     </div>
   )
 }

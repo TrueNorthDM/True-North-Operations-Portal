@@ -170,6 +170,8 @@ export interface CompareInput {
    * the total. Never hours.
    */
   advances?: readonly { label: string; amount: number }[]
+  /** Bonuses due on this invoice (December 2026), by label ("Bonus BON-2026-001: Christmas gift"), each added to the total. */
+  bonuses?: readonly { label: string; amount: number }[]
   /** What the invoice says. */
   invoice: {
     madeBy: MadeBy | null
@@ -186,6 +188,8 @@ export interface CompareInput {
      * reflects it.
      */
     advances?: readonly string[]
+    /** The bonuses on it as lines (the builder), by label; left out, a bonus is on it when the total reflects it. */
+    bonuses?: readonly string[]
   }
 }
 
@@ -276,7 +280,9 @@ export function compareInvoice(x: CompareInput): Comparison {
   // In cents, as the builder adds its lines: each client's hours to the hundredth at the rate (timesheetAmount).
   // Advance installments due come off what is expected (December 2026): hours x rate (+ reimbursements) - installments.
   const adv = portal ? [] : x.advances ?? []
-  const reimb = sumCents(x.reimbursements.filter(r => x.invoice.reimbursements.includes(r.label)).map(r => r.amount)) - sumCents(adv.map(a => a.amount))
+  // Bonuses (December 2026) add to it: hours x rate + reimbursements + bonuses - advance installments.
+  const bon = portal ? [] : x.bonuses ?? []
+  const reimb = sumCents(x.reimbursements.filter(r => x.invoice.reimbursements.includes(r.label)).map(r => r.amount)) - sumCents(adv.map(a => a.amount)) + sumCents(bon.map(b => b.amount))
   const perClient = x.pay.kind === 'hourly'
     ? (x.pay.rate == null ? null : (Math.round(timesheetAmount(x.timesheet, x.pay.rate) * 100) + reimb) / 100)
     : (x.pay.amount == null ? null : (Math.round(x.pay.amount * 100) + reimb) / 100)
@@ -300,6 +306,12 @@ export function compareInvoice(x: CompareInput): Comparison {
     const on = x.invoice.advances ? x.invoice.advances.includes(a.label) : sameTotal
     rows.push({ label: a.label, timesheet: `-${usd(a.amount)}`, invoice: on ? `-${usd(a.amount)}` : '-', difference: on ? '' : `+${usd(a.amount)}`, check: on ? 'match' : 'only-timesheet' })
     if (!on) diffs.push(`does not take off ${a.label.replace(/^Advance/, 'advance')}`)
+  }
+  // Each bonus due, its own row: Matches when it is on the invoice (a builder line) or the total reflects it.
+  for (const b of bon) {
+    const on = x.invoice.bonuses ? x.invoice.bonuses.includes(b.label) : sameTotal
+    rows.push({ label: b.label, timesheet: `+${usd(b.amount)}`, invoice: on ? `+${usd(b.amount)}` : '-', difference: on ? '' : `-${usd(b.amount)}`, check: on ? 'match' : 'only-timesheet' })
+    if (!on) diffs.push(`leaves out ${b.label.replace(/^Bonus/, 'bonus')} (+${usd(b.amount)})`)
   }
   if (expected != null && !sameTotal) diffs.push(`comes to ${usd(x.invoice.total - expected)} ${x.invoice.total > expected ? 'more' : 'less'} than ${x.pay.kind === 'hourly' ? 'the approved hours at the rate on file' : 'the amount on file'}`)
   const matches = !diffs.length && expected != null
@@ -368,7 +380,9 @@ export function invoiceDetails(x: DetailsInput, cmp: Comparison = compareInvoice
   const lines: DetailRow[] = []
   const advDue = x.invoice.madeBy == null ? [] : x.advances ?? []
   const advSum = advDue.reduce((n, a) => n + a.amount, 0)
-  const plus = `${reimb ? ` + ${usd(reimb)} in reimbursements` : ''}${advSum ? ` - ${usd(advSum)} in advance installments` : ''}`
+  const bonDue = x.invoice.madeBy == null ? [] : x.bonuses ?? []
+  const bonSum = bonDue.reduce((n, b) => n + b.amount, 0)
+  const plus = `${reimb ? ` + ${usd(reimb)} in reimbursements` : ''}${bonSum ? ` + ${usd(bonSum)} in bonuses` : ''}${advSum ? ` - ${usd(advSum)} in advance installments` : ''}`
   const expected = cmp.total.check === 'on-file'
     ? 'No rate or amount on file to check it against.'
     : hourly
@@ -383,14 +397,15 @@ export function invoiceDetails(x: DetailsInput, cmp: Comparison = compareInvoice
     if (x.stated.covers?.trim()) facts.push({ label: 'What it covers', value: x.stated.covers.trim() })
     facts.push({ label: 'Reimbursements on it', value: ticked.length ? ticked.map(r => `${r.label} (${usd(r.amount)})`).join(', ') : 'None' })
     if (advDue.length) facts.push({ label: 'Advance installments to take off', value: advDue.map(a => `${a.label} (-${usd(a.amount)})`).join(', ') })
-    // The per-client timesheet rows are left out: the timesheet card lists the hours by client. Each advance installment stays.
-    const isAdv = (label: string) => advDue.some(a => a.label === label)
+    if (bonDue.length) facts.push({ label: 'Bonuses to add', value: bonDue.map(b => `${b.label} (+${usd(b.amount)})`).join(', ') })
+    // The per-client timesheet rows are left out: the timesheet card lists the hours by client. Each advance installment and bonus stays.
+    const isAdv = (label: string) => advDue.some(a => a.label === label) || bonDue.some(b => b.label === label)
     const checks = [...cmp.rows.filter(r => r.check !== 'on-file' && (r.label === 'Hours in all' || isAdv(r.label) || r.check !== 'match')), cmp.total]
     return { kind, facts, lines, checks, total, note: null, confirmed: x.confirmed }
   }
 
   if (x.stated.covers?.trim()) facts.push({ label: 'What it covers', value: x.stated.covers.trim() })
-  const sold = x.lines.filter(l => kind === 'portal' || (l.kind !== 'reimbursement' && l.kind !== 'advance'))
+  const sold = x.lines.filter(l => kind === 'portal' || (l.kind !== 'reimbursement' && l.kind !== 'advance' && l.kind !== 'bonus'))
 
   if (kind === 'portal') {
     for (const l of sold) lines.push({
@@ -431,6 +446,15 @@ export function invoiceDetails(x: DetailsInput, cmp: Comparison = compareInvoice
     const on = onIt(r.label)
     lines.push({
       description: `Reimbursement ${r.label}`, sub: on ? null : `Not on the invoice: approved ${usd(r.amount)}`, hours: '-', rate: '-', amount: on ? usd(r.amount) : '-',
+      check: on ? 'match' : 'only-timesheet', checkText: checkWord(on ? 'match' : 'only-timesheet'), checkSub: null,
+    })
+  }
+  // Bonuses (December 2026): each its own row, as the check reads it. Missing: their invoice leaves out the +amount.
+  for (const b of bonDue) {
+    const row = cmp.rows.find(r => r.label === b.label)
+    const on = row?.check === 'match'
+    lines.push({
+      description: b.label, sub: on ? 'From True North' : `Missing +${usd(b.amount)}: the bonus is due on this invoice`, hours: '-', rate: '-', amount: on ? `+${usd(b.amount)}` : '-',
       check: on ? 'match' : 'only-timesheet', checkText: checkWord(on ? 'match' : 'only-timesheet'), checkSub: null,
     })
   }
