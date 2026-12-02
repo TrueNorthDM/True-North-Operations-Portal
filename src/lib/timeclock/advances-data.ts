@@ -100,6 +100,10 @@ export interface AdvanceView {
   schedule: { label: string; amount: string; taken: string | null }[]
   /** Not paid yet: the schedule is the one it would have if paid today. */
   preview: boolean
+  /** When it was asked, decided and paid, and the last day of its last installment's period: Home's own rows. */
+  askedAt?: string
+  decidedAt?: string | null
+  lastDue?: string | null
 }
 
 /** Every advance as its rows read it, with what is left. Pure but for the names. */
@@ -142,6 +146,7 @@ export function buildAdvanceViews(x: {
       amount: usd(amount), value: amount, over: employee ? `${a.installments} pay period${a.installments === 1 ? '' : 's'}` : repaidOverText(a.installments), st, left: usd(left), leftValue: left, info, reason: a.reason,
       schedule: sched.map(s => ({ label: s.label, amount: `-${usd(s.amount)}`, taken: employee ? (s.n <= deducted.length ? 'Taken off the pay' : null) : mine.find(t => t.installment === s.n)?.invoiceNumber ?? null })),
       preview,
+      askedAt: a.asked_at, decidedAt: a.decided_at, lastDue: sched.at(-1)?.end ?? null,
     }
   })
 }

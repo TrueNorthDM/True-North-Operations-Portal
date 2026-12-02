@@ -23,6 +23,7 @@
  * actions, decide who may cause each of these.
  */
 
+import { dueOnInvoice } from '@/lib/timeclock/advances-data'
 import { createAdminClient, createUploadClient } from '@/lib/supabase/admin'
 import type { Json } from '@/lib/types/database.generated'
 import { sendEmail } from '@/lib/email/resend'
@@ -37,7 +38,7 @@ import { announceTimesheetSubmitted, portalOrigin } from '@/lib/timeclock/clocky
 import { madeByLine, recordSend, sendFields, type MadeBy, type SendRecord } from '@/lib/timeclock/contractor-invoice'
 import { renderFormMail, type FormMail } from './emails'
 import {
-  formInvoice, formRecord, itemKey, monthBounds, monthState, sourceOf, type CheckedSubmission, type Deliverable, type FormReimbursement,
+  formInvoice, formRecord, itemKey, monthBounds, monthState, sourceOf, type CheckedSubmission, type Deliverable, type FormAdvance, type FormReimbursement,
   type FormWork, type MonthState, type Rates, type SenderInput, type SentItem,
 } from './rules'
 
@@ -184,6 +185,8 @@ export interface FormInvoiceInput {
   /** When they sent it: now, or when a new sender sent it (a submission linked later). Defaults to `now`. */
   sentAt?: Date
   now?: Date
+  /** Advance installments due on the month (December 2026): kept as kind 'advance' lines, taken off the total. */
+  advances?: readonly FormAdvance[]
 }
 
 /**
@@ -198,7 +201,7 @@ export async function writeFormInvoice(x: FormInvoiceInput): Promise<{ id: numbe
   const settings = await loadInvoiceSettings()
   const { start, end } = monthBounds(x.sub.month)
   const sentAt = x.sentAt ?? now
-  const { lines, total } = formInvoice(x.sub, x.rates)
+  const { lines, total } = formInvoice(x.sub, x.rates, x.advances)
   const issued = formToday(now)
   const fields = {
     person_id: x.personId, submission_id: null, period_start: start, period_end: end, kind: 'fixed_no_timesheet', source: sourceOf(x.sub.kind),
@@ -286,6 +289,7 @@ export async function writeFormInvoice(x: FormInvoiceInput): Promise<{ id: numbe
     const { data: ls, error: lErr } = await db.from('invoice_lines').insert(lines.map(l => ({
       invoice_id: id, kind: l.kind, client: l.client, description: l.description, hours_seconds: null, rate: l.rate, amount: l.amount,
       reimbursement_id: l.reimbursement != null ? rmbIds[l.reimbursement] : null, sort: l.sort, deliverable_kind: l.deliverableKind, deliverable_key: l.deliverableKey,
+      advance_id: l.advance?.id ?? null, advance_installment: l.advance?.installment ?? null,
     }))).select('id')
     if (lErr) throw new Error(`The invoice lines were not saved: ${lErr.message}`)
     addedLines.push(...(ls ?? []).map(l => l.id))
@@ -322,10 +326,11 @@ export async function writeFormInvoice(x: FormInvoiceInput): Promise<{ id: numbe
 }
 
 /** An old line of a returned invoice, whole: put back as it was when the send fails after it went. */
-const OLD_LINE_COLS = 'id, invoice_id, kind, client, description, hours_seconds, rate, amount, reimbursement_id, sort, deliverable_kind, deliverable_key'
+const OLD_LINE_COLS = 'id, invoice_id, kind, client, description, hours_seconds, rate, amount, reimbursement_id, sort, deliverable_kind, deliverable_key, advance_id, advance_installment'
 type OldLine = {
   id: number; invoice_id: number; kind: string; client: string | null; description: string; hours_seconds: number | null; rate: number | null
   amount: number; reimbursement_id: number | null; sort: number; deliverable_kind: string | null; deliverable_key: string | null
+  advance_id: number | null; advance_installment: number | null
 }
 
 /** A returned invoice as read before it is sent again: what the send changes, kept to put back when it fails half way. */
@@ -542,4 +547,16 @@ export async function tellApprover(x: { invoiceId: number | null; submissionId: 
   } catch (e) {
     console.error('[invoice form] tell approver:', e instanceof Error ? e.message : e)
   }
+}
+
+/**
+ * The advance installments due on the month a sender invoices (December
+ * 2026), for the form and the send: their own, from the portal's rule
+ * (advances-data.ts dueOnInvoice). `againId`: the invoice sent again, whose own
+ * lines do not count as taken. None for someone not in the Directory.
+ */
+export async function formAdvances(personId: string | null, ym: string, againId: number | null): Promise<FormAdvance[]> {
+  if (!personId) return []
+  const due = await dueOnInvoice(personId, monthBounds(ym), againId)
+  return due.map(d => ({ advanceId: d.advanceId, installment: d.installment, line: d.line, amount: d.amount }))
 }

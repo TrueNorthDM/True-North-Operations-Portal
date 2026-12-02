@@ -124,7 +124,7 @@ export default async function PayrollRoute({ searchParams }: { searchParams: Pro
       {deducted.length > 0 && (
         <p className="m-0 text-[12.5px] text-muted mx-0.5">Advance deductions this period: {deducted.length} {deducted.length === 1 ? 'person' : 'people'}, -${(deducted.reduce((n, d) => n + Math.round(d.amount * 100), 0) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} in all. Take each off that person&apos;s pay in Rippling; the hours and the file stay as they are.</p>
       )}
-      <p className="m-0 text-[12.5px] text-muted mx-0.5">{page.lines.length} people · {page.label}. The CSV keeps Tina&apos;s layout (type, hours, fname, lname) and adds pto_type: one PTO row under the person for each type of paid time off. Unpaid time off is left out.</p>
+      <p className="m-0 text-[12.5px] text-muted mx-0.5">{page.lines.length} people · {page.label}. The CSV keeps Tina&apos;s layout (type, hours, fname, lname) and adds pto_type: one PTO row under the person for each type of paid time off. advance_deduction and advances on the REG row are the advance installments to take off the pay. Unpaid time off is left out.</p>
     </div>
   )
 }

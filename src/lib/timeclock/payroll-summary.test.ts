@@ -93,16 +93,24 @@ describe('buildPayroll', () => {
   })
   it('writes the file in Tina\'s shape, the PTO row under its person', () => {
     expect(payrollCsv(lines)).toBe([
-      'type,hours,fname,lname,pto_type',
-      'REG,64,Clarise,Nixon,',
-      'PTO,8,,,Vacation',
-      'PTO,8,,,Sick',
-      'REG,80.75,David,Sharpe,',
-      'REG,0,Nobody,Here,',
-      'REG,72,Tina,Gennette,',
-      'PTO,8,,,Holiday',
+      'type,hours,fname,lname,pto_type,advance_deduction,advances',
+      'REG,64,Clarise,Nixon,,,',
+      'PTO,8,,,Vacation,,',
+      'PTO,8,,,Sick,,',
+      'REG,80.75,David,Sharpe,,,',
+      'REG,0,Nobody,Here,,,',
+      'REG,72,Tina,Gennette,,,',
+      'PTO,8,,,Holiday,,',
       '',
     ].join('\n'))
+  })
+  it('puts the advance deductions on the REG row, as the page shows them (December 2026)', () => {
+    const clarise = lines.find(l => l.fname === 'Clarise')!
+    const d = { lines: ['Advance deduction ADV-2026-003 (1 of 4): -$75.00', 'Advance deduction ADV-2026-004 (1 of 1): -$50.00'], amount: 125, total: '-$125.00', items: ['ADV-2026-003 (1 of 4)', 'ADV-2026-004 (1 of 1)'] }
+    const csv = payrollCsv(lines, { [clarise.personId]: d }).split('\n')
+    expect(csv[1]).toBe('REG,64,Clarise,Nixon,,125.00,ADV-2026-003 (1 of 4); ADV-2026-004 (1 of 1)')
+    expect(csv[2]).toBe('PTO,8,,,Vacation,,')
+    expect(csv[4]).toBe('REG,80.75,David,Sharpe,,,')
   })
 })
 
@@ -118,7 +126,7 @@ describe('advance deductions on the payroll summary (December 2026)', () => {
     const d = payrollDeductionsOf(payrollDeductions(advances, rules, { from: '2026-12-20', to: '2027-01-02' }))
     expect(d).toEqual({
       lines: ['Advance deduction ADV-2026-003 (1 of 4): -$75.00', 'Advance deduction ADV-2026-004 (1 of 1): -$50.00'],
-      amount: 125, total: '-$125.00',
+      amount: 125, total: '-$125.00', items: ['ADV-2026-003 (1 of 4)', 'ADV-2026-004 (1 of 1)'],
     })
     expect(payrollDeductionsOf([])).toBeNull()
   })

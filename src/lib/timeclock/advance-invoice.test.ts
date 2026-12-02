@@ -85,4 +85,26 @@ describe('where advances touch the database (source)', () => {
     expect(invoice).toMatch(/\[\.\.\.builderRows, \.\.\.rmbRows, \.\.\.advRows\]/)
     expect(paid).toMatch(/await settleAdvancesPaidWith\(inv\.id, paidOn, ref, v\.personId\)/)
   })
+
+  it('takes them off the invoice form too, and keeps them as advance lines', () => {
+    const route = read('../../app/send/submit/route.ts')
+    const data = read('../invoice-form/data.ts')
+    const formActions = read('../../app/send/actions.ts')
+    expect(route).toMatch(/const advances = await formAdvances\(sender\?\.personId \?\? null, sub\.month, month\.kind === 'again' \? month\.invoiceId : null\)/)
+    expect(route).toMatch(/formInvoice\(sub, rates, advances\)/)
+    expect(route).toMatch(/writeFormInvoice\(\{[^}]*advances \}\)/)
+    expect(data).toMatch(/advance_id: l\.advance\?\.id \?\? null, advance_installment: l\.advance\?\.installment \?\? null/)
+    expect(data).toMatch(/const due = await dueOnInvoice\(personId, monthBounds\(ym\), againId\)/)
+    expect(formActions).toMatch(/advances: due\.map\(d => \(\{ line: d\.line, amount: d\.amount \}\)\)/)
+  })
+
+  it('lists the person\'s own advances on Home, waiting first, done ones for 30 days', () => {
+    const home = read('../home/needs-you.ts')
+    expect(home).toMatch(/read\('own advances'[^\n]*access\.can\('rq-advances'\)[^\n]*myAdvances/)
+    expect(home).toMatch(/mineRows\('\/requests\/advances'\)/)
+    expect(home).toMatch(/'Approved, waiting to be paid', 'wait'/)
+    expect(home).toMatch(/`Paid: \$\{a\.left\} left to repay`, 'wait'/)
+    expect(home).toMatch(/'Repaid', 'done'/)
+    expect(home).toMatch(/\(a\.decidedAt \?\? ''\)\.slice\(0, 10\) >= since/)
+  })
 })

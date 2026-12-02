@@ -236,7 +236,7 @@ export type FormWork =
 
 /** One line of the invoice, as invoice_lines keeps it. `reimbursement` is its index in the reimbursements. */
 export interface FormLine {
-  kind: 'fixed' | 'deliverable' | 'reimbursement'
+  kind: 'fixed' | 'deliverable' | 'reimbursement' | 'advance'
   client: string | null
   description: string
   rate: number | null
@@ -245,6 +245,24 @@ export interface FormLine {
   deliverableKey: string | null
   reimbursement: number | null
   sort: number
+  /** kind 'advance' (December 2026): the installment it takes off, with a negative amount. */
+  advance?: { id: number; installment: number }
+}
+
+/**
+ * An advance installment due on the month invoiced (owner, December 2026):
+ * the form takes it off by itself, like the portal's builder, as a locked
+ * "Less advance ADV-2026-001 (1 of 3)" line; with their own PDF it says how
+ * much to take off. `amount` is positive: what comes off.
+ */
+export interface FormAdvance { advanceId: number; installment: number; line: string; amount: number }
+
+/** The installment lines, after the others: negative amounts. */
+export function advanceFormLines(advances: readonly FormAdvance[], from: number): FormLine[] {
+  return advances.map((a, i) => ({
+    kind: 'advance', client: null, description: a.line, rate: null, amount: -money(cents(a.amount)), deliverableKind: null, deliverableKey: null,
+    reimbursement: null, sort: from + i, advance: { id: a.advanceId, installment: a.installment },
+  }))
 }
 
 const cents = (n: number) => Math.round(n * 100)
@@ -492,9 +510,16 @@ export const withMonth = (template: string, monthName: string): string => templa
  * total is the one on it (stated_total, leadership 4 November 2026); the
  * Monday items stay as lines at the rates so the approver can compare the two.
  */
-export function formInvoice(sub: Pick<CheckedSubmission, 'work' | 'reimbursements' | 'own'>, rates: Rates): { lines: FormLine[]; total: number } {
+export function formInvoice(sub: Pick<CheckedSubmission, 'work' | 'reimbursements' | 'own'>, rates: Rates, advances: readonly FormAdvance[] = []): { lines: FormLine[]; total: number } {
   const built = buildFormLines(sub.work, rates, sub.reimbursements)
-  return sub.own ? { lines: built.lines, total: sub.own.statedTotal } : built
+  // Advance installments due (December 2026): taken off the lines' total; their own PDF keeps its own total, and the check reads it.
+  const lines = [...built.lines, ...advanceFormLines(advances, built.lines.length)]
+  return { lines, total: sub.own ? sub.own.statedTotal : money(lines.reduce((s, l) => s + cents(l.amount), 0)) }
+}
+
+/** What their own PDF should come to (December 2026): the lines at True North's amounts, plus reimbursements, less the installments due. */
+export function expectedFormTotal(work: FormWork, rates: Rates, reimbursements: readonly Pick<FormReimbursement, 'category' | 'purpose' | 'amount'>[], advances: readonly FormAdvance[]): number {
+  return money(cents(buildFormLines(work, rates, reimbursements).total) - advances.reduce((s, a) => s + cents(a.amount), 0))
 }
 
 /**
@@ -506,9 +531,9 @@ export function formInvoice(sub: Pick<CheckedSubmission, 'work' | 'reimbursement
  */
 export function formRecord(
   sub: Pick<CheckedSubmission, 'madeBy' | 'own' | 'work' | 'reimbursements'>,
-  x: { rates: Rates; sentBy: string | null; email: string; confirmed: string; ownPdf: { path: string; name: string } | null },
+  x: { rates: Rates; sentBy: string | null; email: string; confirmed: string; ownPdf: { path: string; name: string } | null; advances?: readonly FormAdvance[] },
 ): SendRecord {
-  const { lines, total } = formInvoice(sub, x.rates)
+  const { lines, total } = formInvoice(sub, x.rates, x.advances)
   const builderLines: BuilderLine[] = sub.madeBy === 'own_file' ? [] : lines.map(l => ({
     description: l.kind === 'reimbursement' ? `Reimbursement: ${l.client}, ${l.description}` : l.description,
     client: null, hours: null, rate: null, amount: l.amount,

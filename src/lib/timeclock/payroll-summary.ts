@@ -202,13 +202,17 @@ const cell = (v: string | number): string => {
 /**
  * Tina's file: type, hours, fname, lname as she exported them from TSheets,
  * and a fifth column, pto_type, on the PTO rows (owner, 20 November 2026):
- * one PTO row under the person for each type of paid time off they had.
+ * one PTO row under the person for each type of paid time off they had. Then
+ * advance_deduction and advances on the REG row (owner, December 2026).
  */
-export function payrollCsv(lines: readonly PayrollLine[]): string {
-  const out = ['type,hours,fname,lname,pto_type']
+export function payrollCsv(lines: readonly PayrollLine[], deductions: Readonly<Record<string, PayrollDeductions>> = {}): string {
+  // Advance deductions (owner, December 2026): on the person's REG row, their total for the range and which
+  // installments it is ("ADV-2026-003 (1 of 4); ADV-2026-004 (1 of 1)"), as the page shows them. Empty for no advance.
+  const out = ['type,hours,fname,lname,pto_type,advance_deduction,advances']
   for (const l of lines) {
-    out.push(['REG', l.reg, l.fname, l.lname, ''].map(cell).join(','))
-    for (const t of l.ptoTypes) out.push(['PTO', t.hours, '', '', t.type].map(cell).join(','))
+    const d = deductions[l.personId]
+    out.push(['REG', l.reg, l.fname, l.lname, '', d ? d.amount.toFixed(2) : '', d ? d.items.join('; ') : ''].map(cell).join(','))
+    for (const t of l.ptoTypes) out.push(['PTO', t.hours, '', '', t.type, '', ''].map(cell).join(','))
   }
   return out.join('\n') + '\n'
 }
@@ -219,10 +223,20 @@ export function payrollCsv(lines: readonly PayrollLine[]): string {
  * as its own line under the person, with the period's total, for Finance to
  * take off the pay in Rippling. Never hours: REG, PTO and the file stay as they are.
  */
-export interface PayrollDeductions { lines: string[]; total: string; amount: number }
+export interface PayrollDeductions {
+  lines: string[]
+  total: string
+  /** The total taken off, in dollars (positive). */
+  amount: number
+  /** Which installments, for the file: "ADV-2026-003 (1 of 4)". */
+  items: string[]
+}
 
-export function payrollDeductionsOf(list: readonly { text: string; amount: number }[]): PayrollDeductions | null {
+export function payrollDeductionsOf(list: readonly { text: string; amount: number; number: string; installment: number; of: number }[]): PayrollDeductions | null {
   if (!list.length) return null
   const cents = list.reduce((n, d) => n + Math.round(d.amount * 100), 0)
-  return { lines: list.map(d => d.text), amount: cents / 100, total: `-$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` }
+  return {
+    lines: list.map(d => d.text), amount: cents / 100, items: list.map(d => `${d.number} (${d.installment} of ${d.of})`),
+    total: `-$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+  }
 }

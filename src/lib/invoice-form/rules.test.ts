@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   CODES_PER_DAY, CODES_PER_DAY_VISITOR, CODES_PER_HOUR, CODE_LIFE_MS, MAX_TRIES, MONTH_SLOT, alreadySentText, buildFormLines, cameFrom, checkSubmission,
   codeLimit, codeLimitText, codeOf, codeVerdict, emailOf, firstDuplicate,
-  formInvoice, formRecord, itemKey, itemName, keptText, lastMonth, monthBounds, monthOk, monthState, monthTakenText, newSenderRights, opensInline,
+  expectedFormTotal, formInvoice, formRecord, itemKey, itemName, keptText, lastMonth, monthBounds, monthOk, monthState, monthTakenText, newSenderRights, opensInline,
   rateFor, ratesFor, resendWait, sniffReceipt, withMonth,
   type CheckContext, type RawSubmission,
 } from './rules'
@@ -353,6 +353,30 @@ describe('their own invoice (leadership, 4 November 2026)', () => {
       { description: 'Video editing', client: null, hours: null, rate: null, amount: 1200 },
       { description: 'Reimbursement: Software, Adobe Premiere', client: null, hours: null, rate: null, amount: 50 },
     ])
+  })
+
+  it('takes an advance installment off by itself, as a locked negative line (December 2026)', () => {
+    const adv = [{ advanceId: 7, installment: 1, line: 'Less advance ADV-2026-001 (1 of 2)', amount: 50 }]
+    const b = checkSubmission({ ...own, madeBy: 'builder', amount: '1,200', reimbursements: [rmb] }, ctx)
+    if (!b.ok) throw new Error(b.error)
+    const inv = formInvoice(b.value, rates, adv)
+    expect(inv.lines.at(-1)).toMatchObject({ kind: 'advance', description: 'Less advance ADV-2026-001 (1 of 2)', amount: -50, advance: { id: 7, installment: 1 } })
+    expect(inv.total).toBe(1200)
+    expect(formRecord(b.value, { rates, sentBy: 'p1', email: 'jh@example.com', confirmed: confirmText('builder', 'October 2026'), ownPdf: null, advances: adv }).total).toBe(1200)
+    // Deliverables too: the items at the rates, less the installment.
+    const d = checkSubmission({ ...own, madeBy: 'builder', kind: 'deliverables', items: [{ name: 'About us', kind: 'page' }, { name: 'Flyer', kind: 'asset' }] }, ctx)
+    if (!d.ok) throw new Error(d.error)
+    expect(formInvoice(d.value, rates, [{ ...adv[0], amount: 10 }]).total).toBe(25)
+  })
+
+  it('keeps their own total, and says what it should come to', () => {
+    const o = checkSubmission(own, ctx)
+    if (!o.ok) throw new Error(o.error)
+    const adv = [{ advanceId: 7, installment: 1, line: 'Less advance ADV-2026-001 (1 of 2)', amount: 50 }]
+    const inv = formInvoice(o.value, rates, adv)
+    expect(inv.total).toBe(1250)
+    expect(inv.lines.filter(l => l.kind === 'advance').map(l => l.amount)).toEqual([-50])
+    expect(expectedFormTotal({ kind: 'fixed', covers: 'Video editing', amount: 1200 }, rates, [{ category: 'Software', purpose: 'Adobe', amount: 50 }], adv)).toBe(1200)
   })
 
   it('shows the page the same sentence the server keeps', () => {

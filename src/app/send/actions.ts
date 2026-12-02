@@ -21,7 +21,7 @@ import { IS_STAGING } from '@/lib/environment'
 import { northTimeOpen } from '@/lib/timeclock/north-time-lock'
 import { loadInvoiceSettings } from '@/lib/timeclock/pay-terms'
 import { periodLabel } from '@/lib/timeclock/periods'
-import { findSender, formToday, mailSender, monthFor, sentBefore } from '@/lib/invoice-form/data'
+import { findSender, formAdvances, formToday, mailSender, monthFor, sentBefore } from '@/lib/invoice-form/data'
 import { CODE_LIFE_MS, CODE_PENDING, MAX_TRIES, codeLimit, codeLimitText, codeOf, codeVerdict, emailOf, firstDuplicate, isDeliverable, itemKey, itemName, monthBounds, monthOk, monthTakenText } from '@/lib/invoice-form/rules'
 import { DEVICE_COOKIE, DEVICE_MAX_AGE, DEVICE_PATH, codeHash, codeMatches, devicePass } from '@/lib/invoice-form/secrets'
 import { provedEmail } from '@/lib/invoice-form/device'
@@ -165,7 +165,8 @@ export async function checkLine(input: { name: string; kind: string; others: { n
   }
 }
 
-export type MonthChecked = { ok: true; again: string | null } | Fail
+/** `advances`: the installments due on that month (December 2026), taken off by the form: the line and what comes off. */
+export type MonthChecked = { ok: true; again: string | null; advances?: { line: string; amount: number }[] } | Fail
 
 /** The month picked: free, theirs to send again (returned, the number it keeps), or already sent. */
 export async function checkMonth(input: { month: string }): Promise<MonthChecked> {
@@ -182,7 +183,8 @@ export async function checkMonth(input: { month: string }): Promise<MonthChecked
       const s = await loadInvoiceSettings()
       return no(monthTakenText(periodLabel(monthBounds(ym)).full, s.billingEmail))
     }
-    return { ok: true, again: st.kind === 'again' ? st.number : null }
+    const due = await formAdvances(sender?.personId ?? null, ym, st.kind === 'again' ? st.invoiceId : null)
+    return { ok: true, again: st.kind === 'again' ? st.number : null, advances: due.map(d => ({ line: d.line, amount: d.amount })) }
   } catch (e) {
     console.error('[invoice form] month:', e instanceof Error ? e.message : e)
     return no(TRY_AGAIN)

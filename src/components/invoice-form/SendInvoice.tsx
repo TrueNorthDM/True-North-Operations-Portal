@@ -45,7 +45,7 @@ import { dueOn } from '@/lib/timeclock/invoice-lines'
 import { usd } from '@/lib/timeclock/invoice-doc'
 import { CATEGORIES, DESCRIPTION_LABEL, MEAL_HINT, MEAL_OVER_WARNING, MEALS_TRAVEL, MILEAGE, mealReasonMissing, mileageAmount, mileageNote, mileageText, milesOf, needsReceipt, overMealCap } from '@/lib/timeclock/reimbursement-rules'
 import {
-  DELIVERABLE_LABEL, DELIVERABLE_TAG, MAX_FILE, MAX_STATED, RECEIPT_TYPES, buildFormLines, codeOf, emailOf, itemName, keptText, withMonth,
+  DELIVERABLE_LABEL, DELIVERABLE_TAG, MAX_FILE, MAX_STATED, RECEIPT_TYPES, advanceFormLines, buildFormLines, expectedFormTotal, codeOf, emailOf, itemName, keptText, withMonth,
   type Deliverable, type FormKind, type Rates,
 } from '@/lib/invoice-form/rules'
 import type { MadeBy } from '@/lib/timeclock/contractor-invoice-rules'
@@ -76,7 +76,7 @@ export interface SendApi {
   checkCode: (i: { email: string; code: string }) => Promise<{ ok: true } | Fail>
   forgetDevice: () => Promise<{ ok: true } | Fail>
   checkLine: (i: { name: string; kind: string; others: { name: string; kind: string }[]; month: string }) => Promise<{ ok: true; name: string } | Fail>
-  checkMonth: (i: { month: string }) => Promise<{ ok: true; again: string | null } | Fail>
+  checkMonth: (i: { month: string }) => Promise<{ ok: true; again: string | null; advances?: { line: string; amount: number }[] } | Fail>
 }
 
 const TRY = 'Something went wrong. Check the connection and try again.'
@@ -410,7 +410,7 @@ function InvoicePage({ api, ctx, kind, setKind, startName, onSent }: {
   const [confirmed, setConfirmed] = useState(false)
   const setMonth = (m: string) => { setMonthRaw(m); setConfirmed(false) }
   const setMadeBy = (m: MadeBy) => { setMadeByRaw(m); setConfirmed(false) }
-  const [monthNote, setMonthNote] = useState<{ error?: string; again?: string } | null>(null)
+  const [monthNote, setMonthNote] = useState<{ error?: string; again?: string; advances?: { line: string; amount: number }[] } | null>(null)
   const [covers, setCovers] = useState('')
   const [amount, setAmount] = useState('')
   const [lines, setLines] = useState<Line[]>([])
@@ -432,7 +432,7 @@ function InvoicePage({ api, ctx, kind, setKind, startName, onSent }: {
   // The month picked: free, theirs to send again (it was returned), or already sent.
   useEffect(() => {
     let live = true
-    api.checkMonth({ month }).then(r => { if (live) setMonthNote(r.ok ? (r.again ? { again: r.again } : null) : { error: r.error }) }).catch(() => { if (live) setMonthNote(null) })
+    api.checkMonth({ month }).then(r => { if (live) setMonthNote(r.ok ? (r.again || r.advances?.length ? { again: r.again ?? undefined, advances: r.advances } : null) : { error: r.error }) }).catch(() => { if (live) setMonthNote(null) })
     return () => { live = false }
   }, [api, month])
 
@@ -444,8 +444,15 @@ function InvoicePage({ api, ctx, kind, setKind, startName, onSent }: {
     amount: r.category === MILEAGE ? mileageAmount(milesOf(r.miles) ?? 0, ctx.mileageRate) : amountOf(r.amount),
   }))
   const work = kind === 'fixed' ? { kind: 'fixed' as const, covers, amount: amountOf(amount) } : { kind: 'deliverables' as const, items }
-  const built = buildFormLines(work, ctx.rates, reimbursements)
+  // Advance installments due on this month (December 2026): taken off by the form, as locked lines; the server does the same.
+  const advances = (monthNote?.advances ?? []).map((a, i) => ({ advanceId: 0, installment: i + 1, line: a.line, amount: a.amount }))
+  const advTotal = advances.reduce((n, a) => n + Math.round(a.amount * 100), 0) / 100
+  const base = buildFormLines(work, ctx.rates, reimbursements)
+  const allLines = [...base.lines, ...advanceFormLines(advances, base.lines.length)]
+  const built = { lines: allLines, total: allLines.reduce((n, l) => n + Math.round(l.amount * 100), 0) / 100 }
   const own = madeBy === 'own_file'
+  // Their own PDF: what it should come to, when the form knows the amounts (deliverables, or a fixed amount written).
+  const ownExpected = kind === 'deliverables' || amountOf(amount) > 0 ? expectedFormTotal(work, ctx.rates, reimbursements, advances) : null
   const stated = amountOf(statedTotal)
   const rmbTotal = reimbursements.reduce((n, r) => n + Math.round(r.amount * 100), 0) / 100
   const workOk = kind === 'fixed' ? covers.trim().length >= 3 && (own || (amountOf(amount) > 0 && amountOf(amount) <= 100_000)) : lines.length > 0
@@ -551,7 +558,7 @@ function InvoicePage({ api, ctx, kind, setKind, startName, onSent }: {
     const to = ctx.billTo.address.split('\n')
     const doc: InvoiceDocData = {
       number: 'Not sent yet', date: dateLabel(issued), period: monthName, due: dateLabel(dueOn(issued, ctx.paymentDays)),
-      lines: built.lines.filter(l => l.kind !== 'reimbursement').map(l => ({ desc: l.description, hrs: '-', muted: l.kind === 'fixed', rate: l.kind === 'fixed' ? 'Fixed' : usd(l.rate ?? 0), amt: usd(l.amount) })),
+      lines: built.lines.filter(l => l.kind !== 'reimbursement').map(l => ({ desc: l.description, hrs: '-', muted: l.kind === 'fixed' || l.kind === 'advance', rate: l.kind === 'fixed' ? 'Fixed' : l.kind === 'advance' ? 'Advance' : usd(l.rate ?? 0), amt: l.amount < 0 ? `-${usd(-l.amount)}` : usd(l.amount) })),
       reimb: built.lines.filter(l => l.kind === 'reimbursement').map(l => ({ desc: `${l.description} (${shortDay(rmb[l.reimbursement!].date)})`, cat: l.client ?? '', amt: usd(l.amount) })),
       total: usd(built.total),
       from: { name: details.name, line: addressLine(details), email: ctx.email },
@@ -686,10 +693,24 @@ function InvoicePage({ api, ctx, kind, setKind, startName, onSent }: {
         )}
       </Section>
 
+      {advances.length > 0 && (own ? (
+        <div className="rounded-[12px] bg-[#fdf8e7] px-4 py-3 text-[13.5px] text-[#6b5414] flex flex-col gap-1 tabular-nums">
+          <b>Take {usd(advTotal)} off your invoice.</b>
+          {advances.map(a => <span key={a.line}>{a.line}: -{usd(a.amount)}</span>)}
+          <span>{ownExpected != null ? <>Expected total: <b>{usd(ownExpected)}</b> (your amount{rmb.length ? ' and reimbursements' : ''}, less the advance).</> : 'Your total should be your amount less the advance.'}</span>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-1.5 rounded-[12px] border border-[var(--panel-border)] px-3 py-2.5 text-[13px]">
+          <span className="font-(family-name:--font-display) font-extrabold text-[11px] tracking-[.1em] uppercase text-muted">Advances taken off</span>
+          {advances.map(a => <span key={a.line} className="flex justify-between gap-3 tabular-nums"><span>{a.line}</span><b className="text-tn-ink">-{usd(a.amount)}</b></span>)}
+          <span className="text-[12px] text-muted">Added by themselves: an advance you were paid comes off your invoices as agreed. They cannot be removed here.</span>
+        </div>
+      ))}
+
       <div className="flex flex-col gap-2 pt-3.5 border-t border-[var(--row-rule)]">
         {own
           ? (stated > 0 ? <div className="flex justify-between font-(family-name:--font-display) font-extrabold text-[15px] text-tn-ink tabular-nums"><span>Total on your invoice</span><span>{usd(stated)}</span></div> : null)
-          : kind === 'deliverables' || rmb.length ? <div className="flex justify-between font-(family-name:--font-display) font-extrabold text-[15px] text-tn-ink tabular-nums"><span>Total</span><span>{usd(built.total)}</span></div> : null}
+          : kind === 'deliverables' || rmb.length || advances.length ? <div className="flex justify-between font-(family-name:--font-display) font-extrabold text-[15px] text-tn-ink tabular-nums"><span>Total</span><span>{usd(built.total)}</span></div> : null}
         {why && <span className="text-[12.5px] text-muted">{why}</span>}
         <button type="button" disabled={!ready} onClick={() => { setPreview(true); top.current?.scrollIntoView({ block: 'start' }) }} className={BTN_MAIN}>Preview invoice</button>
       </div>
