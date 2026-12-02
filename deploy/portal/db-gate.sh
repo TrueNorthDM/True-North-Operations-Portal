@@ -61,7 +61,9 @@ case "$ACTION" in
       echo "# check stays open, for the uptime check (security audit, 8 November 2026)."
       echo "RewriteCond %{HTTP:X-Portal-Key} !^${KEY}\$"
       echo "RewriteCond %{REQUEST_URI} !^/auth/v1/health\$"
-      echo "RewriteRule ^auth/ - [F,L]"
+      # Only Supabase's own sign-in API (/auth/v1/). On staging the portal shares this host, and its
+      # own pages live under /auth/ too (two-step, callback, confirm, no-access): they must stay open.
+      echo "RewriteRule ^auth/v1/ - [F,L]"
       echo "RewriteCond %{HTTP:X-Portal-Key} !^${KEY}\$"
       echo "RewriteCond %{REQUEST_URI} !^/storage/v1/object/(public|sign)/"
       echo "RewriteRule ^storage/ - [F,L]"
