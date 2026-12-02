@@ -13,6 +13,7 @@ import { loadInvoiceSettings } from './pay-terms'
 import { periodLabel } from './periods'
 import { builderProblem, lineAmount, linesAtFileRate, payOnFile, type BuilderLine, type MadeBy, type SentFrom } from './contractor-invoice-rules'
 import { placeOf, type PersonAddress } from '@/lib/address'
+import { dueOnInvoice } from './advances-data'
 
 export * from './contractor-invoice-rules'
 
@@ -131,6 +132,11 @@ export async function writeSentInvoice(x: {
   const usable = (r: R) => (r.state === 'approved' && r.invoice_id == null) || (!!existing && r.state === 'on_invoice' && r.invoice_id === existing.id)
   if (rmb.length !== ids.length || rmb.some(r => r.person_id !== x.personId || !usable(r))) throw new Error('A reimbursement on it is not yours to add, is not approved, or is already on another invoice.')
 
+  // Advance installments due on this period (December 2026): taken off by the portal, never by hand.
+  // Read here, so a send never goes out without them; this invoice's own lines (sent again) do not count as taken.
+  const due = await dueOnInvoice(x.personId, { start: x.start, end: x.end }, existing?.id ?? null)
+  const advCents = due.reduce((n, d) => n + Math.round(d.amount * 100), 0)
+
   let record = x.record
   if (record.madeBy === 'builder') {
     const num = (v: unknown) => (v == null || v === '' ? null : Number(v))
@@ -138,7 +144,7 @@ export async function writeSentInvoice(x: {
     if ('error' in billed) throw new Error(billed.error)
     const problem = builderProblem(billed.lines)
     if (problem) throw new Error(problem)
-    const total = Math.round((billed.lines.reduce((n, l) => n + (lineAmount(l) ?? 0), 0) + rmb.reduce((n, r) => n + Number(r.amount), 0)) * 100) / 100
+    const total = (Math.round((billed.lines.reduce((n, l) => n + (lineAmount(l) ?? 0), 0) + rmb.reduce((n, r) => n + Number(r.amount), 0)) * 100) - advCents) / 100
     record = { ...record, lines: billed.lines, total }
   }
 
@@ -150,6 +156,12 @@ export async function writeSentInvoice(x: {
   const rmbRows = rmb.map((r, i) => ({
     kind: 'reimbursement', client: null as string | null, description: `Reimbursement: ${r.category}, ${r.purpose}`,
     hours_seconds: null as number | null, rate: null as number | null, amount: Number(r.amount), reimbursement_id: r.id as number | null, sort: 1000 + i,
+  }))
+  // One line an installment, a negative amount the contractor cannot remove; with their own file it is the record of what comes off.
+  const advRows = due.map((d, i) => ({
+    kind: 'advance', client: null as string | null, description: d.line,
+    hours_seconds: null as number | null, rate: null as number | null, amount: -d.amount, reimbursement_id: null as number | null, sort: 2000 + i,
+    advance_id: d.advanceId as number | null, advance_installment: d.installment as number | null,
   }))
   const fields = {
     person_id: x.personId, submission_id: x.submissionId, period_start: x.start, period_end: x.end, kind: x.kind,
@@ -196,7 +208,7 @@ export async function writeSentInvoice(x: {
       if (error) throw new Error(`The invoice was not saved: ${error.message}`)
       oldLines = (ol ?? []).map(l => l.id as number)
     }
-    const all = [...builderRows, ...rmbRows].map(l => ({ ...l, invoice_id: id }))
+    const all = [...builderRows, ...rmbRows, ...advRows].map(l => ({ ...l, invoice_id: id }))
     if (all.length) {
       const { data: ls, error } = await c.from('invoice_lines').insert(all).select('id')
       if (error) throw new Error(`The invoice lines were not saved: ${error.message}`)

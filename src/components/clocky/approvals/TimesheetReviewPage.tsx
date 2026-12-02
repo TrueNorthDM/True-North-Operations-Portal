@@ -349,6 +349,14 @@ export function TimesheetReviewPage({ review: r, api, initial }: {
                 <div className="flex gap-2.5 items-start rounded-[11px] px-[13px] py-[11px] text-[12.5px] leading-normal font-semibold" style={{ background: TONE[r.payroll.rip.tone].bg, color: TONE[r.payroll.rip.tone].fg }}>
                   <Svg d={ICONS[r.payroll.rip.icon]} size={16} stroke="currentColor" /><span>{r.payroll.rip.text}</span>
                 </div>
+                {/* Advance deductions this pay period (December 2026): taken off the pay, never the hours. */}
+                {r.payroll.deductions && (
+                  <div className="rounded-[11px] px-[13px] py-[11px] text-[12.5px] leading-normal bg-subtle text-tn-ink tabular-nums lining-nums">
+                    <div className="font-semibold">For payroll, take off the pay:</div>
+                    {r.payroll.deductions.lines.map(t => <div key={t}>{t}</div>)}
+                    {r.payroll.deductions.lines.length > 1 && <div className="font-bold">Deductions: {r.payroll.deductions.total}</div>}
+                  </div>
+                )}
                 <div className="text-[12px] text-muted leading-[1.55]">No invoice for employees. Finance takes the approved hours and the PTO, by day, to payroll in Rippling.</div>
               </div>
             </div>

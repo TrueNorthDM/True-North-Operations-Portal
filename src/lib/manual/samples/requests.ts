@@ -12,6 +12,8 @@ import type { TimeOffPage, TimeOffRow } from '@/lib/timeclock/time-off-data'
 import type { ExtraPage, ReimbursementsPage, RmbDocPage } from '@/lib/timeclock/requests-data'
 import type { QueueData, QueueRow } from '@/lib/timeclock/approval-queue'
 import type { RequestCard } from '@/lib/timeclock/request-cards'
+import type { AdvancesPage } from '@/lib/timeclock/advances-data'
+import type { CadenceRules } from '@/lib/timeclock/periods'
 
 const TODAY = '2026-11-10'
 const APPROVER = 'Chris Taylor'
@@ -247,3 +249,41 @@ export function queueSample(): QueueData {
 
 /** The card a row opens, by its key. */
 export const QUEUE_CARDS = { off: 'o1', rmb: 'rr1', xh: 'x1' } as const
+
+// ── Advances (December 2026) ────────────────────────────────────────────────
+
+const MONTHLY: CadenceRules = { changes: [], fallback: 'monthly', anchors: [] }
+
+/** A contractor's Advances page: one being repaid, one waiting; as Finance, with Record an advance. */
+export function advancesSample(finance = false): AdvancesPage {
+  const rows: AdvancesPage['rows'] = [
+    {
+      id: 2, number: 'ADV-2026-004', personId: 'sp', amount: '$300.00', value: 300, over: '3 invoices', st: { label: 'Waiting', tone: 'warn' },
+      left: '$300.00', leftValue: 300, info: `Waiting for ${APPROVER}.`, reason: 'A new laptop before the January projects start.',
+      schedule: [
+        { label: 'December 2026 invoice', amount: '-$100.00', taken: null },
+        { label: 'January 2027 invoice', amount: '-$100.00', taken: null },
+        { label: 'February 2027 invoice', amount: '-$100.00', taken: null },
+      ], preview: true,
+    },
+    {
+      id: 1, number: 'ADV-2026-001', personId: 'sp', amount: '$100.00', value: 100, over: '2 invoices', st: { label: 'Repaying', tone: 'navy' },
+      left: '$50.00', leftValue: 50, info: 'Paid Oct 30, 2026 with INV-2026-131, ref. ACH-20261030.', reason: 'Moving costs.',
+      schedule: [
+        { label: 'November 2026 invoice', amount: '-$50.00', taken: 'INV-2026-140' },
+        { label: 'December 2026 invoice', amount: '-$50.00', taken: null },
+      ], preview: false,
+    },
+  ]
+  return {
+    me: 'sp', contractor: true, employee: false, rows, leftTotal: '$50.00',
+    everyone: finance ? rows.map(r => ({ ...r, who: { name: 'Sam Patel', initials: 'SP', team: 'SEO', color: '#cfe8e8' } })) : null,
+    today: '2026-12-02', rules: MONTHLY, cadence: 'monthly', deciders: APPROVER,
+    record: finance ? {
+      people: [{ value: 'sp', label: 'Sam Patel', cadence: 'monthly', employee: false }, { value: 'jl', label: 'Jordan Lee', cadence: 'biweekly', employee: true }],
+      approvers: [{ value: 'ct', label: APPROVER }], defaultApprover: 'ct',
+      rules: { sp: MONTHLY, jl: { changes: [{ cadence: 'biweekly', effectiveFrom: '2026-01-01' }], fallback: 'monthly', anchors: [{ anchor: '2026-11-22', effectiveFrom: null }] } },
+      invoices: { sp: [{ value: '150', label: 'INV-2026-150 · November 2026 · $2,451.71' }] },
+    } : null,
+  }
+}

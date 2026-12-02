@@ -61,7 +61,7 @@ function Cards({ items, cols = 2 }: { items: readonly Block[]; cols?: 2 | 3 }) {
 const HOME: Block[] = [
   { t: 'Your day', d: 'The banner across the top greets you and says how many things need you today. It holds your clock: **On the clock** or **Off the clock**, today’s hours, the job you are on, **Switch**, and **Clock in** or **Clock out**. It is the same clock as the button in the top bar.' },
   { t: 'Needs you · My Work · Requests', d: 'One card with three tabs and their counts. **Needs you**: what waits for your decision or your action, only what you can act on (a contractor also sees **Send your invoice** until it is sent). **My Work**: your Monday items due in the next 7 days or late. **Requests**: what you asked for and where it is. A row’s button (**Decide**, **Open**) opens a side panel whose buttons do the same as the page behind them.' },
-  { t: 'To pay', d: 'For Super Admins and Finance: **Invoices to pay** and **Reimbursements to pay**, pinned at the top of Needs you, with how many, the total, and red while one is past due. **Open Invoices** and **Open Reimbursements** go to the lists where Finance pays them.' },
+  { t: 'To pay', d: 'For Super Admins and Finance: **Invoices to pay**, **Reimbursements to pay** and **Advances to pay**, pinned at the top of Needs you, with how many, the total, and red while one is past due. **Open Invoices** and **Open Reimbursements** go to the lists where Finance pays them.' },
   { t: 'Pay period', d: 'Your current pay period: days worked, PTO, holidays (employees only) and sick days, the hours expected so far and your pace. It is also your timesheet reminder: amber on the day your period closes, red every day after until you send it. **Review and send** opens Time entries with Submit open. It never shows money.' },
   { t: 'Agenda', d: 'Who is **Out today**, what is on **Today**, and what is **Coming up** in the next month.' },
   { t: 'i7 Budget and Publishing goals', d: 'For people with the i7 report: the **Balance left** this month, with **Open report**. For Team Leaders and above: Publishing goals over the **Last 5 weeks**, every board against its targets.' },
@@ -194,6 +194,13 @@ const QUICK: Audience[] = [
         'Anyone can ask for a reimbursement. Each receipt gets its own number when it is sent, like **RCT-2026-005**.',
         'Contractors: tick your approved receipts on the next invoice you send; each goes on it as its own line. Employees: approved receipts go on a reimbursement document that Finance pays, outside Rippling payroll.',
       ] },
+      { t: 'Advances', steps: [
+        'An advance is money paid to you ahead of your invoice or your pay, taken back in parts. It never changes your hours.',
+        'Open Requests, **Advances**, and press **Ask for an advance**: the amount, **Repay over** (1 to 3 parts if you submit monthly, 1 to 6 if every 2 weeks) and why. The schedule shows as you type.',
+        'The **Reimbursements** list decides it in Approvals. Approved, Finance pays it and marks it paid.',
+        'Contractors: each part comes off your next invoices by itself, as a **Less advance** line on an invoice you build, or as the amount the send screen tells you to take off your own PDF. Employees: each part is a line of the Payroll summary for its pay period, and Finance takes it off your pay.',
+        'Requests, **Advances** and the **Payments** tab of your page show what is left to repay.',
+      ] },
     ],
   },
   {
@@ -280,6 +287,12 @@ const QUICK: Audience[] = [
         'One invoice a month. First they choose **My own file** (their PDF, with the total on it) or **Fill it in here** (the portal makes the PDF from what they write). Before sending, they tick **This is my invoice**; every version sent is kept. Fixed amount: what it covers and the amount. Deliverables: each Monday item as a **Translated page** or a **Design asset**, at the rates in **Deliverable rates** (a person’s own in People, **Rates & Costs**, **Rate / page** and **Rate / design asset**, when set). An item already sent with the same kind, by anyone, is refused with the day it was sent. Reimbursements take the same fields and rules as **New reimbursement**, and their own PDF can go with it.',
         'A sender in the Directory gets an INV number at once; the invoice goes to its approver like any other (Approvals, **Invoice form**), and **Came from** on its page says how it came in, with their PDF. Approving it approves its reimbursements. A sender not in the Directory shows at the top of North Time, **Invoices**, under **New sender, not in the Directory**: the default approver picks the person (**Link to this person**; add them in Admin, People first if needed), and only then it gets its number.',
         'They hear everything by email: the copy, the number, approved, returned with the reason (they fix it and send it again from the same link, same number) and paid. While North Time is closed, the form says it is not open yet.',
+      ] },
+      { t: 'Advances to pay', steps: [
+        'An approved advance waits in North Time, **Invoices**, under **Advances to pay**, and on Home as **Advances to pay**. Pay it, then press **Mark paid** with the day and a reference.',
+        'Agreed outside the portal? Requests, **Advances**, **Record an advance**: the person, the amount, the parts, **Approved by**, and **Paid**: **Not yet**, **On its own** (with the day) or **With an invoice** (contractors only). Paid with an invoice, its To pay row shows the total and the advance beside it, and one Mark paid pays both.',
+        'An invoice that takes off a part says so under its amount, like **includes -$100.00 advance ADV-2026-001 (1 of 1)**: its total is already less the part, and you pay that total.',
+        'Employees: each part is a line of the **Payroll summary** for its pay period (**Advance deduction ADV-2026-003 (1 of 4): -$75.00**), with the period’s total, and in the payroll part of the timesheet review. Take it off the pay in Rippling; the hours and the file stay as they are.',
       ] },
       { t: 'RMB documents', steps: [
         'A reimbursement document (like RMB-2026-001) is made when an employee’s reimbursement is approved.',

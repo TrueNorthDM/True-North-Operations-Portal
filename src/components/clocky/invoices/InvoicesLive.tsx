@@ -4,12 +4,13 @@
 
 import { getInvoiceDoc, markInvoicePaid } from '@/app/(app)/clocky-hours/invoices/actions'
 import { retryDriveCopy } from '@/app/(app)/admin/settings/clocky-actions'
+import { markAdvancePaid } from '@/app/(app)/requests/advances/actions'
 import type { InvoiceDetail, InvoiceList } from '@/lib/timeclock/invoices-view'
 import { InvoiceDetailView } from './InvoiceDetailView'
 import { InvoicesList, type StFilter } from './InvoicesList'
 
 export function InvoicesListLive({ data, st, extra }: { data: InvoiceList; st?: StFilter; extra?: React.ReactNode }) {
-  return <InvoicesList data={data} api={{ getInvoiceDoc, markInvoicePaid, retryDriveCopy }} initial={st ? { st } : undefined} extra={extra} />
+  return <InvoicesList data={data} api={{ getInvoiceDoc, markInvoicePaid, retryDriveCopy, markAdvancePaid }} initial={st ? { st } : undefined} extra={extra} />
 }
 
 export function InvoiceDetailLive({ d, submitted, retry }: { d: InvoiceDetail; submitted: boolean; retry: boolean }) {

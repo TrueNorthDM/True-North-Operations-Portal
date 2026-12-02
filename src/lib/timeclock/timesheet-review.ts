@@ -13,6 +13,8 @@
  * Not a "use server" file: approvals/actions.ts serves it.
  */
 
+import { loadDeductions } from './advances-data'
+import { payrollDeductionsOf, type PayrollDeductions } from './payroll-summary'
 import type { AccessLevel } from '@/lib/access/catalogue'
 import type { Viewer } from './clocky-context'
 import { db, loadDirectory, oneOf, rowsOf } from './clocky-context'
@@ -101,7 +103,7 @@ export interface TimesheetReview {
   invoice: InvoiceDocView | null
   previous: { title: string; rows: { per: string; hrs: string; amt: string; st: string; stTone: ReviewTone; current: boolean }[]; diff: string } | null
   history: { text: string; when: string; dot: string }[]
-  payroll: { rows: { day: string; w: string; o: string; pto: boolean; worked: boolean }[]; total: string; worked: string; off: string; period: string; st: { label: string; tone: ReviewTone }; rip: { text: string; tone: ReviewTone; icon: 'check' | 'alert' | 'send' }; line: string } | null
+  payroll: { rows: { day: string; w: string; o: string; pto: boolean; worked: boolean }[]; total: string; worked: string; off: string; period: string; st: { label: string; tone: ReviewTone }; rip: { text: string; tone: ReviewTone; icon: 'check' | 'alert' | 'send' }; line: string; /** Advance deductions this pay period (December 2026): money, so only for who sees it. */ deductions?: PayrollDeductions | null } | null
   // What this viewer may do
   act: {
     kind: 'hours' | 'invoice' | 'both' | 'payroll' | null
@@ -162,6 +164,8 @@ export interface ReviewSource {
   sendInfo?: SendInfo | null
   /** The invoice's record page, for "Preview invoice" (owner, 5 November 2026): the window shows what the PDF holds. */
   record?: InvoiceRecordView | null
+  /** An employee's advance deductions this pay period (December 2026). */
+  deductions?: PayrollDeductions | null
 }
 
 export type SubRow = {
@@ -231,6 +235,10 @@ export async function gatherReview(v: Viewer, kind: 'timesheet' | 'invoice', id:
     person: { name: dir.nameOf(personId), teamId: p?.teamId ?? null, team: team ? { name: team.name, color: team.color } : null, zone: dir.zoneOf(personId) },
     names: Object.fromEntries([...new Set(ids)].map(x => [x, dir.nameOf(x)])),
     views, extraHours: extra(personId, start, end), now, check, sendInfo, record,
+    // An employee's advance installments this pay period (December 2026); shown only to who sees their money (buildReview).
+    deductions: t.route.isContractor ? null : await loadDeductions([personId], { from: start, to: end })
+      .then(m => payrollDeductionsOf(m.get(personId) ?? []))
+      .catch(e => { console.error('[review] advances:', e instanceof Error ? e.message : e); return null }),
   }
 }
 
@@ -501,6 +509,7 @@ export function buildReview(src: ReviewSource): TimesheetReview | null {
       st: s.state === 'approved' ? { label: 'Approved', tone: 'ok' } : ret ? { label: 'Returned', tone: 'bad' } : { label: 'Waiting for approval', tone: 'warn' },
       rip,
       line: `${team?.name ?? 'No team'} · US Employee · paid through Rippling payroll`,
+      deductions: money ? src.deductions ?? null : null,
     }
   })()
 

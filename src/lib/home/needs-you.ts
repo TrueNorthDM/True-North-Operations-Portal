@@ -63,8 +63,9 @@ import { currentStep, invoiceApprover, orList, type TimesheetState } from '@/lib
 import { periodLabel } from '@/lib/timeclock/periods'
 import { northTimeOpen } from '@/lib/timeclock/north-time-lock'
 import { loadNoWave } from '@/lib/timeclock/waves-data'
-import { byDue, dueOnDay, dueSince, dueToday, documentsToPayRow, invoicesToPayRow, ownTimeOffShown, timesheetRow, uniqueErrors, type HomeRow, type HomeTab, type NeedsYouData, type Panel, type TabError } from './needs-you-model'
+import { byDue, dueOnDay, dueSince, dueToday, advancesToPayRow, documentsToPayRow, invoicesToPayRow, ownTimeOffShown, timesheetRow, uniqueErrors, type HomeRow, type HomeTab, type NeedsYouData, type Panel, type TabError } from './needs-you-model'
 import { loadInvoicesToSend } from '@/lib/timeclock/send-invoice-data'
+import { installmentNotes, loadAdvancesToPay } from '@/lib/timeclock/advances-data'
 
 const APPROVALS = '/clocky-hours/approvals'
 const AUTOMATIONS = '/admin/automations'
@@ -128,7 +129,7 @@ export async function loadNeedsYou(now: Date = new Date()): Promise<NeedsYouData
   const approvalsOpen = access.can('clocky-approvals')
   const decides = approvalsOpen
   const viewerKinds = [approvalsOpen, decides, access.can('my-work'), access.can('rq-time-off'), access.can('rq-reimbursements'), access.can('rq-extra-hours'), access.can('clocky-hours'), access.can('clocky-invoices')]
-  const [system, invites, approvals, decisions, invoices, payInv, payDocs, reviews, work, ...mine] = await Promise.all([
+  const [system, invites, approvals, decisions, invoices, payInv, payDocs, payAdv, reviews, work, ...mine] = await Promise.all([
     // Every System row leads to Automations: no rows for who cannot open it (audit, 25 October 2026).
     read('system', { text: 'System health could not be read just now. Open Automations to see it.', href: AUTOMATIONS }, access.can('home-health') && access.can('automations'), () => systemRows(access, zone, now)),
     read('access', { text: 'Invitations could not be read just now.' }, access.can('d-portal'), () => accessRows(access, zone, today)),
@@ -137,6 +138,8 @@ export async function loadNeedsYou(now: Date = new Date()): Promise<NeedsYouData
     read('fixed invoices', { text: 'The fixed-pay invoices of the 1st could not be read just now.' }, needsViewer(approvalsOpen), withViewer(x => invoiceRows(x, today, now))),
     read('invoices to pay', retry('Invoices to pay could not be read just now.', 'Invoices', INVOICES, true), pays.invoices, () => payInvoices(today)),
     read('documents to pay', { text: 'Reimbursement documents to pay could not be read just now.' }, pays.documents, () => payDocuments(zone, today)),
+    // Advances (December 2026): Finance pays them where it pays invoices.
+    read('advances to pay', retry('Advances to pay could not be read just now.', 'Invoices', INVOICES, true), pays.invoices, () => payAdvances(today)),
     // The annual review (handoff, 3 November 2026, B2): every step waiting on this person.
     read('reviews', { text: 'Your review steps could not be read just now.', href: '/human-resources' }, !!access.personId, () => reviewNeedsRows(access, localDate(now, 'America/New_York'), now)),
     read('my work', retry('My Work could not be read just now.', 'My Work', MY_WORK, true), needsViewer(access.can('my-work')), withViewer(x => workRows(x, now))),
@@ -160,7 +163,7 @@ export async function loadNeedsYou(now: Date = new Date()): Promise<NeedsYouData
   const sentBack: Part = { rows: mine.flatMap(p => p.rows).filter(r => r.kind !== 'mine') }
   const ownOnly = mine.map(p => ({ ...p, rows: p.rows.filter(r => r.kind === 'mine') }))
   return {
-    needs: tab([system, invites, approvals, decisions, invoices, payInv, payDocs, reviews, sentBack], byDue, unlinked && viewerKinds.some(Boolean) ? [{ text: NOT_LINKED }] : []),
+    needs: tab([system, invites, approvals, decisions, invoices, payInv, payDocs, payAdv, reviews, sentBack], byDue, unlinked && viewerKinds.some(Boolean) ? [{ text: NOT_LINKED }] : []),
     work: access.can('my-work') ? tab([work]) : null,
     // Waiting first, then done; each kind already newest first.
     mine: (() => {
@@ -335,6 +338,10 @@ function decisionRow(r: CardRow, today: string): HomeRow {
   } else if (card.kind === 'xh') {
     title = `Extra hours: ${r.name}`
     sub = `${amount}, ${r.sub}.${r.why ? ` ${r.why}` : ''}`
+  } else if (card.kind === 'adv') {
+    // "Advance to decide" (December 2026): the amount, how it is repaid, and why.
+    title = `Advance to decide: ${r.name}`
+    sub = `${amount}, ${r.sub}.${r.why ? ` ${r.why}` : ''}`
   } else {
     title = `Reimbursement: ${r.name}`
     sub = ''
@@ -343,6 +350,7 @@ function decisionRow(r: CardRow, today: string): HomeRow {
     switch (card.kind) {
       case 'off': case 'off-cancel': return { do: 'time-off' as const, id: card.id, decision, cancel: card.kind === 'off-cancel' }
       case 'xh': return { do: 'extra-hours' as const, id: card.id, decision }
+      case 'adv': return { do: 'advance' as const, id: card.id, decision }
       case 'rmb': return { do: 'reimbursement' as const, id: card.id, decision, version: card.version }
       case 'rmb-report': return { do: 'reimbursement-report' as const, id: card.id, ids: (card.items ?? []).filter(i => i.state === 'pending').map(i => i.id), decision, version: card.version }
     }
@@ -409,10 +417,18 @@ async function invoiceRows(v: Viewer, today: string, now: Date): Promise<HomeRow
 
 /** Every approved invoice, not paid yet (the ones the Invoices page offers Mark paid on), as one line. */
 async function payInvoices(today: string): Promise<HomeRow[]> {
-  const { data, error } = await db().from('invoices').select('total, due_on').eq('state', 'approved').limit(1000)
+  const { data, error } = await db().from('invoices').select('id, total, due_on').eq('state', 'approved').limit(1000)
   if (error) throw new Error(error.message)
-  const rows = (data ?? []) as { total: number; due_on: string }[]
-  return [invoicesToPayRow(rows.map(r => ({ amount: Number(r.total), dueOn: r.due_on })), today, usd)].filter((r): r is HomeRow => !!r)
+  const rows = (data ?? []) as { id: number; total: number; due_on: string }[]
+  // The advance installments these invoices carry (December 2026), said beside them: the totals are already net of them.
+  const notes = await installmentNotes(rows.map(r => r.id))
+  return [invoicesToPayRow(rows.map(r => ({ amount: Number(r.total), dueOn: r.due_on })), today, usd, [...notes.values()].flat())].filter((r): r is HomeRow => !!r)
+}
+
+/** Every approved advance not paid yet and not paid with an invoice, as one line. */
+async function payAdvances(today: string): Promise<HomeRow[]> {
+  const list = await loadAdvancesToPay()
+  return [advancesToPayRow(list.map(a => ({ amount: a.amount, approvedOn: a.approvedOn })), today, usd)].filter((r): r is HomeRow => !!r)
 }
 
 /** Every reimbursement document waiting to be paid, as one line; its total as the document pages add currencies. */

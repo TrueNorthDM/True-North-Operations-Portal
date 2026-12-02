@@ -15,7 +15,8 @@ import { teamColour } from '@/lib/directory/team-colour'
 import { localDate } from './format'
 import { loadRouteSettings, seesAllMoney } from './pay-terms'
 import { loadSubmissions } from './clocky-store'
-import { buildPayroll, expectedHours, payrollPeriod, type PayrollEntry, type PayrollLine, type PayrollQuery } from './payroll-summary'
+import { buildPayroll, expectedHours, payrollDeductionsOf, payrollPeriod, type PayrollDeductions, type PayrollEntry, type PayrollLine, type PayrollQuery } from './payroll-summary'
+import { loadDeductions } from './advances-data'
 export type { PayrollQuery }
 
 export interface PayrollPage {
@@ -33,6 +34,8 @@ export interface PayrollPage {
   looks: Record<string, { avatarUrl: string | null; team: string | null; color: string }>
   /** "payroll-summary-2026-10-25-to-2026-11-07" */
   file: string
+  /** Advance deductions by person (owner, December 2026): each installment taken off the pay in this range. */
+  deductions: Record<string, PayrollDeductions>
 }
 
 /** Timesheet states whose hours count as approved. */
@@ -88,6 +91,10 @@ export async function loadPayroll(query: PayrollQuery, now = new Date()): Promis
     .map(p => ({ id: p.id, fullName: p.full_name, lastName: p.last_name, weeklyHours: p.weekly_hours == null ? null : Number(p.weekly_hours) }))
 
   const expected = expectedHours(from, to)
+  // Who reads this page sees everyone's money (canSeePayroll): the advance deductions of the range, by person.
+  const byPerson = await loadDeductions(pool.map(p => p.id), { from, to })
+  const deductions: PayrollPage['deductions'] = {}
+  for (const [id, list] of byPerson) { const d = payrollDeductionsOf(list); if (d) deductions[id] = d }
   const looks: PayrollPage['looks'] = {}
   for (const p of pool) {
     const d = dir.people.get(p.id), t = d?.teamId ? dir.teams.get(d.teamId) : undefined
@@ -98,5 +105,6 @@ export async function loadPayroll(query: PayrollQuery, now = new Date()): Promis
     query: { ...query, from, to }, from, to, label, prev, next, expected,
     lines: buildPayroll(pool, rows, expected),
     file: `payroll-summary-${from}-to-${to}`,
+    deductions,
   }
 }

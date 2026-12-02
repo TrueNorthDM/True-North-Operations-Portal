@@ -22,6 +22,7 @@ import { periodLabel } from './periods'
 import { formatDuration } from './rounding'
 import { hoursApprover, invoiceApprover, loneInvoiceApprover, oneStep, type RoutePerson, type RouteSettings } from './routing'
 import { INVOICE_STATE, stateKey } from './invoices-view'
+import { loadPersonAdvances, type AdvanceView } from './advances-data'
 
 export type PayTone = 'ok' | 'warn' | 'bad' | 'neu' | 'teal' | 'navy'
 
@@ -138,8 +139,31 @@ export function buildEmployeePayments(x: { name: string; periods: PeriodLite[]; 
 
 // ── Reading ─────────────────────────────────────────────────────────────────
 
+/**
+ * Advances (owner and Finance, December 2026): the person's advances with what
+ * is left, a table of the tab for contractors and employees alike. Pure.
+ */
+export function advancesTable(rows: readonly AdvanceView[], employee: boolean): PaymentsData['tables'][number] {
+  const left = rows.filter(r => r.st.label !== 'Declined' && r.st.label !== 'Waiting').reduce((n, r) => n + Math.round(r.leftValue * 100), 0) / 100
+  return {
+    title: 'Advances',
+    sub: `Paid ahead, then taken off ${employee ? 'the pay, a part each pay period' : 'the next invoices'}. Left to repay: ${usd(left)}.`,
+    heads: heads(['Number', 'Repaid over', 'Left', 'Amount', 'State', 'Where it is', ''], 3),
+    rows: rows.map(r => ({ key: `a${r.id}`, c1: r.number, c2: r.over, c3: r.left, c4: r.amount, st: r.st, c5: r.info, doc: null })),
+    empty: 'No advances.',
+  }
+}
+
 /** The tab for this viewer, or null when it is not theirs to see: only the person, Super Admins and Finance (seesMoney). */
 export async function loadPayments(personId: string, v: Pick<Access, 'personId' | 'can'>, zone: string, now = new Date()): Promise<PaymentsData | null> {
+  const data = await loadPaymentsBase(personId, v, zone, now)
+  if (!data) return null
+  // A failed read of the advances leaves the rest of the tab as it is, and the log says why.
+  const advances = await loadPersonAdvances(personId, localDate(now, zone)).catch(e => { console.error('[payments] advances:', e instanceof Error ? e.message : e); return null })
+  return advances ? { ...data, tables: [...data.tables, advancesTable(advances, data.kind === 'employee')] } : data
+}
+
+async function loadPaymentsBase(personId: string, v: Pick<Access, 'personId' | 'can'>, zone: string, now: Date): Promise<PaymentsData | null> {
   const settings = await loadRouteSettings()
   if (!seesMoney(v, personId, settings)) return null
   const c = db()

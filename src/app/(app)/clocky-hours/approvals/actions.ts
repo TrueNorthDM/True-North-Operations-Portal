@@ -23,7 +23,7 @@ import { db, loadCatalog, loadDirectory, viewerFor, type Viewer } from '@/lib/ti
 import { audit, loadSubmissions, lockOn, overlapFor, snapshot, type EntryRow } from '@/lib/timeclock/clocky-store'
 import { loadApprovals } from '@/lib/timeclock/clocky-approvals'
 import { loadQueue, type QueueData } from '@/lib/timeclock/approval-queue'
-import { announceCorrectionDecided, announceExtraDecided, announceHoursApproved, announceInvoiceApproved, announceInvoiceReturned, announceReimbursementDecided, announceReimbursementReportDecided, announceRmbReady, announceTimeOffDecided, announceTimesheetDecided } from '@/lib/timeclock/clocky-notify'
+import { announceCorrectionDecided, announceExtraDecided, announceHoursApproved, announceInvoiceApproved, announceInvoiceReturned, announceReimbursementDecided, announceReimbursementReportDecided, announceRmbReady, announceTimeOffDecided, announceTimesheetDecided, announceAdvanceDecided, announceAdvanceReady } from '@/lib/timeclock/clocky-notify'
 import { usd } from '@/lib/timeclock/invoice-doc'
 import { decisionText, RMB_CHANGED, RMB_VERSION_COLS, rmbVersion, type RmbVersioned } from '@/lib/timeclock/reimbursement-reports'
 import { loadInvoiceSettings, loadPayTerms, loadRequestDeciders, loadRouteSettings, loadRoutes, seesMoney } from '@/lib/timeclock/pay-terms'
@@ -504,6 +504,42 @@ export async function decideExtraHours(input: { id: number; decision: 'approve' 
     refresh()
     const who = first((await loadDirectory()).nameOf(r.person_id))
     return { ok: true, toast: approve ? `Approved. ${who}'s allowance for ${when} grows by ${hours}.` : `Denied. ${who} sees your reason.` }
+  } catch (e) {
+    return notSaved(e)
+  }
+}
+
+/**
+ * An advance (owner and Finance, December 2026), by whoever decides the
+ * person's reimbursements (Company settings, Who approves what), never their
+ * own, and only for who sees that person's money. Approved, Finance pays it
+ * (Invoices, To pay) and hears it is ready; declined, with a reason the person
+ * sees.
+ */
+export async function decideAdvance(input: { id: number; decision: 'approve' | 'deny'; note?: string }): Promise<Result<{ toast: string }>> {
+  const v = await decider()
+  if (isFail(v)) return v
+  try {
+    const c = db()
+    const { data: a, error } = await c.from('advances').select('id, number, person_id, amount, installments, state').eq('id', Number(input.id)).maybeSingle()
+    if (error) return notSaved(error)
+    if (!a || a.state !== 'pending' || !(await routedTo(v, 'adv', a.person_id))) return fail(NOT_WAITING)
+    if (!seesMoney(v, a.person_id, await loadInvoiceSettings())) return fail(NOT_WAITING)
+    const note = reasonOf(input.note)
+    const approve = input.decision === 'approve'
+    if (!approve && !note) return fail('Say why the advance is declined: the person sees it.')
+    const { data: moved, error: e2 } = await c.from('advances').update({ state: approve ? 'approved' : 'declined', decided_by: v.personId, decided_at: new Date().toISOString(), decision_note: note, updated_at: new Date().toISOString() })
+      .eq('id', a.id).eq('state', 'pending').select('id')
+    if (e2) return notSaved(e2)
+    if (!moved?.length) return fail(NOT_WAITING)
+    const employee = !(await loadRoutes([a.person_id])).get(a.person_id)?.isContractor
+    await announceAdvanceDecided({ id: a.id, personId: a.person_id, deciderId: v.personId, number: a.number, amount: Number(a.amount), approved: approve, note, employee })
+    if (approve) await announceAdvanceReady({ id: a.id, personId: a.person_id, number: a.number, amount: Number(a.amount), except: v.personId })
+    refresh()
+    revalidatePath('/requests', 'layout')
+    revalidatePath('/clocky-hours/invoices')
+    const who = first((await loadDirectory()).nameOf(a.person_id))
+    return { ok: true, toast: approve ? `Approved. Finance pays ${a.number} to ${who}; it comes off ${who}'s ${employee ? 'pay, a part each pay period' : 'next invoices'}.` : `Declined. ${who} sees your reason.` }
   } catch (e) {
     return notSaved(e)
   }

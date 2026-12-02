@@ -26,7 +26,7 @@ import { Segmented } from '@/components/ui/Segmented'
 import { YearTiles } from './TimeOffYear'
 
 const TYPE: Record<Card['kind'], { bg: string; fg: string }> = {
-  off: { bg: '#eef1fb', fg: '#3b4fa8' }, 'off-cancel': { bg: '#eef1fb', fg: '#3b4fa8' }, rmb: { bg: '#fbf3e4', fg: '#8a5a12' }, 'rmb-report': { bg: '#fbf3e4', fg: '#8a5a12' }, xh: { bg: '#f0edfb', fg: '#5847c9' },
+  off: { bg: '#eef1fb', fg: '#3b4fa8' }, 'off-cancel': { bg: '#eef1fb', fg: '#3b4fa8' }, rmb: { bg: '#fbf3e4', fg: '#8a5a12' }, 'rmb-report': { bg: '#fbf3e4', fg: '#8a5a12' }, xh: { bg: '#f0edfb', fg: '#5847c9' }, adv: { bg: '#e9f5ee', fg: '#0d7a4f' },
 }
 
 export type ItemDecision = { id: number; decision: 'approve' | 'deny'; note?: string }

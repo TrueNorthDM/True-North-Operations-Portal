@@ -34,6 +34,8 @@ export interface InvoicesApi {
   markInvoicePaid(i: { id: number; paidOn: string; ref?: string; note?: string }): Promise<Result<{ toast: string }>>
   /** Try again on a failed Drive copy (Super Admins). */
   retryDriveCopy?: RetryDrive
+  /** Finance marks an advance paid on its own (December 2026). */
+  markAdvancePaid?: (i: { id: number; paidOn: string; ref?: string; note?: string }) => Promise<Result<{ toast: string }>>
 }
 
 export type StFilter = 'all' | 'wait' | 'appr' | 'paid' | 'draft'
@@ -64,6 +66,7 @@ export function InvoicesList({ data, api, initial, extra }: {
     const r = initial?.pay ? data.rows.find(x => x.id === initial.pay) : null
     return r ? payTarget(r) : null
   })
+  const [payAdv, setPayAdv] = useState<PayTarget | null>(null)
   const [busy, setBusy] = useState<number | null>(null)
   const [toast, setToast] = useState<ToastState | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -156,6 +159,23 @@ export function InvoicesList({ data, api, initial, extra }: {
         </>
       )}
 
+      {data.finance && !!data.advances?.length && (st === 'all' || st === 'appr') && (
+        <div className="bg-white border border-[var(--panel-border)] rounded-[14px] overflow-hidden">
+          <div className="px-[18px] py-3 border-b border-[var(--row-rule)] flex items-baseline justify-between gap-3 flex-wrap">
+            <span className="font-(family-name:--font-display) font-extrabold text-[15px] text-tn-ink">Advances to pay</span>
+            <span className="text-[12.5px] text-muted">Paid ahead of an invoice; each comes off the person&apos;s next invoices by itself.</span>
+          </div>
+          {data.advances.map(a => (
+            <div key={a.id} className="flex flex-wrap items-center gap-x-5 gap-y-2 px-[18px] py-3 border-b border-[var(--row-rule)] text-[13px] tabular-nums lining-nums">
+              <span className="font-(family-name:--font-display) font-extrabold text-tn-ink w-[130px]">{a.number}</span>
+              <span className="flex-[1_1_200px] min-w-0"><span className="text-tn-ink font-semibold">{a.who}</span><span className="block text-[12px] text-muted">Approved by {a.approved} · repaid over {a.over}</span></span>
+              <span className="font-(family-name:--font-display) font-extrabold text-[14px] text-tn-ink">{money(a.amount)}</span>
+              {api.markAdvancePaid && <RowMarkPaid onClick={() => setPayAdv({ id: a.id, number: a.number, who: a.who, line: `Advance · approved by ${a.approved}`, total: money(a.amount) })} />}
+            </div>
+          ))}
+        </div>
+      )}
+
       {data.mode !== 'none' && shown.length > 0 && (
         <>
           <div className="bg-white border border-[var(--panel-border)] rounded-[14px] overflow-auto">
@@ -172,7 +192,12 @@ export function InvoicesList({ data, api, initial, extra }: {
                   {!mine && <PersonCell initials={r.initials} who={r.who} team={r.team} teamColor={r.teamColor} />}
                   <div className="px-3.5 py-[11px] text-foreground whitespace-nowrap">{r.period}</div>
                   <div className="px-3.5 py-[11px] text-[#5b6b82] whitespace-nowrap">{r.pays}</div>
-                  <div className="px-3.5 py-[11px] text-right font-(family-name:--font-display) font-extrabold text-[14px] text-tn-ink whitespace-nowrap">{r.total}</div>
+                  <div className="px-3.5 py-[11px] text-right">
+                    <div className="font-(family-name:--font-display) font-extrabold text-[14px] text-tn-ink whitespace-nowrap">{r.total}{r.withAdvance && <span className="text-tn-teal"> {r.withAdvance.text}</span>}</div>
+                    {/* Advance installments it carries (December 2026): the total is already net of them. */}
+                    {r.advanceNotes?.map(n => <div key={n} className="text-[11.5px] text-muted leading-[1.35]">includes {n}</div>)}
+                    {r.withAdvance && <div className="text-[11.5px] text-muted leading-[1.35]">advance paid with it</div>}
+                  </div>
                   <div className="px-3.5 py-[11px]"><StatePill st={r.st} /></div>
                   <div className="px-3.5 py-[11px] text-foreground whitespace-nowrap overflow-hidden text-ellipsis">{r.where}</div>
                   {drive && <div className="px-3.5 py-[11px]"><DriveCell show={r.drive} retry={retry} say={t => { say(t); if (!t.error) router.refresh() }} /></div>}
@@ -205,6 +230,11 @@ export function InvoicesList({ data, api, initial, extra }: {
         <MarkPaidDialog target={pay} onClose={() => setPay(null)} save={api.markInvoicePaid}
           onSaved={t => { setPay(null); say({ text: t }); router.refresh() }} />
       )}
+      {payAdv && api.markAdvancePaid && (
+        <MarkPaidDialog target={payAdv} onClose={() => setPayAdv(null)} save={api.markAdvancePaid} refPlaceholder="e.g. ACH-20261203"
+          note={`${payAdv.who} sees "Paid" with this date and reference. Its installments then come off their next invoices by themselves.`}
+          onSaved={t => { setPayAdv(null); say({ text: t }); router.refresh() }} />
+      )}
       <Toast toast={toast} />
     </div>
   )
@@ -213,5 +243,6 @@ export function InvoicesList({ data, api, initial, extra }: {
 const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 function payTarget(r: InvoiceListRow): PayTarget {
-  return { id: r.id, number: r.number, who: r.who, line: `${r.period} · ${r.where.replace(/^Approved/, 'approved')}`, total: r.total }
+  // An advance paid together with it (December 2026): one Mark paid pays both.
+  return { id: r.id, number: r.number, who: r.who, line: `${r.period} · ${r.where.replace(/^Approved/, 'approved')}${r.withAdvance ? `, with an advance of ${r.withAdvance.text.replace(/^\+ /, '')}` : ''}`, total: r.withAdvance ? `${r.total} ${r.withAdvance.text}` : r.total }
 }

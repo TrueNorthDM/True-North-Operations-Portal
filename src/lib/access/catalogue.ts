@@ -259,6 +259,8 @@ const TREE: Node[] = [
       { key: 'rq-decide', label: 'Open any receipt', kind: 'action', superOnly: true, note: 'Who decides reimbursements and extra hours is set in Company settings, Invoices, Who approves what (1 November 2026).' },
       { key: 'rq-rmb-all', label: "See everyone's reimbursements and the reimbursement documents", kind: 'action', v: [1, 0, 0], note: 'Amounts only with See other people\'s money or Finance. Without them the list shows only their own (owner, Nov 5, 2026).' },
     ] },
+    // Advances (owner and Finance, December 2026): money paid ahead of an invoice, taken off the next ones.
+    { key: 'rq-advances', label: 'Advances: ask for money ahead of an invoice', kind: 'page', v: [1, 1, 1], note: 'Contractors ask for their own; the Reimbursements list decides. Finance and Super Admins also see everyone\'s and record one already agreed. Amounts: their own, or with See other people\'s money or Finance.' },
     { key: 'rq-extra-hours', label: 'Extra hours: ask before going over the allowance', kind: 'page', v: [1, 1, 1], ch: [
       { key: 'rq-xh-team', label: 'Ask for extra hours for people on the teams they lead', kind: 'action', v: [1, 1, 0] },
     ] },

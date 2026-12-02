@@ -105,3 +105,21 @@ describe('buildPayroll', () => {
     ].join('\n'))
   })
 })
+
+describe('advance deductions on the payroll summary (December 2026)', () => {
+  it('lists each installment as its own line, with the total to take off the pay', async () => {
+    const { payrollDeductionsOf } = await import('./payroll-summary')
+    const { payrollDeductions } = await import('./advance-rules')
+    const rules = { changes: [{ cadence: 'biweekly' as const, effectiveFrom: '2026-01-01' }], fallback: 'monthly' as const, anchors: [{ anchor: '2026-12-20', effectiveFrom: null }] }
+    const advances = [
+      { id: 3, number: 'ADV-2026-003', amount: 300, installments: 4, paidOn: '2026-12-21' },
+      { id: 4, number: 'ADV-2026-004', amount: 50, installments: 1, paidOn: '2026-12-22' },
+    ]
+    const d = payrollDeductionsOf(payrollDeductions(advances, rules, { from: '2026-12-20', to: '2027-01-02' }))
+    expect(d).toEqual({
+      lines: ['Advance deduction ADV-2026-003 (1 of 4): -$75.00', 'Advance deduction ADV-2026-004 (1 of 1): -$50.00'],
+      amount: 125, total: '-$125.00',
+    })
+    expect(payrollDeductionsOf([])).toBeNull()
+  })
+})

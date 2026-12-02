@@ -12,7 +12,7 @@ import { MyTeamGuide, MyWorkGuide, ReportGuide } from './guides/MyWorkGuide'
 import { PublishingGoalsGuide } from './guides/PublishingGoalsGuide'
 import { ClientReportI7Guide, ClientReportProjectHoursGuide, ClientReportsGuide } from './guides/ClientReportsGuide'
 import { HrefLinksGuide } from './guides/HrefLinksGuide'
-import { ApprovalsGuide, ExtraHoursGuide, ReimbursementsGuide, TimeOffGuide } from './guides/RequestsGuide'
+import { AdvancesGuide, ApprovalsGuide, ExtraHoursGuide, ReimbursementsGuide, TimeOffGuide } from './guides/RequestsGuide'
 import { DirectoryGuide, HistoryGuide, HumanResourcesGuide, OrganizationGuide } from './guides/PeopleGuide'
 import { AnnualReviewGuide } from './guides/AnnualReviewGuide'
 import { SendInvoiceGuide } from './guides/SendInvoiceGuide'
@@ -37,6 +37,7 @@ const GUIDE: Record<string, () => ReactNode> = {
   'time-off': TimeOffGuide,
   'reimbursements': ReimbursementsGuide,
   'extra-hours': ExtraHoursGuide,
+  'advances': AdvancesGuide,
   'approvals': ApprovalsGuide,
   'directory': DirectoryGuide,
   'organization': OrganizationGuide,

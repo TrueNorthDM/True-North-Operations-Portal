@@ -26,6 +26,7 @@ export function AppApprovals({ frame }: { frame: ApprovalsFrame }) {
     decideReimbursement: async () => ({ ok: true, toast: 'Approved. It is on RMB-2026-0031 for Finance to pay.' }),
     decideReimbursementReport: async () => ({ ok: true, toast: 'Approved 3, denied 1. They go on Justus\'s next invoice by themselves.' }),
     decideExtraHours: async () => ({ ok: true, toast: "Approved. Cheyenne's allowance for November 2026 grows by 8h 00m." }),
+    decideAdvance: async () => ({ ok: true, toast: 'Approved. Finance pays ADV-2026-001 to Saheed.' }),
   }))
   return <ApprovalsList key={frame} initialData={data} api={api} initial={{ tab: frame === 'AP3' ? 'others' : frame === 'AP2' ? 'done' : 'wait', request: CARD[frame] }} />
 }

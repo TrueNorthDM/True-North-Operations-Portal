@@ -17,6 +17,8 @@ import { hoursByClient } from './invoices-data'
 import { loadPayTerms } from './pay-terms'
 import { periodLabel } from './periods'
 import { isSentInvoice, type PaysAs } from './routing'
+import { dueOnInvoice } from './advances-data'
+import type { DueInstallment } from './advance-rules'
 
 import type { SendableReimbursement } from './send-invoice-reimbursements'
 export type { SendableReimbursement } from './send-invoice-reimbursements'
@@ -36,6 +38,12 @@ export interface InvoiceToSend {
    */
   returned: { number: string; reason: string | null; reimbursements: SendableReimbursement[] } | null
   timesheet: { client: string; seconds: number }[]
+  /**
+   * Advance installments due on this invoice (December 2026): the portal takes
+   * them off a built invoice by itself, and tells them what to take off their
+   * own. Empty when none is due.
+   */
+  advances: DueInstallment[]
 }
 
 export interface SendInvoiceData {
@@ -79,7 +87,7 @@ export async function loadInvoicesToSend(personId: string, now = new Date(), opt
       // Sent back: only the portal's own is sent again here; the form's is sent again with the form.
       const inv = (invs ?? []).find(i => i.source == null && i.state === 'draft')
       if (inv) returnedId.set(m.start, inv.id)
-      toSend.push({ ...m, label: periodLabel(m).full, kind: 'fixed_no_timesheet', submissionId: null, returned: inv ? { number: inv.number, reason: inv.paid_note, reimbursements: [] } : null, timesheet: [] })
+      toSend.push({ ...m, label: periodLabel(m).full, kind: 'fixed_no_timesheet', submissionId: null, returned: inv ? { number: inv.number, reason: inv.paid_note, reimbursements: [] } : null, timesheet: [], advances: [] })
     }
   } else {
     const { data: subs, error } = await c.from('tc_submissions').select('id, state, tc_periods(start_date, end_date)').eq('person_id', personId)
@@ -105,6 +113,7 @@ export async function loadInvoicesToSend(personId: string, now = new Date(), opt
         ...span, label: periodLabel(span).full, kind: t.paysAs, submissionId: r.id,
         returned: inv ? { number: inv.number, reason: inv.paid_note, reimbursements: [] } : null,
         timesheet: opts.hours === false ? [] : await hoursByClient(personId, span.start, span.end, now),
+        advances: [],
       })
     }
   }
@@ -123,6 +132,8 @@ export async function loadInvoicesToSend(personId: string, now = new Date(), opt
       if (p.returned && invId != null) p.returned.reimbursements = (on ?? []).filter(r => r.invoice_id === invId).map(sendable)
     }
   }
+  // What comes off each one: the advances paid to them, in installments (advance-rules.ts).
+  if (opts.hours !== false) for (const p of toSend) p.advances = await dueOnInvoice(personId, p, returnedId.get(p.start) ?? null)
   return {
     toSend: toSend.sort((a, b) => a.start.localeCompare(b.start)),
     reimbursements: (rmb ?? []).map(sendable),

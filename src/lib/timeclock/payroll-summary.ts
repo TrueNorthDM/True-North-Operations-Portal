@@ -212,3 +212,17 @@ export function payrollCsv(lines: readonly PayrollLine[]): string {
   }
   return out.join('\n') + '\n'
 }
+
+/**
+ * Advance deductions (owner, December 2026): an employee paid an advance has
+ * one installment taken off their pay each pay period. The summary shows each
+ * as its own line under the person, with the period's total, for Finance to
+ * take off the pay in Rippling. Never hours: REG, PTO and the file stay as they are.
+ */
+export interface PayrollDeductions { lines: string[]; total: string; amount: number }
+
+export function payrollDeductionsOf(list: readonly { text: string; amount: number }[]): PayrollDeductions | null {
+  if (!list.length) return null
+  const cents = list.reduce((n, d) => n + Math.round(d.amount * 100), 0)
+  return { lines: list.map(d => d.text), amount: cents / 100, total: `-$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` }
+}

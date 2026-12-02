@@ -610,6 +610,34 @@ export function clockyExtraDecidedDrafts(ctx: Ctx, x: { id: number; to: readonly
   }))
 }
 
+/** An advance asked for: to whoever decides it (the Reimbursements list), never its own person. Money: the amount only for who sees it. */
+export function clockyAdvanceRequestedDrafts(ctx: Ctx, x: { id: number; personId: string; to: readonly string[]; text: string; plain: string; finance?: readonly string[] }): Draft[] {
+  return [...new Set(x.to)].filter(id => id !== x.personId).map(id => ctx.aud.byId.get(id)).flatMap(r => draftFor(ctx, 'clocky-advance-requested', r, {
+    title: seesOthersMoney(r, x.finance) ? x.text : x.plain, body: '', href: '/clocky-hours/approvals', dedupeKey: String(x.id),
+  }))
+}
+
+/** An advance approved or declined: to its person. */
+export function clockyAdvanceDecidedDrafts(ctx: Ctx, x: { id: number; personId: string; text: string }): Draft[] {
+  return draftFor(ctx, 'clocky-advance-decided', ctx.aud.byId.get(x.personId), {
+    title: x.text, body: '', href: '/requests/advances', dedupeKey: String(x.id),
+  })
+}
+
+/** An approved advance waiting to be paid: to Finance, once per advance. */
+export function clockyAdvanceReadyDrafts(ctx: Ctx, x: { id: number; to: readonly string[]; text: string }): Draft[] {
+  return [...new Set(x.to)].map(id => ctx.aud.byId.get(id)).flatMap(r => draftFor(ctx, 'clocky-advance-ready', r, {
+    title: x.text, body: '', href: '/clocky-hours/invoices?state=appr', dedupeKey: String(x.id),
+  }))
+}
+
+/** An advance paid: to its person. */
+export function clockyAdvancePaidDrafts(ctx: Ctx, x: { id: number; personId: string; text: string }): Draft[] {
+  return draftFor(ctx, 'clocky-advance-paid', ctx.aud.byId.get(x.personId), {
+    title: x.text, body: '', href: '/requests/advances', dedupeKey: String(x.id),
+  })
+}
+
 /** A timesheet reminder (13C): to its person, once per period and kind (late: once a day). */
 export function clockyReminderDrafts(ctx: Ctx, x: { personId: string; key: string; text: string }): Draft[] {
   return draftFor(ctx, 'clocky-reminder', ctx.aud.byId.get(x.personId), { title: x.text, body: '', href: '/clocky-hours', dedupeKey: x.key })

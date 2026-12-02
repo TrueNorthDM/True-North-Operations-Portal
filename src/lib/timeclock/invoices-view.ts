@@ -30,6 +30,30 @@ import { docFileName } from '@/lib/drive/file-names'
 import { loadInvoiceSends, type InvoiceSendRow } from './invoice-check-data'
 import { loadInvoiceRecord, RECORD_ZONE } from './invoice-record'
 import { recordPages } from '@/lib/pdf/invoice-pages'
+import { installmentNotes, loadAdvancesToPay, loadAdvancesWithInvoices, type AdvanceToPay } from './advances-data'
+
+/**
+ * The advances on the list (owner and Finance, December 2026): each invoice's
+ * installments said under its amount, an advance paid with it beside its
+ * total, and (the everyone list) the advances to pay on their own. A read
+ * that fails leaves the list as it was, and the log says why.
+ */
+async function withAdvances(list: InvoiceList, ids: readonly number[], everyone: boolean): Promise<InvoiceList> {
+  try {
+    const [notes, paidWith, toPay] = await Promise.all([installmentNotes(ids), everyone ? loadAdvancesWithInvoices(ids) : Promise.resolve(new Map<number, number>()), everyone ? loadAdvancesToPay() : Promise.resolve([])])
+    return {
+      ...list,
+      rows: list.rows.map(r => {
+        const n = notes.get(r.id), w = paidWith.get(r.id)
+        return { ...r, ...(n?.length ? { advanceNotes: n } : {}), ...(w ? { withAdvance: { text: `+ ${usd(w)}`, amount: w } } : {}) }
+      }),
+      ...(everyone ? { advances: toPay } : {}),
+    }
+  } catch (e) {
+    console.error('[invoices] advances:', e instanceof Error ? e.message : e)
+    return list
+  }
+}
 
 export type InvoiceMode = 'mine' | 'all' | 'none'
 export type InvoiceStateKey = 'draft' | 'hrs' | 'wait' | 'appr' | 'paid'
@@ -65,6 +89,14 @@ export interface InvoiceListRow {
   /** The Paid column in the CSV: its day as numbers, "10/12/2026 · ref" (owner, 5 November 2026). */
   csvWhere?: string
   canPay: boolean
+  /**
+   * Advances (owner and Finance, December 2026): the installments it carries,
+   * said under its amount ("includes -$100.00 advance ADV-2026-001 (1 of 1)");
+   * the total is already net of them. And an advance paid together with it:
+   * "+ $100.00", paid with the same Mark paid.
+   */
+  advanceNotes?: string[]
+  withAdvance?: { text: string; amount: number }
   /** Its copy in Google Drive (owner, 31 October 2026), on the everyone list only. */
   drive?: DriveShow
 }
@@ -85,6 +117,8 @@ export interface InvoiceList {
   financeNames: string
   /** The Drive column (the everyone list); `retry` when the viewer may try a failed copy again (Super Admins). */
   drive?: { retry: boolean }
+  /** Approved advances to pay on their own (December 2026): the everyone list. */
+  advances?: AdvanceToPay[]
 }
 
 type SubState = { id: number; state: string }
@@ -196,7 +230,8 @@ export async function loadInvoiceList(v: InvoiceViewer, now = new Date()): Promi
   ])
   const rates = new Map<number, number>()
   for (const l of lines as { invoice_id: number; rate: number | null }[]) if (l.rate != null && !rates.has(l.invoice_id)) rates.set(l.invoice_id, Number(l.rate))
-  const list = buildInvoiceList({ ...empty, invoices, rates, subs: new Map((subs as SubState[]).map(s => [s.id, s])), routes })
+  const built = buildInvoiceList({ ...empty, invoices, rates, subs: new Map((subs as SubState[]).map(s => [s.id, s])), routes })
+  const list = await withAdvances(built, ids, mode === 'all')
   if (mode !== 'all') return list
   // The Drive column (owner, 31 October 2026); a list that cannot read it still shows, with no column.
   const shows = await driveShows('invoice', invoices, wantInvoice).catch(e => { console.error('[invoices] drive:', e instanceof Error ? e.message : e); return null })

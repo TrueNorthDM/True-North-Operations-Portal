@@ -38,7 +38,7 @@ import { currentStep, hoursApprover, invoiceApprover, isSentInvoice, loneInvoice
 import type { ApprovalRow } from './clocky-types'
 import { loadRequestRows, moneyViewer, type RequestCard } from './request-cards'
 
-export type QueueType = 'ts' | 'off' | 'rmb' | 'xh' | 'cor'
+export type QueueType = 'ts' | 'off' | 'rmb' | 'xh' | 'cor' | 'adv'
 export type Tone = 'ok' | 'warn' | 'bad' | 'neu' | 'teal'
 
 export interface QueueRow {
@@ -311,7 +311,7 @@ export async function loadQueue(v: Viewer, now = new Date(), opts: { waitingOnly
     return decidesOf.get(r.key) === true
   }
   // Requests and added time: whoever decides, and the decision.
-  const DECIDE: Record<QueueType, string> = { ts: 'Approve', off: 'Decide the time off', rmb: 'Decide the reimbursement', xh: 'Decide the extra hours', cor: 'Decide the added time' }
+  const DECIDE: Record<QueueType, string> = { ts: 'Approve', off: 'Decide the time off', rmb: 'Decide the reimbursement', xh: 'Decide the extra hours', cor: 'Decide the added time', adv: 'Decide the advance' }
   for (const r of rows) {
     if (r.done || r.waitingOn !== undefined || !r.ownerName) continue
     r.waitingOn = { name: r.ownerName, initials: initials(r.ownerName.split(' or ')[0]), step: DECIDE[r.type], self: false, since: sinceText(r.askedAt || null, now, v.zone) }

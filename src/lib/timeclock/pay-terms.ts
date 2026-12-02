@@ -58,6 +58,9 @@ export interface InvoiceSettings extends RouteSettings {
   /** Receipts (migration 145): RCT-2026-005. */
   rctPrefix: string
   rctNextNumber: number
+  /** Advances (migration 170): ADV-2026-001. */
+  advPrefix: string
+  advNextNumber: number
   billingName: string | null
   billingAddress: string | null
   billingEmail: string | null
@@ -85,6 +88,8 @@ export async function loadInvoiceSettings(): Promise<InvoiceSettings> {
     rmbNextNumber: s?.rmb_next_number ?? 1,
     rctPrefix: s?.rct_prefix ?? 'RCT',
     rctNextNumber: s?.rct_next_number ?? 1,
+    advPrefix: s?.adv_prefix ?? 'ADV',
+    advNextNumber: s?.adv_next_number ?? 1,
     billingName: s?.billing_name ?? null,
     billingAddress: s?.billing_address ?? null,
     billingEmail: s?.billing_email ?? null,

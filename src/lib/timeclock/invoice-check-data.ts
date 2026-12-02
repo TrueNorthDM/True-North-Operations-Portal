@@ -12,6 +12,7 @@ import { compareInvoice, invoiceDetails, type CompareInput, type Comparison, typ
 import { hoursByClient } from './invoices-data'
 import { loadPayTerms } from './pay-terms'
 import { statedHoursMeant } from './contractor-invoice-rules'
+import { dueOnInvoice } from './advances-data'
 
 /** How a reimbursement is named on the check: its receipt number, else its purpose. */
 export const reimbursementLabel = (r: { receipt_number: string | null; id: number; purpose: string }): string =>
@@ -68,7 +69,7 @@ async function checkOrThrow(invoiceId: number, now: Date): Promise<InvoiceCheck 
   const [terms, timesheet, linesRes, rmbRes] = await Promise.all([
     loadPayTerms([inv.person_id]),
     inv.submission_id && inv.kind !== 'fixed_no_timesheet' ? hoursByClient(inv.person_id, inv.period_start, inv.period_end, now) : Promise.resolve([]),
-    c.from('invoice_lines').select('kind, client, description, hours_seconds, rate, amount, reimbursement_id, sort').eq('invoice_id', invoiceId).order('sort'),
+    c.from('invoice_lines').select('kind, client, description, hours_seconds, rate, amount, reimbursement_id, advance_id, advance_installment, sort').eq('invoice_id', invoiceId).order('sort'),
     // What should be on it: the ones on this one, and their approved reimbursements still waiting for an
     // invoice (not on a reimbursement document). Which of those were there when it was sent is decided below.
     c.from('reimbursements').select('id, receipt_number, purpose, amount, state, invoice_id, decided_at').eq('person_id', inv.person_id)
@@ -86,6 +87,9 @@ async function checkOrThrow(invoiceId: number, now: Date): Promise<InvoiceCheck 
   const onIt = new Set(lines.filter(l => l.reimbursement_id).map(l => l.reimbursement_id))
   const builderHours = lines.filter(l => l.kind === 'hours').reduce((n, l) => n + (l.hours_seconds ?? 0), 0) / 3600
   const madeBy = (inv.made_by ?? null) as MadeBy | null
+  // Advance installments (December 2026): the ones taken off at send (its lines), and any due on its period
+  // not taken off another invoice. Not for an invoice the portal made before November 2026.
+  const advances = madeBy ? await advancesFor(inv.person_id, { start: inv.period_start, end: inv.period_end }, invoiceId, lines) : []
   const input: CompareInput = {
     timesheet,
     pay: inv.kind === 'hourly' ? { kind: 'hourly', rate: t?.hourlyRate ?? null } : { kind: 'fixed', amount: t?.fixedAmount ?? null },
@@ -97,7 +101,10 @@ async function checkOrThrow(invoiceId: number, now: Date): Promise<InvoiceCheck 
       hours: madeBy === 'own_file' ? statedHoursMeant(inv.stated_hours == null ? null : Number(inv.stated_hours), timesheet.reduce((n, c) => n + c.seconds, 0) / 3600) : builderHours,
       total: Number(inv.total),
       reimbursements: rmb.filter(r => onIt.has(r.id)).map(reimbursementLabel),
+      // The builder's lines say which it took off; their own file is checked by its total.
+      ...(madeBy === 'builder' ? { advances: advances.filter(a => a.onLine).map(a => a.label) } : {}),
     },
+    advances: advances.map(a => ({ label: a.label, amount: a.amount })),
   }
   const cmp = compareInvoice(input)
   const details = invoiceDetails({
@@ -107,6 +114,18 @@ async function checkOrThrow(invoiceId: number, now: Date): Promise<InvoiceCheck 
     confirmed: inv.confirmed_text,
   }, cmp)
   return { ...cmp, madeBy, details }
+}
+
+/** The installments an invoice should take off: its own advance lines, then any other due on its period. */
+async function advancesFor(personId: string, period: { start: string; end: string }, invoiceId: number, lines: readonly { kind: string; amount: number; advance_id: number | null; advance_installment: number | null; description: string }[]): Promise<{ label: string; amount: number; onLine: boolean }[]> {
+  const own = lines.filter(l => l.kind === 'advance' && l.advance_id != null && l.advance_installment != null)
+  const due = await dueOnInvoice(personId, period, invoiceId)
+  const out = own.map(l => {
+    const d = due.find(x => x.advanceId === l.advance_id && x.installment === l.advance_installment)
+    return { label: d?.label ?? l.description.replace(/^Less advance/, 'Advance'), amount: Math.abs(Number(l.amount)), onLine: true }
+  })
+  for (const d of due) if (!own.some(l => l.advance_id === d.advanceId && l.advance_installment === d.installment)) out.push({ label: d.label, amount: d.amount, onLine: false })
+  return out
 }
 
 export interface InvoiceSendRow {

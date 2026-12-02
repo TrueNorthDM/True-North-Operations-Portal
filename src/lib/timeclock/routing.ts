@@ -161,11 +161,12 @@ export function reimbursementApprovers(personId: string, s: RouteSettings): stri
   return other ? [other] : []
 }
 
-export type RequestKind = 'off' | 'xh' | 'rmb'
+export type RequestKind = 'off' | 'xh' | 'rmb' | 'adv'
 
 /** Everyone who decides this kind of request for this person (one, but for a reimbursement). */
 export const requestDeciders = (kind: RequestKind, p: Pick<RoutePerson, 'personId' | 'reportsTo'>, s: RouteSettings): string[] => {
-  if (kind === 'rmb') return reimbursementApprovers(p.personId, s)
+  // Advances are decided by the same people as reimbursements (owner and Finance, December 2026).
+  if (kind === 'rmb' || kind === 'adv') return reimbursementApprovers(p.personId, s)
   const one = requestApprover(p, s)
   return one ? [one] : []
 }

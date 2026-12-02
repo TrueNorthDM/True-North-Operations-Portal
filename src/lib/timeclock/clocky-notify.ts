@@ -16,6 +16,7 @@ import {
   notifyClockyTimesheetSubmitted, notifyClockyTimesheetDecided,
   notifyClockyInvoiceMade, notifyClockyInvoiceApproved, notifyClockyInvoicePaid,
   notifyClockyReimbursementRequested, notifyClockyReimbursementDecided, notifyClockyRmbReady, notifyClockyRmbPaid, notifyClockyExtraRequested, notifyClockyExtraDecided,
+  notifyClockyAdvanceRequested, notifyClockyAdvanceDecided, notifyClockyAdvanceReady, notifyClockyAdvancePaid,
 } from '@/lib/notifications/run'
 import type { Db } from '@/lib/supabase/types'
 import { loadDirectory } from './clocky-context'
@@ -349,4 +350,43 @@ export async function announceExtraDecided(x: { id: number; personId: string; as
     const head = `${dir.nameOf(x.deciderId)} ${x.approved ? 'approved' : 'denied'} ${x.hours} extra${who} in ${x.when}${x.client ? `, for ${x.client}` : ''}.`
     await notifyClockyExtraDecided({ id: x.id, to: [x.personId, ...(x.askedBy ? [x.askedBy] : [])], text: x.approved ? head : `${head} Reason: "${(x.note ?? '').trim()}"` })
   })
+}
+
+// ── Advances (owner and Finance, December 2026) ─────────────────────────────
+
+/** "Jordan Lee asked for an advance: ADV-2026-001, $100.00, repaid over 1 invoice." To whoever decides it (the Reimbursements list). */
+export async function announceAdvanceRequested(x: { id: number; personId: string; number: string; amount: number; installments: number }): Promise<void> {
+  await quiet('advance requested', async () => {
+    const [dir, deciders] = await Promise.all([loadDirectory(), loadRequestDeciders([x.personId])])
+    const { finance } = await loadInvoiceSettings()
+    const over = `repaid over ${x.installments} invoice${x.installments === 1 ? '' : 's'}`
+    await notifyClockyAdvanceRequested({
+      id: x.id, personId: x.personId, to: deciders('adv', x.personId), finance,
+      text: `${dir.nameOf(x.personId)} asked for an advance: ${x.number}, ${money(x.amount, 'USD')}, ${over}.`,
+      plain: `${dir.nameOf(x.personId)} asked for an advance: ${x.number}, ${over}.`,
+    })
+  })
+}
+
+/** "Dave Sharpe approved your advance ADV-2026-001 ($100.00). Finance pays it; ..." or declined, with the reason. */
+export async function announceAdvanceDecided(x: { id: number; personId: string; deciderId: string; number: string; amount: number; approved: boolean; note: string | null; employee?: boolean }): Promise<void> {
+  await quiet('advance decided', async () => {
+    const dir = await loadDirectory()
+    const head = `${dir.nameOf(x.deciderId)} ${x.approved ? 'approved' : 'declined'} your advance ${x.number} (${money(x.amount, 'USD')}).`
+    await notifyClockyAdvanceDecided({ id: x.id, personId: x.personId, text: x.approved ? `${head} Finance pays it; then it comes off ${x.employee ? 'your pay, a part each pay period' : 'your next invoices'} by itself.` : `${head} Reason: "${(x.note ?? '').trim()}"` })
+  })
+}
+
+/** "ADV-2026-001 (Jordan Lee, $100.00) was approved. Ready to pay." To Finance. */
+export async function announceAdvanceReady(x: { id: number; personId: string; number: string; amount: number; withInvoice?: string | null; except?: string }): Promise<void> {
+  await quiet('advance ready', async () => {
+    const [dir, { finance }] = await Promise.all([loadDirectory(), loadInvoiceSettings()])
+    const how = x.withInvoice ? ` Pay it with ${x.withInvoice}.` : ' Ready to pay.'
+    await notifyClockyAdvanceReady({ id: x.id, to: finance.filter(id => id !== x.except), text: `${x.number} (${dir.nameOf(x.personId)}, ${money(x.amount, 'USD')}) was approved.${how}` })
+  })
+}
+
+/** "ADV-2026-001 was paid on Dec 3, 2026. Ref. ACH-1. It comes off your December 2026 invoice." To its person. */
+export async function announceAdvancePaid(x: { id: number; personId: string; number: string; paidOn: string; ref: string | null; first: string | null }): Promise<void> {
+  await quiet('advance paid', () => notifyClockyAdvancePaid({ id: x.id, personId: x.personId, text: `${x.number} was paid on ${x.paidOn}.${x.ref ? ` Ref. ${x.ref}.` : ''}${x.first ? ` It starts coming off your ${x.first.replace(/^Pay period/, 'pay for the pay period')}.` : ''}` }))
 }

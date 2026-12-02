@@ -260,6 +260,85 @@ export type Database = {
           },
         ]
       }
+      advances: {
+        Row: {
+          amount: number
+          asked_at: string
+          asked_by: string | null
+          decided_at: string | null
+          decided_by: string | null
+          decision_note: string | null
+          id: number
+          installments: number
+          number: string
+          paid_by: string | null
+          paid_note: string | null
+          paid_on: string | null
+          paid_ref: string | null
+          paid_with_invoice_id: number | null
+          person_id: string
+          reason: string | null
+          recorded: boolean
+          state: string
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          asked_at?: string
+          asked_by?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          id?: number
+          installments: number
+          number: string
+          paid_by?: string | null
+          paid_note?: string | null
+          paid_on?: string | null
+          paid_ref?: string | null
+          paid_with_invoice_id?: number | null
+          person_id: string
+          reason?: string | null
+          recorded?: boolean
+          state?: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          asked_at?: string
+          asked_by?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          id?: number
+          installments?: number
+          number?: string
+          paid_by?: string | null
+          paid_note?: string | null
+          paid_on?: string | null
+          paid_ref?: string | null
+          paid_with_invoice_id?: number | null
+          person_id?: string
+          reason?: string | null
+          recorded?: boolean
+          state?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "advances_paid_with_invoice_id_fkey"
+            columns: ["paid_with_invoice_id"]
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "advances_person_id_fkey"
+            columns: ["person_id"]
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       agenda_account_tokens: {
         Row: {
           access_expires_at: string | null
@@ -1384,6 +1463,8 @@ export type Database = {
       }
       invoice_lines: {
         Row: {
+          advance_id: number | null
+          advance_installment: number | null
           deliverable_kind: string | null
           deliverable_key: string | null
           amount: number
@@ -1398,6 +1479,8 @@ export type Database = {
           sort: number
         }
         Insert: {
+          advance_id?: number | null
+          advance_installment?: number | null
           deliverable_kind?: string | null
           deliverable_key?: string | null
           amount: number
@@ -1412,6 +1495,8 @@ export type Database = {
           sort?: number
         }
         Update: {
+          advance_id?: number | null
+          advance_installment?: number | null
           deliverable_kind?: string | null
           deliverable_key?: string | null
           amount?: number
@@ -1426,6 +1511,12 @@ export type Database = {
           sort?: number
         }
         Relationships: [
+          {
+            foreignKeyName: "invoice_lines_advance_fk"
+            columns: ["advance_id"]
+            referencedRelation: "advances"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "invoice_lines_invoice_id_fkey"
             columns: ["invoice_id"]
@@ -1442,6 +1533,9 @@ export type Database = {
       }
       invoice_settings: {
         Row: {
+          adv_next_number: number
+          adv_number_year: number | null
+          adv_prefix: string
           form_token: string | null
           page_rate: number
           asset_rate: number
@@ -1469,6 +1563,9 @@ export type Database = {
           updated_by: string | null
         }
         Insert: {
+          adv_next_number?: number
+          adv_number_year?: number | null
+          adv_prefix?: string
           form_token?: string | null
           page_rate?: number
           asset_rate?: number
@@ -1496,6 +1593,9 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
+          adv_next_number?: number
+          adv_number_year?: number | null
+          adv_prefix?: string
           form_token?: string | null
           page_rate?: number
           asset_rate?: number

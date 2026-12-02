@@ -45,6 +45,8 @@ export interface QueueApi {
   decideReimbursement(i: DecideBody & { version?: string }): Promise<Result<{ toast: string }>>
   decideReimbursementReport(i: { reportId: number; decisions: ItemDecision[]; version?: string }): Promise<Result<{ toast: string }>>
   decideExtraHours(i: DecideBody): Promise<Result<{ toast: string }>>
+  /** Advances (December 2026): decided by the Reimbursements list. */
+  decideAdvance(i: DecideBody): Promise<Result<{ toast: string }>>
 }
 
 type Tab = 'wait' | 'others' | 'done'
@@ -57,8 +59,9 @@ const TYPES: Record<QueueType, { label: string; bg: string; fg: string }> = {
   rmb: { label: 'Reimbursement', bg: '#fbf3e4', fg: '#8a5a12' },
   xh: { label: 'Extra hours', bg: '#f0edfb', fg: '#5847c9' },
   cor: { label: 'Added time', bg: '#eaf4f4', fg: '#1E7D7F' },
+  adv: { label: 'Advance', bg: '#e9f5ee', fg: '#0d7a4f' },
 }
-const FILTERS: [Filter, string][] = [['all', 'All'], ['ts', 'Timesheet'], ['off', 'Time off'], ['rmb', 'Reimbursement'], ['xh', 'Extra hours'], ['cor', 'Added time']]
+const FILTERS: [Filter, string][] = [['all', 'All'], ['ts', 'Timesheet'], ['off', 'Time off'], ['rmb', 'Reimbursement'], ['xh', 'Extra hours'], ['adv', 'Advance'], ['cor', 'Added time']]
 const ROW_GRID = 'grid grid-cols-[minmax(170px,.9fr)_minmax(0,1.5fr)_minmax(0,1.1fr)_250px] gap-x-[22px] gap-y-3 items-center px-[18px] py-4'
 const BTN_WHITE = BTN.smallWhite
 const EYE = 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'
@@ -140,7 +143,7 @@ export function ApprovalsList({ initialData, api, initial }: {
       // Several receipts: each one's decision, or all of them one way (the row's Approve, the card's Decline all).
       const res = k === 'rmb-report'
         ? await api.decideReimbursementReport({ reportId: r.id, decisions: items ?? (r.request?.items ?? []).filter(i => i.state === 'pending').map(i => ({ id: i.id, decision, note })), version: r.request?.version })
-        : k === 'off' ? await api.decideTimeOff(body) : k === 'off-cancel' ? await api.decideTimeOffCancel(body) : k === 'rmb' ? await api.decideReimbursement({ ...body, version: r.request?.version }) : await api.decideExtraHours(body)
+        : k === 'off' ? await api.decideTimeOff(body) : k === 'off-cancel' ? await api.decideTimeOffCancel(body) : k === 'rmb' ? await api.decideReimbursement({ ...body, version: r.request?.version }) : k === 'adv' ? await api.decideAdvance(body) : await api.decideExtraHours(body)
       if (!res.ok) {
         // Changed since it was opened: the list reads it again, so the next look is the request as it is now.
         if (res.error === RMB_CHANGED) { setReq(null); void reload() }

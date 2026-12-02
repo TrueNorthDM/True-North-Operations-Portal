@@ -11,6 +11,9 @@ import { ReimbursementsView, sendReimbursement } from './ReimbursementsView'
 import { RmbDocView } from './RmbDocView'
 import type { DocFilter } from './RmbDocsList'
 import { ExtraHoursView } from './ExtraHoursView'
+import { AdvancesView } from './AdvancesView'
+import { askAdvance, recordAdvance } from '@/app/(app)/requests/advances/actions'
+import type { AdvancesPage } from '@/lib/timeclock/advances-data'
 
 export function TimeOffLive({ data }: { data: TimeOffPage }) {
   return <TimeOffView data={data} api={{ askTimeOff, cancelTimeOff, askCancelTimeOff }} />
@@ -26,4 +29,8 @@ export function RmbDocLive({ d }: { d: RmbDocPage }) {
 
 export function ExtraHoursLive({ data, ask = false }: { data: ExtraPage; ask?: boolean }) {
   return <ExtraHoursView data={data} api={{ askExtraHours }} initial={ask ? { form: true } : undefined} />
+}
+
+export function AdvancesLive({ data }: { data: AdvancesPage }) {
+  return <AdvancesView data={data} api={{ askAdvance, recordAdvance }} />
 }

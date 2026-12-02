@@ -33,6 +33,7 @@ import {
   clockyStoppedDrafts, clockyTimeOffRequestedDrafts, clockyTimeOffDecidedDrafts, clockyClockedOutForDrafts,
   clockyTimesheetSubmittedDrafts, clockyTimesheetDecidedDrafts, clockyInvoiceMadeDrafts, clockyInvoiceApprovedDrafts, clockyInvoicePaidDrafts,
   clockyReimbursementRequestedDrafts, clockyReimbursementDecidedDrafts, clockyRmbReadyDrafts, clockyRmbPaidDrafts, clockyExtraRequestedDrafts, clockyExtraDecidedDrafts,
+  clockyAdvanceRequestedDrafts, clockyAdvanceDecidedDrafts, clockyAdvanceReadyDrafts, clockyAdvancePaidDrafts,
   clockyTypeChangeDrafts, clockyReminderDrafts, clockyLateDrafts, clockyAllowanceDrafts, clockyAllowanceOverDrafts, agendaBirthdayDrafts, agendaBookingDrafts, CLOCK_PANEL_HREF,
 } from './generators'
 import { sendEmail } from '@/lib/email/resend'
@@ -196,6 +197,18 @@ export const notifyClockyExtraRequested = (x: { id: number; personId: string; to
 
 export const notifyClockyExtraDecided = (x: { id: number; to: readonly string[]; text: string }) =>
   simple('clocky-extra-decided', ctx => clockyExtraDecidedDrafts(ctx, x))
+
+export const notifyClockyAdvanceRequested = (x: { id: number; personId: string; to: readonly string[]; text: string; plain: string; finance?: readonly string[] }) =>
+  simple('clocky-advance-requested', ctx => clockyAdvanceRequestedDrafts(ctx, x))
+
+export const notifyClockyAdvanceDecided = (x: { id: number; personId: string; text: string }) =>
+  simple('clocky-advance-decided', ctx => clockyAdvanceDecidedDrafts(ctx, x))
+
+export const notifyClockyAdvanceReady = (x: { id: number; to: readonly string[]; text: string }) =>
+  simple('clocky-advance-ready', ctx => clockyAdvanceReadyDrafts(ctx, x))
+
+export const notifyClockyAdvancePaid = (x: { id: number; personId: string; text: string }) =>
+  simple('clocky-advance-paid', ctx => clockyAdvancePaidDrafts(ctx, x))
 
 
 export const notifyAgendaBooking = (x: { bookingId: number; hostId: string; title: string; body: string }) =>

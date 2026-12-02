@@ -46,6 +46,7 @@ export default async function PayrollRoute({ searchParams }: { searchParams: Pro
   if (!page) return <p role="alert" className="m-0 text-[13px] font-semibold text-[#c8323d]">The company pay period start is not set (North Time settings).</p>
 
   const flagged = page.lines.filter(l => l.gap !== 0).length
+  const deducted = Object.values(page.deductions)
   const sum = (k: 'reg' | 'pto' | 'pending') => Math.round(page.lines.reduce((n, l) => n + l[k], 0) * 100) / 100
   const stats = [
     { label: 'US employees', value: String(page.lines.length), tone: 'text-tn-ink' },
@@ -96,6 +97,13 @@ export default async function PayrollRoute({ searchParams }: { searchParams: Pro
                   <span className="min-w-0">
                     <span className="block font-(family-name:--font-display) font-bold text-sm text-tn-ink truncate">{name}</span>
                     <span className="block text-xs text-muted truncate">{look?.team ?? 'No team'}{l.expected !== page.expected ? ` · ${l.expected} h expected` : ''}</span>
+                    {/* Advance deductions (December 2026): each installment its own line, then the total to take off the pay. */}
+                    {page.deductions[l.personId] && (
+                      <span className="block mt-1 text-[11.5px] leading-[1.45] tabular-nums lining-nums text-[var(--bdg-orange-fg)]">
+                        {page.deductions[l.personId].lines.map(t => <span key={t} className="block">{t}</span>)}
+                        {page.deductions[l.personId].lines.length > 1 && <span className="block font-bold">Deductions: {page.deductions[l.personId].total}</span>}
+                      </span>
+                    )}
                   </span>
                 </span>
                 <span className={`${NUM} ${l.reg ? 'text-tn-ink' : 'text-muted'}`}>{h(l.reg)}</span>
@@ -113,6 +121,9 @@ export default async function PayrollRoute({ searchParams }: { searchParams: Pro
         </div>
       </div>
 
+      {deducted.length > 0 && (
+        <p className="m-0 text-[12.5px] text-muted mx-0.5">Advance deductions this period: {deducted.length} {deducted.length === 1 ? 'person' : 'people'}, -${(deducted.reduce((n, d) => n + Math.round(d.amount * 100), 0) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} in all. Take each off that person&apos;s pay in Rippling; the hours and the file stay as they are.</p>
+      )}
       <p className="m-0 text-[12.5px] text-muted mx-0.5">{page.lines.length} people · {page.label}. The CSV keeps Tina&apos;s layout (type, hours, fname, lname) and adds pto_type: one PTO row under the person for each type of paid time off. Unpaid time off is left out.</p>
     </div>
   )

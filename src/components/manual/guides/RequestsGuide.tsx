@@ -1,5 +1,5 @@
 // The Requests guides (owner, 4 November 2026): time off, reimbursements,
-// extra hours, and Approvals for the people who decide them. Written from the
+// extra hours, advances (December 2026), and Approvals for the people who decide them. Written from the
 // built screens (components/requests, components/clocky/approvals) and their
 // rules (requests/actions.ts, reimbursements/new/route.ts, routing.ts); the
 // pictures are those screens with made-up data. North Time's own rules (the
@@ -8,7 +8,7 @@
 
 import Link from 'next/link'
 import { GuideHeader, Picture, Step, Tip } from '../GuideParts'
-import { ApprovalsPicture, ExtraHoursPicture, ReimbursementsPicture, RmbDocPicture, TimeOffPicture } from './RequestsPictures'
+import { AdvancesPicture, ApprovalsPicture, ExtraHoursPicture, ReimbursementsPicture, RmbDocPicture, TimeOffPicture } from './RequestsPictures'
 
 const LINK = 'font-bold text-tn-teal'
 
@@ -106,6 +106,55 @@ export function ReimbursementsGuide() {
 
       <Tip title="Keep the receipt clear.">A photo where the date, the amount and the seller can be read saves a round trip: the approver opens it full size before deciding.</Tip>
       <Tip title="Who sees the amounts.">Your own reimbursements are yours to see. Everyone else&apos;s amounts and receipts are shown only to Super Admins and Finance (November 5, 2026). The reason you give for time off is seen only by you and Super Admins.</Tip>
+    </div>
+  )
+}
+
+export function AdvancesGuide() {
+  return (
+    <div className="flex flex-col gap-7">
+      <GuideHeader eyebrow="Requests" title="Advances" minutes={5}>
+        An advance is money paid to you ahead of your invoice or your pay, then taken back in parts from your next invoices (contractors) or your next pay periods (employees). It never changes your hours: timesheets, reports, job codes and budgets read hours only.
+      </GuideHeader>
+
+      <Step n={1} title="Open Advances" picture={<Picture caption="Advances: one being repaid, one waiting for a decision." height={460}><AdvancesPicture show="page" /></Picture>}>
+        <p className="m-0">On the left rail, click the Requests icon, then <strong>Advances</strong>. Each line shows the number (like ADV-2026-001), the amount, how many parts it is repaid over, its state and what is left. Click a line to see its schedule: each part, the invoice or pay period it comes off, and which are already taken off.</p>
+        <p className="m-0"><strong>Left to repay</strong> under the list adds up what you still owe on the advances already paid.</p>
+      </Step>
+
+      <Step n={2} title="Ask for an advance" picture={<Picture caption="Ask for an advance, with the schedule shown as it is typed."><AdvancesPicture show="ask" /></Picture>}>
+        <p className="m-0">Click <strong>Ask for an advance</strong>. Write the <strong>Amount (USD)</strong>, pick <strong>Repay over</strong> and say <strong>Why</strong>.</p>
+        <p className="m-0">How many parts depends on how you submit your timesheet: 1 to 3 if you submit monthly, 1 to 6 if you submit every 2 weeks. The parts are equal; the cents left over go on the last one, and each part is at least $1.00.</p>
+        <p className="m-0">The box under the form shows the schedule as you type: each part and the invoice or pay period it comes off, if the advance is paid today. Click <strong>Send request</strong>.</p>
+      </Step>
+
+      <Step n={3} title="Who decides">
+        <p className="m-0">Advances are decided by the same people as reimbursements: the reimbursement approvers set in Company settings, Invoices, under Who approves what. They see an <strong>Advance</strong> card in <Link href="/manual/guides/approvals" className={LINK}>Approvals</Link>, and on Home as an advance to decide, with the amount, the parts, the reason and the schedule. Nobody decides their own.</p>
+        <p className="m-0">You hear back in the bell. A declined advance comes with the reason.</p>
+      </Step>
+
+      <Step n={4} title="Finance pays it">
+        <p className="m-0">Approved, the advance waits in North Time, <strong>Invoices</strong>, under <strong>Advances to pay</strong>, and on Finance&apos;s Home as <strong>Advances to pay</strong>. Finance pays it, then clicks <strong>Mark paid</strong> with the day and a reference. You hear it in the bell, with the first invoice or pay period it comes off.</p>
+        <p className="m-0">An advance can also be paid together with an invoice (contractors only): that invoice&apos;s row in To pay shows its total and the advance beside it, like <strong>$451.71 + $100.00</strong>, and one Mark paid pays both.</p>
+      </Step>
+
+      <Step n={5} title="Record an advance already agreed (Finance and Super Admins)" picture={<Picture caption="Record an advance: the person, the amount, who approved it, and how it was paid." height={860}><AdvancesPicture show="record" /></Picture>}>
+        <p className="m-0">For an advance agreed outside the portal, click <strong>Record an advance</strong>. Pick the <strong>Person</strong>, write the <strong>Amount (USD)</strong>, pick <strong>Repay over</strong> and <strong>Approved by</strong>. It is approved from the start.</p>
+        <p className="m-0">Under <strong>Paid</strong>, choose <strong>Not yet</strong> (it waits in To pay), <strong>On its own</strong> (with the day it was paid and a reference), or <strong>With an invoice</strong> (pick one of the contractor&apos;s invoices not paid yet). An employee sends no invoice, so for them it is Not yet or On its own.</p>
+      </Step>
+
+      <Step n={6} title="How the parts come off">
+        <p className="m-0">The first part comes off the first invoice or pay period that ends after the advance was paid, then one a period. Nobody takes them off by hand.</p>
+        <p className="m-0"><strong>Contractors building their invoice in the portal:</strong> a line <strong>Less advance ADV-2026-001 (1 of 3)</strong> with the amount taken off is added by itself, and cannot be removed. <strong>Sending your own PDF:</strong> the send screen says exactly how much to take off and the expected total; take it off on your invoice. Whoever approves the invoice sees each part as its own row of the check: <strong>Matches</strong> when the invoice takes it off, <strong>Missing</strong> when it does not.</p>
+        <p className="m-0"><strong>Employees:</strong> each part shows on the Payroll summary of its pay period, as its own line, like <strong>Advance deduction ADV-2026-003 (1 of 4): -$75.00</strong>, and in the payroll part of the timesheet review. Finance takes it off the pay in Rippling.</p>
+        <p className="m-0">In Invoices, To pay, an invoice that takes off a part says so under its amount, like <strong>includes -$100.00 advance ADV-2026-001 (1 of 1)</strong>. Its total is already less the part, and Finance pays that total.</p>
+      </Step>
+
+      <Step n={7} title="See what is left">
+        <p className="m-0">Requests, Advances shows each advance with what is left and its schedule. The <strong>Payments</strong> tab of a person&apos;s page in the Directory also lists their advances with what is left.</p>
+      </Step>
+
+      <Tip title="Who sees the amounts.">Your own advances are yours to see. Anyone else&apos;s are shown only to Super Admins, Finance, and the reimbursement approvers for the ones they decide; never to Team Leaders, or to Admins who are not Finance.</Tip>
     </div>
   )
 }

@@ -95,8 +95,15 @@ export async function countToPay(access: Pick<Access, 'personId' | 'can'>): Prom
     if (error) throw new Error(`${table === 'invoices' ? 'Invoices' : 'Reimbursement documents'} could not be counted: ${error.message}`)
     return n ?? 0
   }
-  const [invoices, documents] = await Promise.all([count('invoices', pays.invoices), count('reimbursement_documents', pays.documents)])
-  return invoices + documents
+  // Advances (December 2026): approved, not paid yet, and not paid with an invoice (that one is counted already).
+  const advances = async () => {
+    if (!pays.invoices) return 0
+    const { count: n, error } = await c.from('advances').select('id', { count: 'exact', head: true }).eq('state', 'approved').is('paid_with_invoice_id', null)
+    if (error) throw new Error(`Advances could not be counted: ${error.message}`)
+    return n ?? 0
+  }
+  const [invoices, documents, adv] = await Promise.all([count('invoices', pays.invoices), count('reimbursement_documents', pays.documents), advances()])
+  return invoices + documents + adv
 }
 
 /**

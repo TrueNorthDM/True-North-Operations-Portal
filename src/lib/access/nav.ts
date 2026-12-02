@@ -211,7 +211,7 @@ export const RAIL: readonly RailEntry[] = [
     key: 'requests',
     label: NAV_LABEL['/requests'],
     icon: 'requests',
-    hint: 'Time off, reimbursements and extra hours. Everyone sees their own; Company settings says who decides each.',
+    hint: 'Time off, reimbursements, extra hours and advances. Everyone sees their own; Company settings says who decides each.',
     groups: [
       {
         label: null,
@@ -219,6 +219,8 @@ export const RAIL: readonly RailEntry[] = [
           { key: 'requests-time-off', label: 'Time off', href: '/requests/time-off', icon: 'calendar', surface: 'rq-time-off', needs: 'employee' },
           { key: 'requests-reimbursements', label: 'Reimbursements', href: '/requests/reimbursements', icon: 'receipt', surface: 'rq-reimbursements' },
           { key: 'requests-extra-hours', label: 'Extra hours', href: '/requests/extra-hours', icon: 'clock-plus', surface: 'rq-extra-hours' },
+          // Advances (December 2026): contractors and US employees ask; Super Admins and Finance record and see everyone's.
+          { key: 'requests-advances', label: 'Advances', href: '/requests/advances', icon: 'rates', surface: 'rq-advances' },
         ],
       },
       {

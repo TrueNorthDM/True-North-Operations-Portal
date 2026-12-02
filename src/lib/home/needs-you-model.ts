@@ -31,6 +31,8 @@ export type PanelOp =
   | { do: 'reimbursement'; id: number; decision: 'approve' | 'deny'; version?: string }
   | { do: 'reimbursement-report'; id: number; ids: number[]; decision: 'approve' | 'deny'; version?: string }
   | { do: 'extra-hours'; id: number; decision: 'approve' | 'deny' }
+  | { do: 'advance'; id: number; decision: 'approve' | 'deny' }
+  | { do: 'pay-advance'; id: number }
   | { do: 'resend-invite'; id: string }
   | { do: 'run-checks' }
   | { do: 'pay-invoice'; id: number }
@@ -423,14 +425,15 @@ export function payDocumentRow(d: DocumentToPay, today: string): HomeRow {
  * due first. It opens the Invoices page on the approved ones, where Finance
  * marks each paid.
  */
-export function invoicesToPayRow(list: readonly { amount: number; dueOn: string }[], today: string, usdText: (n: number) => string): HomeRow | null {
+export function invoicesToPayRow(list: readonly { amount: number; dueOn: string }[], today: string, usdText: (n: number) => string, advances: readonly string[] = []): HomeRow | null {
   if (!list.length) return null
   const first = [...list].sort((a, b) => a.dueOn.localeCompare(b.dueOn))[0]
   const late = list.filter(i => i.dueOn < today).length
   const due = dueOnDay(first.dueOn, today)
   const when = late ? `${late} past due since ${dateLabel(first.dueOn).replace(/, \d{4}$/, '')}` : `next due ${due.tone === 'today' ? 'today' : dateLabel(first.dueOn).replace(/, \d{4}$/, '')}`
   return {
-    key: 'pay-invoices', kind: 'pay', title: 'Invoices to pay', sub: `${list.length} invoice${list.length === 1 ? '' : 's'} · ${when}`,
+    // Advance installments taken off (December 2026): the total stays the invoices' own, already net of them.
+    key: 'pay-invoices', kind: 'pay', title: 'Invoices to pay', sub: `${list.length} invoice${list.length === 1 ? '' : 's'} · ${when}${advances.length ? ` · includes ${advances.join(', ')}` : ''}`,
     due, button: 'Open Invoices', panel: null, href: '/clocky-hours/invoices?state=appr',
     figure: usdText(list.reduce((n, i) => n + i.amount, 0)),
   }
@@ -445,5 +448,21 @@ export function documentsToPayRow(list: readonly { createdOn: string }[], total:
     sub: `${list.length} document${list.length === 1 ? '' : 's'} · waiting since ${dateLabel(first.createdOn).replace(/, \d{4}$/, '')}`,
     // A document has no due day: dated by the oldest for the order, never drawn as late (amber, not red).
     due: { ...dueOnDay(first.createdOn, today), tone: 'later' }, button: 'Open Reimbursements', panel: null, href: '/requests/reimbursements?view=documents&state=appr', figure: total,
+  }
+}
+
+/**
+ * Advances to pay (owner and Finance, December 2026): approved advances not
+ * paid yet and not paid with an invoice, one line pinned beside the invoices,
+ * opening Invoices on the approved ones, where each advance has Mark paid.
+ */
+export function advancesToPayRow(list: readonly { amount: number; approvedOn: string | null }[], today: string, usdText: (n: number) => string): HomeRow | null {
+  if (!list.length) return null
+  const first = [...list].map(a => a.approvedOn ?? today).sort()[0]
+  return {
+    key: 'pay-advances', kind: 'pay', title: 'Advances to pay',
+    sub: `${list.length} advance${list.length === 1 ? '' : 's'} · approved since ${dateLabel(first).replace(/, \d{4}$/, '')}`,
+    due: { ...dueOnDay(first, today), tone: 'later' }, button: 'Open Invoices', panel: null, href: '/clocky-hours/invoices?state=appr',
+    figure: usdText(list.reduce((n, a) => n + Math.round(a.amount * 100), 0) / 100),
   }
 }

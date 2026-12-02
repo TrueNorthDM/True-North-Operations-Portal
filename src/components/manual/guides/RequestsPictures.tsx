@@ -12,9 +12,10 @@ import { TimeOffView, type TimeOffApi } from '@/components/requests/TimeOffView'
 import { ReimbursementsView, type Draft } from '@/components/requests/ReimbursementsView'
 import { RmbDocView } from '@/components/requests/RmbDocView'
 import { ExtraHoursView } from '@/components/requests/ExtraHoursView'
+import { AdvancesView } from '@/components/requests/AdvancesView'
 import { ApprovalsList, type QueueApi } from '@/components/clocky/approvals/ApprovalsList'
 import {
-  EXTRA_FORM, QUEUE_CARDS, TIME_OFF_FORM, employeeReimbursementsSample, extraSample, queueSample, reimbursementsSample, rmbDocSample, timeOffSample,
+  EXTRA_FORM, QUEUE_CARDS, TIME_OFF_FORM, advancesSample, employeeReimbursementsSample, extraSample, queueSample, reimbursementsSample, rmbDocSample, timeOffSample,
 } from '@/lib/manual/samples/requests'
 
 const EXAMPLE = { ok: true as const, toast: 'This is an example.' }
@@ -84,10 +85,19 @@ export function ExtraHoursPicture({ show }: { show: 'page' | 'ask' }) {
   return <Frame><ExtraHoursView data={extraSample()} api={{ askExtraHours: noop }} /></Frame>
 }
 
+const ADVANCES_API = { askAdvance: noop, recordAdvance: noop }
+
+/** Advances (December 2026): the page, the form filled in, and Finance's Record an advance. */
+export function AdvancesPicture({ show }: { show: 'page' | 'ask' | 'record' }) {
+  if (show === 'ask') return <Frame minHeight={720}><AdvancesView data={advancesSample()} api={ADVANCES_API} initial={{ ask: true, draft: { amount: '300', installments: '3', reason: 'A new laptop before the January projects start.' } }} /></Frame>
+  if (show === 'record') return <Frame minHeight={860}><AdvancesView data={advancesSample(true)} api={ADVANCES_API} initial={{ record: true }} /></Frame>
+  return <Frame><AdvancesView data={advancesSample()} api={ADVANCES_API} /></Frame>
+}
+
 const QUEUE_API: QueueApi = {
   getQueue: async () => ({ ok: true, data: queueSample() }),
   getEntryHistory: async () => ({ ok: false, error: 'This is an example.' }),
-  decideCorrection: noop, decideTimeOff: noop, decideTimeOffCancel: noop, decideReimbursement: noop, decideReimbursementReport: noop, decideExtraHours: noop,
+  decideCorrection: noop, decideTimeOff: noop, decideTimeOffCancel: noop, decideReimbursement: noop, decideReimbursementReport: noop, decideExtraHours: noop, decideAdvance: noop,
 }
 
 export function ApprovalsPicture({ open, tab }: { open?: keyof typeof QUEUE_CARDS; tab?: 'wait' | 'others' | 'done' }) {

@@ -4,7 +4,7 @@
  * Invoices (Clocky part 2, Invoices.dc.html 6G): Finance marks an approved
  * invoice paid, after paying it outside Rippling. Paid once: the action goes
  * away after that. The contractor hears it in the bell; the reimbursements on
- * it are paid with it.
+ * it are paid with it, and so are the advances paid together with it.
  *
  * Writes are for the person really signed in (writerAccess), never during a
  * View Stage preview, and go through the privileged client.
@@ -22,6 +22,7 @@ import { invoiceViewer, loadInvoiceDetail } from '@/lib/timeclock/invoices-view'
 import type { InvoiceDocView } from '@/lib/timeclock/invoice-doc'
 import type { Fail, Result } from '@/lib/timeclock/clocky-types'
 import { closedRefusal } from '@/lib/timeclock/north-time-lock'
+import { settleAdvancesPaidWith } from '@/lib/timeclock/advances-write'
 import { linkSubmission, tellApprover, tellFormSender } from '@/lib/invoice-form/data'
 import { newSenderRights } from '@/lib/invoice-form/rules'
 
@@ -70,6 +71,8 @@ export async function markInvoicePaid(input: { id: number; paidOn: string; ref?:
     if (error) throw error
     if (!moved?.length) return fail('That invoice is not waiting to be paid. It may have been marked paid already.')
     await c.from('reimbursements').update({ state: 'paid' }).eq('invoice_id', inv.id).eq('state', 'on_invoice')
+    // An advance recorded "With an invoice" (December 2026) is paid with it, on the same day.
+    await settleAdvancesPaidWith(inv.id, paidOn, ref, v.personId)
     await c.from('tc_approval_events').insert({ submission_id: inv.submission_id, invoice_id: inv.id, step: 'paid', action: 'paid', by_person: v.personId, at, note })
     const month = periodLabel({ start: inv.period_start, end: inv.period_end }).label
     await announceInvoicePaid({ invoiceId: inv.id, personId: inv.person_id, number: inv.number, month, paidOn: dateLabel(paidOn), ref })

@@ -23,10 +23,11 @@ import { CHECKBOX, INPUT } from '@/lib/ui/fields'
 import { ERROR_BOX } from '@/lib/ui/feedback'
 import { CARD, CARD_TITLE, FIELD_LABEL, SECTION_TITLE } from '@/lib/ui/type'
 import { usd } from '@/lib/timeclock/invoice-doc'
-import { AMOUNT_NOTE, RATE_NOTE, builderProblem, hoursWords, parseHours, confirmText, fixedLine, lineAmount, linesAtFileRate, linesFromTimesheet, missingOnFile, payOnFile, type BuilderLine, type MadeBy, type PayOnFile } from '@/lib/timeclock/contractor-invoice-rules'
+import { AMOUNT_NOTE, RATE_NOTE, builderProblem, hoursWords, parseHours, confirmText, fixedLine, lineAmount, linesAtFileRate, linesFromTimesheet, missingOnFile, payOnFile, timesheetAmount, type BuilderLine, type MadeBy, type PayOnFile } from '@/lib/timeclock/contractor-invoice-rules'
 import type { InvoiceToSend } from '@/lib/timeclock/send-invoice-data'
 import type { SendInvoiceData } from '@/lib/timeclock/send-invoice-data'
 import { reimbursementsFor } from '@/lib/timeclock/send-invoice-reimbursements'
+import { expectedTotal } from '@/lib/timeclock/advance-rules'
 
 const MAX_PDF = 10 * 1024 * 1024
 const TRY = 'Something went wrong. Check the connection and try again.'
@@ -81,7 +82,13 @@ export function SendMyInvoice({ data, start: initial }: { data: SendInvoiceData;
   const lines = rows.map(r => toLine(r, pay))
   const offered = period ? reimbursementsFor(data, period) : data.reimbursements
   const rTotal = offered.filter(r => rmb.includes(r.id)).reduce((s, r) => s + r.amount, 0)
-  const builtTotal = Math.round((lines.reduce((s, l) => s + (lineAmount(l) ?? 0), 0) + rTotal) * 100) / 100
+  // Advance installments due (December 2026): taken off by the portal, never removed by hand.
+  const advances = period?.advances ?? []
+  const advTotal = advances.reduce((s, a) => s + Math.round(a.amount * 100), 0) / 100
+  const builtTotal = expectedTotal(lines.reduce((s, l) => s + (lineAmount(l) ?? 0), 0), rTotal, advances.map(a => a.amount))
+  // What their own invoice should come to: the approved hours at the rate on file (or the amount), plus reimbursements, less installments.
+  const base = !period ? null : period.kind === 'hourly' ? (data.rate != null && period.timesheet.length ? timesheetAmount(period.timesheet, data.rate) : null) : data.fixedAmount
+  const ownExpected = base == null ? null : expectedTotal(base, rTotal, advances.map(a => a.amount))
   const builtHours = lines.reduce((s, l) => s + (l.hours ?? 0), 0)
 
   if (!period) {
@@ -257,6 +264,27 @@ export function SendMyInvoice({ data, start: initial }: { data: SendInvoiceData;
                     <b className="text-tn-ink tabular-nums">{usd(r.amount)}</b>
                   </label>
                 ))}
+              </div>
+            )}
+
+            {advances.length > 0 && mode === 'builder' && (
+              <div className="flex flex-col gap-2 pt-3 border-t border-[var(--row-rule)]">
+                <span className={FIELD_LABEL}>Advances taken off</span>
+                {advances.map(a => (
+                  <div key={`${a.advanceId}-${a.installment}`} className="flex items-center gap-2.5 text-[13.5px]">
+                    <span className="flex-1">{a.line}</span>
+                    <b className="text-tn-ink tabular-nums">-{usd(a.amount)}</b>
+                  </div>
+                ))}
+                <p className="m-0 text-[12.5px] text-muted">The portal adds these lines by itself: an advance you were paid comes off your invoices as agreed. They cannot be removed here.</p>
+              </div>
+            )}
+
+            {advances.length > 0 && mode === 'own_file' && (
+              <div className="rounded-[12px] bg-[#fdf8e7] px-4 py-3 text-[13.5px] text-[#6b5414] flex flex-col gap-1">
+                <b>Take {usd(advTotal)} off your invoice.</b>
+                {advances.map(a => <span key={`${a.advanceId}-${a.installment}`}>{a.line}: -{usd(a.amount)}</span>)}
+                {ownExpected != null && <span>Expected total: <b className="tabular-nums">{usd(ownExpected)}</b>{period.kind === 'hourly' ? ' (your approved hours at your rate on file' : ' (your amount on file'}{rTotal ? ', plus the reimbursements you ticked' : ''}, less the advance).</span>}
               </div>
             )}
 

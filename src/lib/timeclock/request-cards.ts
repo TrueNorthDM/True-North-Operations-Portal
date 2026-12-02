@@ -36,6 +36,8 @@ import { teamColour } from '@/lib/directory/team-colour'
 import { usd } from './invoice-doc'
 import { receiptsText, reportTitle, rmbVersion, totalsText, type Amount } from './reimbursement-reports'
 import { DESCRIPTION_LABEL, MEAL_OVER_FLAG, overMealCap } from './reimbursement-rules'
+import { advanceSchedule } from './advance-rules'
+import { ADV_COLS, loadRepayRules, type AdvRow } from './advances-data'
 
 /** One receipt of a request with several (migration 122), decided on its own. */
 export interface ReportItem {
@@ -58,7 +60,7 @@ export interface ReportItem {
 }
 
 export interface RequestCard {
-  kind: 'off' | 'off-cancel' | 'rmb' | 'rmb-report' | 'xh'
+  kind: 'off' | 'off-cancel' | 'rmb' | 'rmb-report' | 'xh' | 'adv'
   id: number
   type: string
   title: string
@@ -95,7 +97,7 @@ export interface RequestCard {
 
 export interface CardRow {
   key: string
-  type: 'off' | 'rmb' | 'xh'
+  type: 'off' | 'rmb' | 'xh' | 'adv'
   id: number
   personId: string
   name: string
@@ -167,17 +169,20 @@ export const showsXh = (v: Viewer, personId: string, teamId: string | null): boo
  */
 export async function waitingRequests(v: Viewer, dir: Directory, settings: InvoiceSettings): Promise<number> {
   const c = db()
-  const [offs, rmbs, xhs] = await Promise.all([
+  const [offs, rmbs, xhs, advs] = await Promise.all([
     allRows<{ person_id: string; state: string; cancel_asked_at: string | null }>((a, b) => c.from('tc_absence_requests').select('person_id, state, cancel_asked_at')
       .or('state.eq.pending,cancel_asked_at.not.is.null').order('id').range(a, b), 'Time off could not be read'),
     allRows<{ person_id: string; report_id: number | null }>((a, b) => c.from('reimbursements').select('person_id, report_id').eq('state', 'pending').order('id').range(a, b), 'Reimbursements could not be read'),
     allRows<{ person_id: string }>((a, b) => c.from('extra_hours_requests').select('person_id').eq('state', 'pending').order('id').range(a, b), 'Extra hours could not be read'),
+    allRows<{ person_id: string }>((a, b) => c.from('advances').select('person_id').eq('state', 'pending').order('id').range(a, b), 'Advances could not be read'),
   ])
-  const deciders = await loadRequestDeciders([...offs, ...rmbs, ...xhs].map(r => r.person_id), settings)
+  const deciders = await loadRequestDeciders([...offs, ...rmbs, ...xhs, ...advs].map(r => r.person_id), settings)
   const rmbRows = rmbs.filter(r => showsRmb(v, r.person_id, settings) && decidesRequest(v, deciders('rmb', r.person_id), r.person_id))
   return offs.filter(r => offWaiting(r) && decidesRequest(v, deciders('off', r.person_id), r.person_id)).length
     + new Set(rmbRows.filter(r => r.report_id != null).map(r => r.report_id)).size + rmbRows.filter(r => r.report_id == null).length
     + xhs.filter(r => showsXh(v, r.person_id, dir.people.get(r.person_id)?.teamId ?? null) && decidesRequest(v, deciders('xh', r.person_id), r.person_id)).length
+    // Advances (December 2026): money, decided by the Reimbursements list.
+    + advs.filter(r => showsRmb(v, r.person_id, settings) && decidesRequest(v, deciders('adv', r.person_id), r.person_id)).length
 }
 
 type Rmb = { id: number; person_id: string; spent_on: string; category: string; purpose: string; amount: number; currency: string; client: string | null; billable: boolean; state: string; asked_at: string; decided_by: string | null; decided_at: string | null; decision_note: string | null; invoice_id: number | null; document_id: number | null; receipt_path: string | null; receipt_name: string | null; receipt_size: number | null; receipt_number: string | null; report_id: number | null; miles: number | null }
@@ -196,14 +201,17 @@ export async function loadRequestRows(v: Viewer, dir: Directory, since: string, 
       .or(`state.eq.pending,decided_at.gte.${since}`).order('id').range(a, b), 'Extra hours could not be read'),
     loadCatalog(),
   ])
+  // Advances (December 2026): the ones asked for, waiting or decided; a recorded one was never a request.
+  const advs = await allRows<AdvRow>((a, b) => c.from('advances').select(ADV_COLS)
+    .eq('recorded', false).or(`state.eq.pending,decided_at.gte.${since}`).order('id').range(a, b), 'Advances could not be read')
   const person = (id: string) => {
     const p = dir.people.get(id)
     const t = p?.teamId ? dir.teams.get(p.teamId) : undefined
     return { name: p?.name ?? 'Someone', initials: initials(p?.name ?? ''), team: t ? { name: t.name, color: t.color } : null, teamId: p?.teamId ?? null }
   }
-  const deciders = await loadRequestDeciders([...offs, ...rmbs, ...xhs].map(r => r.person_id), settings)
+  const deciders = await loadRequestDeciders([...offs, ...rmbs, ...xhs, ...advs].map(r => r.person_id), settings)
   // Whose decision a waiting row is: the viewer when it is theirs, else the first decider; with their names.
-  const routed = (kind: 'off' | 'rmb' | 'xh', personId: string, pending: boolean) => {
+  const routed = (kind: 'off' | 'rmb' | 'xh' | 'adv', personId: string, pending: boolean) => {
     const ids = deciders(kind, personId)
     const decides = decidesRequest(v, ids, personId)
     const canDecide = pending && decides
@@ -515,6 +523,50 @@ export async function loadRequestRows(v: Viewer, dir: Directory, since: string, 
           after: cap != null
             ? `Approved, their allowance for ${when} becomes ${Math.round((cap + Number(r.hours)) * 100) / 100}h. Hours past that are flagged again, in the clock panel, Who's working and this queue.`
             : 'Approved, these hours are added to the allowance of that period. Hours past it are flagged again.',
+          canDecide, roText: canDecide ? null : readOnlyLine(own, pending, ownerName),
+          approveLabel: 'Approve', denyLabel: 'Decline',
+        },
+      })
+    }
+  }
+
+  // ── Advances (December 2026) ─────────────────────────────────────────────
+  const advRows = advs.filter(r => showsRmb(v, r.person_id, settings))
+  if (advRows.length) {
+    const [rules, advRoutes] = await Promise.all([loadRepayRules(advRows.map(r => r.person_id)), loadRoutes([...new Set(advRows.map(r => r.person_id))])])
+    const today = localDate(now, v.zone)
+    for (const r of advRows) {
+      const who = person(r.person_id)
+      const own = r.person_id === v.personId
+      const pending = r.state === 'pending'
+      const { canDecide, decides, owner, ownerName } = routed('adv', r.person_id, pending)
+      const amount = Number(r.amount)
+      // A US employee's comes off their pay, a pay period at a time (owner, December 2026).
+      const employee = !advRoutes.get(r.person_id)?.isContractor
+      const plan = rules.get(r.person_id) ? advanceSchedule(amount, r.installments, today, rules.get(r.person_id)!, employee ? 'pay' : 'invoice') : []
+      const over = `${r.installments} ${employee ? 'pay period' : 'invoice'}${r.installments === 1 ? '' : 's'}`
+      out.push({
+        key: `a${r.id}`, type: 'adv', id: r.id, personId: r.person_id, ...who,
+        main: `Advance · ${usd(amount)}`, sub: `${r.number} · repaid over ${over}`,
+        flag: null, why: r.reason ? `"${r.reason}"` : null,
+        asked: asked(r.asked_at, v.zone), askedAt: r.asked_at,
+        ownerName, owner, decides, own,
+        done: pending ? null : r.state === 'declined'
+          ? { label: 'Declined', tone: 'bad', by: `${dir.nameOf(r.decided_by)}, ${dateLabel(localDate(r.decided_at!, v.zone)).replace(/, \d{4}$/, '')}${r.decision_note ? `: "${r.decision_note}"` : ''}` }
+          : { label: 'Approved', tone: 'ok', by: `${dir.nameOf(r.decided_by)}, ${dateLabel(localDate(r.decided_at!, v.zone)).replace(/, \d{4}$/, '')}` },
+        href: null,
+        request: {
+          kind: 'adv', id: r.id, type: 'Advance', title: `${r.number}, ${usd(amount)}`, width: 620, twoCols: false, receipt: null,
+          facts: [
+            { k: 'Amount', v: usd(amount) },
+            { k: 'Repaid over', v: plan.length > 1 ? `${over}, ${plan.map(p => usd(p.amount)).join(' + ')}` : over },
+            { k: 'Reason', v: r.reason ? `"${r.reason}"` : 'None given' },
+            ...plan.map(p => ({ k: p.label, v: `-${usd(p.amount)}` })),
+          ],
+          allow: null, cal: null,
+          after: employee
+            ? `Approved, Finance pays ${who.name.split(' ')[0]} ${usd(amount)} (Invoices, To pay). Then each installment comes off ${own ? 'your' : 'their'} pay, one pay period at a time, as a line of the Payroll summary, starting with the first pay period that ends after it is paid. The schedule above is the one it has if paid today. Hours are never touched.`
+            : `Approved, Finance pays ${who.name.split(' ')[0]} ${usd(amount)} (Invoices, To pay). Then each installment comes off ${own ? 'your' : 'their'} next invoices by itself, starting with the first invoice whose period ends after it is paid. The schedule above is the one it has if paid today. Hours are never touched.`,
           canDecide, roText: canDecide ? null : readOnlyLine(own, pending, ownerName),
           approveLabel: 'Approve', denyLabel: 'Decline',
         },
