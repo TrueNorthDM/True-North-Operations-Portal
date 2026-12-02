@@ -23,7 +23,7 @@ export interface PaymentsApi {
   getPayDoc(i: { kind: DocKind; id: number }): Promise<Result<{ doc: DocSheetData }>>
 }
 
-const COLS = 'grid grid-cols-[minmax(160px,1.2fr)_minmax(110px,.8fr)_90px_100px_190px_minmax(150px,1.2fr)_80px]'
+const COLS = 'grid grid-cols-[minmax(160px,1.2fr)_minmax(110px,.8fr)_minmax(120px,.7fr)_100px_190px_minmax(150px,1.2fr)_80px]'
 const EYE = 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'
 
 type Open = { kind: 'invoice'; doc: InvoiceDocView } | { kind: DocKind; id: number; doc: DocSheetData }
@@ -74,8 +74,8 @@ export function PaymentsTab({ data, api, initial }: { data: PaymentsData; api: P
               {t.rows.map(r => (
                 <div key={r.key} className={`${COLS} items-center border-b border-[var(--row-rule)] text-[13px] tabular-nums lining-nums hover:bg-[#f8f7f3]`}>
                   <div className="px-3.5 py-[11px] font-(family-name:--font-display) font-extrabold text-tn-ink min-w-0 truncate" title={r.c1}>{r.c1}</div>
-                  <div className="px-3.5 py-[11px] text-foreground whitespace-nowrap">{r.c2}</div>
-                  <div className="px-3.5 py-[11px] text-foreground whitespace-nowrap">{r.c3}</div>
+                  <div className="px-3.5 py-[11px] text-foreground min-w-0 break-words">{r.c2}</div>
+                  <div className="px-3.5 py-[11px] text-foreground min-w-0 break-words">{r.c3}</div>
                   <div className="px-3.5 py-[11px] text-right font-(family-name:--font-display) font-extrabold text-tn-ink whitespace-nowrap">{r.c4}</div>
                   <div className="px-3.5 py-[11px]">
                     <span className={pillClass(r.st.tone)}>{r.st.label}</span>
