@@ -39,7 +39,7 @@ import { announceTimesheetSubmitted, portalOrigin } from '@/lib/timeclock/clocky
 import { madeByLine, recordSend, sendFields, type MadeBy, type SendRecord } from '@/lib/timeclock/contractor-invoice'
 import { renderFormMail, type FormMail } from './emails'
 import {
-  formInvoice, formRecord, itemKey, monthBounds, monthState, sourceOf, type CheckedSubmission, type Deliverable, type FormAdvance, type FormBonus, type FormReimbursement,
+  formInvoice, formRecord, itemKey, monthBounds, monthState, newSenderAudience, sourceOf, type CheckedSubmission, type Deliverable, type FormAdvance, type FormBonus, type FormReimbursement,
   type FormWork, type MonthState, type Rates, type SenderInput, type SentItem,
 } from './rules'
 
@@ -537,16 +537,23 @@ export async function tellFormSender(invoiceId: number, event: 'approved' | 'ret
  */
 export async function tellApprover(x: { invoiceId: number | null; submissionId: number | null; personId: string | null; text: string; plain?: string }): Promise<void> {
   try {
-    const settings = await loadRouteSettings()
-    let to: string | null = settings.defaultApprover
+    let to: string[]
     if (x.personId) {
+      const settings = await loadRouteSettings()
       const route = (await loadRoutes([x.personId])).get(x.personId)
-      to = route ? formApprover(route, settings) : settings.defaultApprover
+      const one = route ? formApprover(route, settings) : settings.defaultApprover
+      to = one ? [one] : []
+    } else {
+      // Not in the Directory yet: whoever links it, and Finance, who pays it (owner, 3 December 2026).
+      const inv = await loadInvoiceSettings()
+      to = newSenderAudience(inv.defaultApprover, inv.finance)
     }
-    if (!to) return
+    if (!to.length) return
     // A negative id, as the day 1 invoices use: the bell's key, never a timesheet.
     const key = x.invoiceId != null ? -x.invoiceId : -(1_000_000_000 + (x.submissionId ?? 0))
-    await announceTimesheetSubmitted({ submissionId: key, sentAt: new Date().toISOString(), personId: x.personId ?? '', to: [to], period: '', seconds: 0, text: x.text, plain: x.plain })
+    // A new sender waits on Invoices, not in Approvals: the bell opens where it is.
+    const href = x.personId ? undefined : '/clocky-hours/invoices'
+    await announceTimesheetSubmitted({ submissionId: key, sentAt: new Date().toISOString(), personId: x.personId ?? '', to, period: '', seconds: 0, text: x.text, plain: x.plain, href })
   } catch (e) {
     console.error('[invoice form] tell approver:', e instanceof Error ? e.message : e)
   }

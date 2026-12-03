@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   CODES_PER_DAY, CODES_PER_DAY_VISITOR, CODES_PER_HOUR, CODE_LIFE_MS, MAX_TRIES, MONTH_SLOT, alreadySentText, buildFormLines, cameFrom, checkSubmission,
   codeLimit, codeLimitText, codeOf, codeVerdict, emailOf, firstDuplicate,
-  expectedFormTotal, formInvoice, formRecord, itemKey, itemName, keptText, lastMonth, monthBounds, monthOk, monthState, monthTakenText, newSenderRights, opensInline,
+  expectedFormTotal, formInvoice, formRecord, itemKey, itemName, keptText, lastMonth, monthBounds, monthOk, monthState, monthTakenText, newSenderAudience, newSenderRights, opensInline,
   rateFor, ratesFor, resendWait, sniffReceipt, withMonth,
   type CheckContext, type RawSubmission,
 } from './rules'
@@ -498,5 +498,14 @@ describe('the public form tells someone paid by the hour to use the portal (owne
     const { join } = await import('node:path')
     const actions = readFileSync(join(__dirname, '../../app/(app)/clocky-hours/approvals/actions.ts'), 'utf8')
     expect(actions).toMatch(/if \(approve && route\.isContractor && route\.paysAs === 'hourly'\) return fail\(HOURLY_INVOICE_WAITS\)/)
+  })
+})
+
+describe('who hears about a new sender (owner, 3 December 2026)', () => {
+  it('the default approver and Finance, once each', () => {
+    expect(newSenderAudience('arnaldo', ['tina'])).toEqual(['arnaldo', 'tina'])
+    expect(newSenderAudience('tina', ['tina'])).toEqual(['tina'])
+    expect(newSenderAudience(null, ['tina'])).toEqual(['tina'])
+    expect(newSenderAudience(null, [])).toEqual([])
   })
 })

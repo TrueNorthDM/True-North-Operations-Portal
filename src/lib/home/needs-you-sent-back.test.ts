@@ -15,7 +15,7 @@ describe('an invoice sent back', () => {
     expect(src).toMatch(/key: `send\$\{x\.start\}`, kind: 'mine', title: `Send your invoice for \$\{x\.label\}`/)
     // Moved from Requests to Needs you.
     expect(src).toMatch(/const sentBack: Part = \{ rows: mine\.flatMap\(p => p\.rows\)\.filter\(r => r\.kind !== 'mine'\) \}/)
-    expect(src).toMatch(/needs: tab\(\[system, invites, approvals, decisions, invoices, payInv, payDocs, payAdv, reviews, sentBack\]/)
+    expect(src).toMatch(/needs: tab\(\[system, invites, approvals, decisions, invoices, senders, payInv, payDocs, payAdv, reviews, sentBack\]/)
     expect(src).toMatch(/const t = tab\(ownOnly\)/)
   })
   it('counts in Needs you and sorts with what is late', () => {

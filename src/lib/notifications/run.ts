@@ -174,7 +174,7 @@ export const notifyClockyTimeOffDecided = (x: { requestId: number; personId: str
 export const notifyClockyClockedOutFor = (x: { entryId: number; personId: string; text: string }) =>
   simple('clocky-clocked-out-for', ctx => clockyClockedOutForDrafts(ctx, x))
 
-export const notifyClockyTimesheetSubmitted = (x: { submissionId: number; sentAt: string; personId: string; to: readonly string[]; text: string; plain?: string; finance?: readonly string[] }) =>
+export const notifyClockyTimesheetSubmitted = (x: { submissionId: number; sentAt: string; personId: string; to: readonly string[]; text: string; plain?: string; finance?: readonly string[]; href?: string }) =>
   simple('clocky-timesheet-submitted', ctx => clockyTimesheetSubmittedDrafts(ctx, x))
 
 export const notifyClockyTimesheetDecided = (x: { submissionId: number; at: string; personId: string; text: string }) =>

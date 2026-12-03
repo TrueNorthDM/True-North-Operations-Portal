@@ -532,10 +532,10 @@ export function clockyTimeOffRequestedDrafts(ctx: Ctx, x: { requestId: number; p
 export const seesOthersMoney = (r: { personId: string; canTool: (key: string) => boolean } | undefined, finance: readonly string[] = []): boolean =>
   !!r && (r.canTool('ck-money') || finance.includes(r.personId))
 
-export function clockyTimesheetSubmittedDrafts(ctx: Ctx, x: { submissionId: number; sentAt: string; personId: string; to: readonly string[]; text: string; plain?: string; finance?: readonly string[] }): Draft[] {
+export function clockyTimesheetSubmittedDrafts(ctx: Ctx, x: { submissionId: number; sentAt: string; personId: string; to: readonly string[]; text: string; plain?: string; finance?: readonly string[]; href?: string }): Draft[] {
   return x.to.filter(id => id !== x.personId).map(id => ctx.aud.byId.get(id))
     .flatMap(r => draftFor(ctx, 'clocky-timesheet-submitted', r, {
-      title: x.plain !== undefined && !seesOthersMoney(r, x.finance) ? x.plain : x.text, body: '', href: '/clocky-hours/approvals', dedupeKey: `${x.submissionId}:${x.sentAt}`,
+      title: x.plain !== undefined && !seesOthersMoney(r, x.finance) ? x.plain : x.text, body: '', href: x.href ?? '/clocky-hours/approvals', dedupeKey: `${x.submissionId}:${x.sentAt}`,
     }))
 }
 

@@ -579,6 +579,15 @@ export function cameFrom(source: string | null | undefined, deliverableLines: nu
 }
 
 /**
+ * Who hears that a new sender's invoice waits to be linked (owner, 3 December
+ * 2026: John Huynh's came from his Gmail and only the default approver heard,
+ * so Tina, who pays it, never knew): the default approver and Finance, once each.
+ */
+export function newSenderAudience(defaultApprover: string | null, finance: readonly string[]): string[] {
+  return [...new Set([defaultApprover, ...finance].filter((id): id is string => !!id))]
+}
+
+/**
  * Who links a new sender's invoice to a person (decision B): ck-inv-link
  * (Super Admins and Admins by default) and the default approver, where
  * Invoices is open to them. A waiting one carries its lines and total, so

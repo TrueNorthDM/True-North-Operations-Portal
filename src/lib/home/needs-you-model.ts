@@ -439,6 +439,20 @@ export function invoicesToPayRow(list: readonly { amount: number; dueOn: string 
   }
 }
 
+/**
+ * An invoice from the invoice form whose sender is not in the Directory: it
+ * gets its number only once someone links it to a person on Invoices (owner,
+ * 3 December 2026: John Huynh's waited there and Tina never saw it). Waiting
+ * since it came in, so drawn as late.
+ */
+export function newSenderRow(s: { id: number; name: string; email: string; month: string; total: string; sentAt: string }, zone: string, now: Date = new Date()): HomeRow {
+  return {
+    key: `ns-${s.id}`, kind: 'invoices', title: `Link ${s.name}'s invoice to a person`,
+    sub: `${s.month} · ${s.total} · sent from ${s.email}, not in the Directory`,
+    due: dueSince(s.sentAt, zone, now), button: 'Open Invoices', panel: null, href: '/clocky-hours/invoices',
+  }
+}
+
 /** The same for reimbursement documents: "Reimbursements to pay", waiting since the oldest, opening Reimbursements on its Documents, the ones to pay. */
 export function documentsToPayRow(list: readonly { createdOn: string }[], total: string, today: string): HomeRow | null {
   if (!list.length) return null

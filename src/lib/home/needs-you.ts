@@ -63,8 +63,9 @@ import { currentStep, invoiceApprover, orList, type TimesheetState } from '@/lib
 import { periodLabel } from '@/lib/timeclock/periods'
 import { northTimeOpen } from '@/lib/timeclock/north-time-lock'
 import { loadNoWave } from '@/lib/timeclock/waves-data'
-import { byDue, dueOnDay, dueSince, dueToday, advancesToPayRow, documentsToPayRow, invoicesToPayRow, ownTimeOffShown, timesheetRow, uniqueErrors, type HomeRow, type HomeTab, type NeedsYouData, type Panel, type TabError } from './needs-you-model'
+import { byDue, dueOnDay, dueSince, dueToday, advancesToPayRow, documentsToPayRow, invoicesToPayRow, newSenderRow, ownTimeOffShown, timesheetRow, uniqueErrors, type HomeRow, type HomeTab, type NeedsYouData, type Panel, type TabError } from './needs-you-model'
 import { loadInvoicesToSend } from '@/lib/timeclock/send-invoice-data'
+import { newSenderRights } from '@/lib/invoice-form/rules'
 import { installmentNotes, loadAdvancesToPay, loadPersonAdvances } from '@/lib/timeclock/advances-data'
 import { loadPersonBonuses } from '@/lib/timeclock/bonuses-data'
 
@@ -106,6 +107,8 @@ export async function loadNeedsYou(now: Date = new Date()): Promise<NeedsYouData
     loadInvoiceSettings().catch(e => { console.error('[home] needs you, invoice settings:', (e as Error).message); return null }),
   ])
   const pays = settings && ntOpen ? paysWhat(access, settings) : { invoices: false, documents: false }
+  // Invoices from senders not in the Directory, for whoever links them (Invoices' own rule, newSenderRights).
+  const linksSenders = !!settings && ntOpen && newSenderRights(access, settings).link
   const unlinked = !v && !viewerFailed
   const zone = v?.zone ?? WORK_ZONE
   const today = localDate(now, zone)
@@ -130,13 +133,14 @@ export async function loadNeedsYou(now: Date = new Date()): Promise<NeedsYouData
   const approvalsOpen = access.can('clocky-approvals')
   const decides = approvalsOpen
   const viewerKinds = [approvalsOpen, decides, access.can('my-work'), access.can('rq-time-off'), access.can('rq-reimbursements'), access.can('rq-extra-hours'), access.can('rq-advances'), access.can('rq-bonuses'), access.can('clocky-hours'), access.can('clocky-invoices')]
-  const [system, invites, approvals, decisions, invoices, payInv, payDocs, payAdv, reviews, work, ...mine] = await Promise.all([
+  const [system, invites, approvals, decisions, invoices, senders, payInv, payDocs, payAdv, reviews, work, ...mine] = await Promise.all([
     // Every System row leads to Automations: no rows for who cannot open it (audit, 25 October 2026).
     read('system', { text: 'System health could not be read just now. Open Automations to see it.', href: AUTOMATIONS }, access.can('home-health') && access.can('automations'), () => systemRows(access, zone, now)),
     read('access', { text: 'Invitations could not be read just now.' }, access.can('d-portal'), () => accessRows(access, zone, today)),
     read('approvals', retry('Approvals could not be read just now.', 'Approvals', APPROVALS, approvalsOpen), needsViewer(approvalsOpen), withViewer(x => approvalRows(x, today, now))),
     read('requests to decide', retry('Requests to decide could not be read just now.', 'Approvals', APPROVALS, approvalsOpen), needsViewer(decides), withViewer(x => decisionRows(x, today, now))),
     read('fixed invoices', { text: 'The fixed-pay invoices of the 1st could not be read just now.' }, needsViewer(approvalsOpen), withViewer(x => invoiceRows(x, today, now))),
+    read('new senders', retry('Invoices from new senders could not be read just now.', 'Invoices', INVOICES, true), linksSenders, () => newSenderRows(zone, now)),
     read('invoices to pay', retry('Invoices to pay could not be read just now.', 'Invoices', INVOICES, true), pays.invoices, () => payInvoices(today)),
     read('documents to pay', { text: 'Reimbursement documents to pay could not be read just now.' }, pays.documents, () => payDocuments(zone, today)),
     // Advances (December 2026): Finance pays them where it pays invoices.
@@ -166,7 +170,7 @@ export async function loadNeedsYou(now: Date = new Date()): Promise<NeedsYouData
   const sentBack: Part = { rows: mine.flatMap(p => p.rows).filter(r => r.kind !== 'mine') }
   const ownOnly = mine.map(p => ({ ...p, rows: p.rows.filter(r => r.kind === 'mine') }))
   return {
-    needs: tab([system, invites, approvals, decisions, invoices, payInv, payDocs, payAdv, reviews, sentBack], byDue, unlinked && viewerKinds.some(Boolean) ? [{ text: NOT_LINKED }] : []),
+    needs: tab([system, invites, approvals, decisions, invoices, senders, payInv, payDocs, payAdv, reviews, sentBack], byDue, unlinked && viewerKinds.some(Boolean) ? [{ text: NOT_LINKED }] : []),
     work: access.can('my-work') ? tab([work]) : null,
     // Waiting first, then done; each kind already newest first.
     mine: (() => {
@@ -414,6 +418,18 @@ async function invoiceRows(v: Viewer, today: string, now: Date): Promise<HomeRow
     sub: `${andList(coming.map(p => firstName(p.full_name)))}. ${n === 1 ? 'It comes' : 'They come'} straight to you.`,
     due: dueOnDay(first, today), button: null, panel: null,
   }]
+}
+
+// ── New senders: invoice-form invoices waiting to be linked ────────────────
+
+/** Each invoice-form submission from someone not in the Directory, oldest first. */
+async function newSenderRows(zone: string, now: Date): Promise<HomeRow[]> {
+  const { data, error } = await db().from('invoice_form_submissions').select('id, email, sender, period_start, period_end, total, created_at').eq('state', 'waiting').order('created_at').limit(200)
+  if (error) throw new Error(error.message)
+  return (data ?? []).map(s => newSenderRow({
+    id: s.id, email: s.email, name: (s.sender as { name?: string } | null)?.name?.trim() || s.email,
+    month: periodLabel({ start: s.period_start, end: s.period_end }).full, total: usd(Number(s.total)), sentAt: s.created_at,
+  }, zone, now))
 }
 
 // ── To pay: Finance's invoices and reimbursement documents ──────────────────

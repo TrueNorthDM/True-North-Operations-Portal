@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asksForNote, byDue, dayCounts, documentsToPayRow, dueOnDay, dueSince, EMPTY_TAB, ownTimeOffShown, panelText, payDocumentRow, payInvoiceRow, tabCount, timesheetRow, uniqueErrors, unreadNeedsYou, type HomeRow } from './needs-you-model'
+import { asksForNote, byDue, dayCounts, documentsToPayRow, dueOnDay, dueSince, EMPTY_TAB, newSenderRow, ownTimeOffShown, panelText, payDocumentRow, payInvoiceRow, tabCount, timesheetRow, uniqueErrors, unreadNeedsYou, type HomeRow } from './needs-you-model'
 import type { QueueRow } from '@/lib/timeclock/approval-queue'
 
 const row = (key: string, due: HomeRow['due'], button: string | null = 'Open', mine?: HomeRow['mine']): HomeRow =>
@@ -195,5 +195,18 @@ describe('to pay rows', () => {
     // Cancelled in May after asking: it kept cancel_asked_at, and is long done.
     expect(ownTimeOffShown({ state: 'cancelled', cancel_asked_at: '2026-05-01T10:00:00Z', decided_at: '2026-04-01T10:00:00Z', cancelled_at: '2026-05-02T10:00:00Z' }, since)).toBe(false)
     expect(ownTimeOffShown({ state: 'cancelled', cancel_asked_at: '2026-10-01T10:00:00Z', decided_at: '2026-09-01T10:00:00Z', cancelled_at: '2026-10-02T10:00:00Z' }, since)).toBe(true)
+  })
+})
+
+// John Huynh's invoice came from his Gmail and waited unseen (owner, 3 December 2026).
+describe('an invoice from a sender not in the Directory', () => {
+  it('asks to link it, says the month, the amount and the address, and waits since it came', () => {
+    const r = newSenderRow({ id: 1, name: 'John Huynh', email: '87huynh@gmail.com', month: 'November 2026', total: '$3,500.00', sentAt: '2026-12-03T19:02:11Z' }, 'America/New_York', new Date('2026-12-03T22:00:00Z'))
+    expect(r).toMatchObject({
+      key: 'ns-1', kind: 'invoices', title: "Link John Huynh's invoice to a person",
+      sub: 'November 2026 · $3,500.00 · sent from 87huynh@gmail.com, not in the Directory',
+      button: 'Open Invoices', href: '/clocky-hours/invoices', panel: null,
+    })
+    expect(r.due).toEqual({ label: 'Since 2:02', tone: 'late', at: '2026-12-03T19:02:11Z' })
   })
 })

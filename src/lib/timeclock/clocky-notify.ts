@@ -174,12 +174,12 @@ export async function announceClockedOutFor(x: { entryId: number; personId: stri
 }
 
 /** A period sent (3H): whoever decides it first hears of it (its Reports to, or the invoice approver). */
-export async function announceTimesheetSubmitted(x: { submissionId: number; sentAt: string; personId: string; to: readonly string[]; period: string; seconds: number; text?: string; plain?: string }): Promise<void> {
+export async function announceTimesheetSubmitted(x: { submissionId: number; sentAt: string; personId: string; to: readonly string[]; period: string; seconds: number; text?: string; plain?: string; href?: string }): Promise<void> {
   await quiet('timesheet submitted', async () => {
     const dir = await loadDirectory()
     // `plain`: the line without the amount, for a decider who does not see everyone's money (5 November 2026).
     const finance = x.plain !== undefined ? (await loadInvoiceSettings()).finance : undefined
-    await notifyClockyTimesheetSubmitted({ submissionId: x.submissionId, sentAt: x.sentAt, personId: x.personId, to: x.to, text: x.text ?? timesheetSubmittedText(dir.nameOf(x.personId), x.period, x.seconds), plain: x.plain, finance })
+    await notifyClockyTimesheetSubmitted({ submissionId: x.submissionId, sentAt: x.sentAt, personId: x.personId, to: x.to, text: x.text ?? timesheetSubmittedText(dir.nameOf(x.personId), x.period, x.seconds), plain: x.plain, finance, href: x.href })
   })
 }
 
