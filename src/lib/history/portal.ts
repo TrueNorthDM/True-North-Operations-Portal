@@ -83,6 +83,7 @@ export const BUILT: { when: string; what: string; how: string; isNew?: boolean }
   { when: 'October 2026', what: 'A home of its own', how: 'Its own server and address, sign-in by invitation with a second step on the phone, nightly backups, and a staging copy where every change is tried before the team sees it.', isNew: true },
   { when: 'November 2026', what: 'Topic Studio', how: 'The SEO team\'s topic brief tool, built as a Claude Artifact, began moving into the portal on November 5, first on the staging copy: topics imported from the Artifact, for the SEO and Writers teams, with the writer workshop and the brief to follow.' },
   { when: 'November 2026', what: 'Payroll summary', how: 'On November 12, in place of a connection to Rippling, North Time began making the payroll report Finance sends to Rippling: each US employee\'s regular hours and paid time off for a pay period, a month or any days, with the hours to check marked, and the same file TSheets used to export.' },
+  { when: 'December 2026', what: 'Tickets', how: 'On December 3 Tickets came back, with its own icon on the rail and open for everyone to read. It has two purposes. First, Arnaldo, Kathleen and Jeannette coordinate together everything that needs fixing in the portal and its tools. Second, every new feature, refinement, bug fix and request from the team is recorded with the day it was done and the time it took, so the work that goes into the portal can be seen and measured. The 27 tickets from June came in as its history.' },
 ]
 
 /** Chapter 4: the move, phase by phase. */
