@@ -21,7 +21,7 @@ import { dateLabel, initials as initialsOf, localDate, monthLong, monthYear, sta
 import { INV_COLS, LINE_COLS, invoiceDocOf, paidText, usd, type DocTone, type InvRow, type InvoiceDocView, type LineRow } from './invoice-doc'
 import { isFinance, loadRouteSettings, loadRoutes, seesAllMoney, seesMoney, type InvoiceSettings } from './pay-terms'
 import { periodLabel } from './periods'
-import { hoursApprover, invoiceApprover, loneInvoiceApprover, oneStep, type RoutePerson } from './routing'
+import { currentStep, hoursApprover, invoiceApprover, loneInvoiceApprover, oneStep, type RoutePerson, type TimesheetState } from './routing'
 import { cameFrom } from '@/lib/invoice-form/rules'
 import { csvDate } from '@/lib/format/csv'
 import { driveShow, folderText, historyLines, wantInvoice, type DriveBoxData, type DriveShow } from '@/lib/drive/copy-plan'
@@ -246,6 +246,8 @@ export interface InvoiceDetail {
   st: InvoiceStateKey
   who: string
   canPay: boolean
+  /** The page in Approvals where this viewer decides it now ("Review and approve"); null when it is not theirs to decide. */
+  review: string | null
   /** Approved or paid: why it no longer changes (null while it can). */
   locked: string | null
   history: { text: string; when: string; dot: string }[]
@@ -269,6 +271,8 @@ export interface DetailSource {
   route: RoutePerson | undefined
   settings: ListSource['settings']
   finance: boolean
+  /** The viewer, when they can open Approvals: their own decision gets "Review and approve". */
+  approver?: string | null
   nameOf: (id: string | null | undefined) => string
   zone: string
   /**
@@ -284,6 +288,19 @@ export function sendLine(s: InvoiceSendRow, again: boolean, who: string): string
   const how = s.madeBy === 'own_file' ? `their own file${s.ownPdfName ? ` "${s.ownPdfName}"` : ''}` : 'made with the invoice builder'
   const total = s.madeBy === 'own_file' ? s.statedTotal ?? s.total : s.total
   return `${again ? 'Sent again' : 'Sent'} by ${who}${s.sentFrom === 'form' ? ' through the invoice form' : ''}: ${how}${s.theirNumber ? `, their number ${s.theirNumber}` : ''}${total != null ? `, ${usd(total)}` : ''}`
+}
+
+/**
+ * Where this viewer approves a waiting invoice (owner, 3 December 2026: the
+ * invoice's own page had no way to approve it). The same rule as Approvals:
+ * the approver only, once it is their turn, never their own invoice. The
+ * decision itself stays on the Approvals page, with its checks.
+ */
+export function reviewHref(inv: Pick<InvRow, 'id' | 'person_id' | 'state' | 'kind' | 'source' | 'submission_id'>, sub: SubState | undefined, route: RoutePerson | undefined, settings: ListSource['settings'], me: string | null | undefined): string | null {
+  if (!me || !route || inv.state !== 'waiting' || inv.person_id === me) return null
+  if (inv.submission_id == null) return inv.kind === 'fixed_no_timesheet' && loneInvoiceApprover(route, settings, inv.source) === me ? `/clocky-hours/approvals/invoice/${inv.id}` : null
+  const step = sub ? currentStep(route, settings, sub.state as TimesheetState) : null
+  return step && step.owner === me && (step.step === 'invoice' || step.step === 'both') ? `/clocky-hours/approvals/timesheet/${inv.submission_id}` : null
 }
 
 export function buildInvoiceDetail(src: DetailSource): InvoiceDetail {
@@ -326,6 +343,7 @@ export function buildInvoiceDetail(src: DetailSource): InvoiceDetail {
   return {
     doc, st, who: doc.from.name || src.nameOf(inv.person_id),
     canPay: src.finance && st === 'appr',
+    review: reviewHref(inv, src.sub, route, settings, src.approver),
     locked: st !== 'appr' && st !== 'paid' ? null
       : inv.kind === 'fixed_no_timesheet' ? 'Locked. An approved invoice with no timesheet does not change.'
       : 'Locked. A change means reopening the timesheet, which sends this invoice back to Draft.',
@@ -356,7 +374,7 @@ export async function loadInvoiceDetail(v: InvoiceViewer, id: number): Promise<I
   ])
   // A contractor's invoice (migration 152): the hours may be approved before it is sent, so every decision on its timesheet counts.
   const evs = sends.length ? events.all : events.sinceMade
-  const detail = buildInvoiceDetail({ inv, lines, events: evs, sub, route: routes.get(inv.person_id), settings, finance: isFinance({ personId: v.personId }, settings), nameOf: dir.nameOf, zone: v.zone, sends })
+  const detail = buildInvoiceDetail({ inv, lines, events: evs, sub, route: routes.get(inv.person_id), settings, finance: isFinance({ personId: v.personId }, settings), approver: v.can('clocky-approvals') ? v.personId : null, nameOf: dir.nameOf, zone: v.zone, sends })
   await addRecord(detail, inv.id, dir.nameOf)
   // The Google Drive box: Finance's copy, so for those who see everyone's invoices, not the contractor's own page.
   if (!seesAllMoney(v, settings)) return detail

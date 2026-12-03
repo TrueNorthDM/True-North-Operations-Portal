@@ -2,13 +2,15 @@
 
 /**
  * One invoice, Clocky part 2 (Invoices.dc.html 6F): the document on the left,
- * Preview PDF, Mark paid (Finance, approved ones) and the lock on the right,
+ * Preview PDF, Mark paid (Finance, approved ones) and the lock on the right
+ * (under it on a phone), "Review and approve" at the top for its approver,
  * then who made it (owner, 4 November 2026: the contractor makes and sends
  * their own invoice), with its History under them, every version sent included.
  */
 
 import { STATUS_ICON } from '@/lib/ui/status-icons'
 import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/ui/Breadcrumb'
 import { BTN, BTN_ICON } from '@/lib/ui/buttons'
@@ -60,14 +62,19 @@ export function InvoiceDetailView({ d, api, initial }: {
           <h1 className={PAGE_TITLE}>{d.doc.number}</h1>
           <Pill tone={pill.tone} text={pill.label} />
           <span className="text-[13px] text-muted">{d.who} · {d.doc.period}</span>
+          {d.review && (
+            <Link href={d.review} className={`${BTN.navy} justify-center w-full md:w-auto md:ml-auto`}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={BTN_ICON.navy} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>Review and approve
+            </Link>
+          )}
         </div>
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)_360px] gap-[18px] items-start">
+      <div className="grid grid-cols-[minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_360px] gap-[18px] items-start">
         <div className={`${CARD} overflow-hidden flex flex-col min-w-0`}>
           <InvoiceDoc inv={d.doc} variant="detail" />
         </div>
-        <div className="flex flex-col gap-3.5">
+        <div className="flex flex-col gap-3.5 min-w-0">
           <div className={`${CARD} p-[18px] flex flex-col gap-2.5`}>
             <button type="button" onClick={() => setPdf(true)}
               className={`${BTN.white} justify-center`}>

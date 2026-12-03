@@ -36,10 +36,12 @@ export function InvoiceDoc({ inv, variant }: { inv: InvoiceDocData; variant: 'ca
   const detail = variant === 'detail'
   const full = page || detail
   const rows = [...inv.lines.map((l, i) => ({ key: `l${i}`, kind: 'line' as const, l, i })), ...inv.reimb.map((r, j) => ({ key: `r${j}`, kind: 'reimb' as const, r, i: inv.lines.length + j }))]
+  // On a phone the numbers take less room, so the description keeps its own. The PDF page never changes.
+  const cols = page ? 'grid-cols-[minmax(0,1fr)_76px_66px_94px] gap-2' : 'grid-cols-[minmax(0,1fr)_46px_50px_80px] gap-1.5 sm:grid-cols-[minmax(0,1fr)_76px_66px_94px] sm:gap-2'
   const fs = page ? 'text-[11.5px]' : detail ? 'text-[13px]' : 'text-[12.5px]'
   return (
     <div className={page ? 'w-[620px] min-h-[840px] box-border bg-white flex flex-col overflow-hidden' : ''}>
-      <div className={`bg-tn-primary flex justify-between items-end gap-4 ${page ? 'px-10 pt-[30px] pb-[26px]' : detail ? 'px-8 pt-[26px] pb-[22px]' : 'px-[18px] py-4'}`}>
+      <div className={`bg-tn-primary flex justify-between items-end gap-4 ${page ? '' : 'flex-wrap '}${page ? 'px-10 pt-[30px] pb-[26px]' : detail ? 'px-5 sm:px-8 pt-[26px] pb-[22px]' : 'px-[18px] py-4'}`}>
         <div>
           <div className={`${LABEL} text-[10px] tracking-[.16em] text-[#F2C40A]`}>Invoice</div>
           <div data-invoice-number className={`font-(family-name:--font-display) font-black text-[#ffffff] mt-1 whitespace-nowrap tabular-nums lining-nums ${page ? 'text-[28px]' : detail ? 'text-[26px]' : 'text-[20px]'}`}>{inv.number}</div>
@@ -51,7 +53,7 @@ export function InvoiceDoc({ inv, variant }: { inv: InvoiceDocData; variant: 'ca
         </div>
       </div>
       <div className="h-[3px] bg-[#F2C40A]" />
-      <div className={page ? 'flex-1 px-10 pt-7 pb-[26px] flex flex-col gap-[22px]' : detail ? 'px-8 pt-6 pb-7 flex flex-col gap-[22px]' : 'px-[18px] pt-4 pb-[18px] flex flex-col gap-0.5'}>
+      <div className={page ? 'flex-1 px-10 pt-7 pb-[26px] flex flex-col gap-[22px]' : detail ? 'px-4 sm:px-8 pt-6 pb-7 flex flex-col gap-[22px]' : 'px-[18px] pt-4 pb-[18px] flex flex-col gap-0.5'}>
         {full && (
           <div className={`grid grid-cols-2 gap-4 ${page ? 'text-[11.5px]' : 'text-[13px]'} leading-[1.6] text-foreground`}>
             <div className="min-w-0">
@@ -69,11 +71,11 @@ export function InvoiceDoc({ inv, variant }: { inv: InvoiceDocData; variant: 'ca
           </div>
         )}
         <div className="flex flex-col gap-0.5">
-          <div className={`grid grid-cols-[minmax(0,1fr)_76px_66px_94px] gap-2 px-2.5 py-2 rounded-[8px] bg-tn-primary ${LABEL} ${detail ? 'text-[10px]' : 'text-[9.5px]'} tracking-[.08em] text-[#ffffff]`}>
+          <div className={`grid ${cols} px-2.5 py-2 rounded-[8px] bg-tn-primary ${LABEL} ${detail ? 'text-[10px]' : 'text-[9.5px]'} tracking-[.08em] text-[#ffffff]`}>
             <span>Description</span><span className="text-right">Hours</span><span className="text-right">Rate</span><span className="text-right">Amount</span>
           </div>
           {rows.map(x => x.kind === 'line' ? (
-            <div key={x.key} className={`grid grid-cols-[minmax(0,1fr)_76px_66px_94px] gap-2 px-2.5 py-[9px] rounded-[8px] ${fs} tabular-nums lining-nums ${x.i % 2 ? 'bg-[#faf9f5]' : 'bg-white'}`}>
+            <div key={x.key} className={`grid ${cols} px-2.5 py-[9px] rounded-[8px] ${fs} tabular-nums lining-nums ${x.i % 2 ? 'bg-[#faf9f5]' : 'bg-white'}`}>
               <span className="text-tn-ink font-semibold min-w-0">{x.l.desc}</span>
               <span className={`text-right ${x.l.muted ? 'text-muted' : 'text-foreground'}`}>{x.l.hrs}</span>
               <span className="text-right text-foreground">{x.l.rate}</span>

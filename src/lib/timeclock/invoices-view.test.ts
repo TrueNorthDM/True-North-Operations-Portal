@@ -141,6 +141,19 @@ describe('one invoice (6F)', () => {
     expect(d.locked).toBeNull()
   })
 
+  it('its approver gets "Review and approve", while it waits for them, and nobody else does', () => {
+    const alone = { ...base, sub: undefined, inv: inv({ id: 14, person_id: 'jt', kind: 'fixed_no_timesheet', submission_id: null }), events: [] }
+    expect(buildInvoiceDetail({ ...alone, approver: 'ao' }).review).toBe('/clocky-hours/approvals/invoice/14')
+    for (const approver of ['tina', 'jt', null]) expect(buildInvoiceDetail({ ...alone, approver }).review).toBeNull()
+    expect(buildInvoiceDetail({ ...alone, approver: 'ao', inv: { ...alone.inv, state: 'approved' } }).review).toBeNull()
+    // With a timesheet: on the timesheet's page, once the invoice is theirs to decide.
+    const withHours = { ...base, inv: inv({ id: 142, person_id: 'jt', submission_id: 77 }), events: [], approver: 'ao' }
+    expect(buildInvoiceDetail({ ...withHours, sub: { id: 77, state: 'submitted' } }).review).toBe('/clocky-hours/approvals/timesheet/77')
+    const led = { ...withHours, route: route('sam', 'wendy') }
+    expect(buildInvoiceDetail({ ...led, sub: { id: 77, state: 'submitted' } }).review).toBeNull()
+    expect(buildInvoiceDetail({ ...led, sub: { id: 77, state: 'hours_approved' } }).review).toBe('/clocky-hours/approvals/timesheet/77')
+  })
+
   it('Finance marks an approved one paid', () => {
     const d = buildInvoiceDetail({ ...base, finance: true, inv: inv({ id: 138, person_id: 'jt', state: 'approved', approved_at: '2026-11-02T14:00:00Z' }), events: [] })
     expect(d.canPay).toBe(true)
