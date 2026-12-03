@@ -15,7 +15,7 @@ import { db, loadDirectory } from '@/lib/timeclock/clocky-context'
 import type { Fail, Result } from '@/lib/timeclock/clocky-types'
 import { localDate } from '@/lib/timeclock/format'
 import { changesOf, checkTicket, settled, stateOf, ticketCode, type TicketFields, type TicketInput } from '@/lib/tickets/rules'
-import { EDIT_KEY, fieldsOf, TICKET_COLS, type TicketRow } from '@/lib/tickets/data'
+import { EDIT_KEY, fieldsOf, loadTeam, TICKET_COLS, type TicketRow } from '@/lib/tickets/data'
 
 const NOT_SAVED = 'Not saved. Try again in a moment.'
 const ZONE = 'America/New_York'
@@ -37,16 +37,21 @@ async function editor(): Promise<(Access & { personId: string }) | Fail> {
   return access as Access & { personId: string }
 }
 
-/** The fields checked, with "Reported by" one of the people in the Directory. */
-async function read(input: TicketInput): Promise<TicketFields | Fail> {
+/**
+ * The fields checked, with "Reported by" one of the people in the Directory
+ * and the assignee one of the ticket team (or who it already was, if they
+ * have since left the team).
+ */
+async function read(input: TicketInput, wasAssigned: string | null = null): Promise<TicketFields | Fail> {
   const f = checkTicket(input, localDate(new Date(), ZONE))
   if ('error' in f) return fail(f.error)
   if (f.reportedBy && !(await loadDirectory()).people.get(f.reportedBy)) return fail('Pick who reported it from the list, or leave it empty.')
+  if (f.assignedTo && f.assignedTo !== wasAssigned && !(await loadTeam()).includes(f.assignedTo)) return fail('Assign it to someone on the ticket team, or leave it empty.')
   return f
 }
 
 const columns = (f: TicketFields) => ({
-  title: f.title, description: f.description, type: f.type, area: f.area, reported_by: f.reportedBy, opened_on: f.openedOn,
+  title: f.title, description: f.description, type: f.type, area: f.area, reported_by: f.reportedBy, assigned_to: f.assignedTo, opened_on: f.openedOn,
   state: f.state, done_on: f.doneOn, minutes: f.minutes, commit_ref: f.commit, notes: f.notes,
 })
 
@@ -83,7 +88,7 @@ export async function saveTicket(input: TicketInput & { id: number }): Promise<R
     if (rErr) return notSaved(rErr)
     if (!row) return fail('That ticket is no longer there. Reload the page.')
     const was = row as TicketRow
-    const f = await read(input)
+    const f = await read(input, was.assigned_to)
     if (isFail(f)) return f
     const dir = await loadDirectory()
     const lines = changesOf(fieldsOf(was), f, id => (id ? dir.people.get(id)?.name ?? 'someone' : ''))
@@ -113,6 +118,29 @@ export async function removeTicket(input: { id: number }): Promise<Result<{ toas
     if (error) return notSaved(error)
     refresh()
     return { ok: true, toast: `${ticketCode(row.number)} removed.` }
+  } catch (e) {
+    return notSaved(e)
+  }
+}
+
+/**
+ * The ticket team: who a ticket can be assigned to (owner, 3 December 2026).
+ * Super Admins choose it; active people in the Directory only. Tickets already
+ * assigned to someone taken off the team keep their assignee.
+ */
+export async function saveTicketTeam(input: { team: string[] }): Promise<Result<{ toast: string }>> {
+  if (await getViewAs()) return fail('View Stage is only a preview. Close it to save.')
+  const a = await writerAccess()
+  if (!a) return fail('Sign in again to save.')
+  if (!a.isSuperAdmin) return fail('Only Super Admins choose the ticket team.')
+  try {
+    const dir = await loadDirectory()
+    const ids = [...new Set((input?.team ?? []).map(String))]
+    if (!ids.every(id => dir.people.get(id))) return fail('Pick people from the Directory.')
+    const { error } = await db().from('ticket_settings').update({ team: ids, updated_by: a.personId, updated_at: new Date().toISOString() }).eq('singleton_id', 1)
+    if (error) return notSaved(error)
+    refresh()
+    return { ok: true, toast: 'Ticket team saved.' }
   } catch (e) {
     return notSaved(e)
   }

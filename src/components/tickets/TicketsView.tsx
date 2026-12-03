@@ -29,7 +29,7 @@ import { BTN, BTN_ICON } from '@/lib/ui/buttons'
 import { INPUT } from '@/lib/ui/fields'
 import { CARD, PAGE_TITLE, TH } from '@/lib/ui/type'
 import { CloseButton, FieldLabel, Icon, LabeledSelect, Modal, MODAL_TITLE, TEXTAREA, TRIGGER, Toast, type ToastState } from '@/components/clocky/entries/ui'
-import { AREAS, checkTicket, durationLabel, settled, stateOf, STATES, typeOf, TYPES, type TicketInput, type TicketState, type TicketType } from '@/lib/tickets/rules'
+import { AREAS, checkTicket, durationLabel, settled, stateOf, STATES, timeByPerson, typeOf, TYPES, type TicketInput, type TicketState, type TicketType } from '@/lib/tickets/rules'
 import type { TicketsPage, TicketView } from '@/lib/tickets/data'
 import type { Result } from '@/lib/timeclock/clocky-types'
 
@@ -37,10 +37,11 @@ export interface TicketsApi {
   addTicket(i: TicketInput): Promise<Result<{ toast: string }>>
   saveTicket(i: TicketInput & { id: number }): Promise<Result<{ toast: string }>>
   removeTicket(i: { id: number }): Promise<Result<{ toast: string }>>
+  saveTicketTeam(i: { team: string[] }): Promise<Result<{ toast: string }>>
 }
 
 type Tab = 'open' | 'done' | 'all'
-type Win = { kind: 'new' } | { kind: 'ticket'; t: TicketView }
+type Win = { kind: 'new' } | { kind: 'ticket'; t: TicketView } | { kind: 'team' }
 
 const TRY = 'That did not go through. Check your connection and try again.'
 const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -58,6 +59,7 @@ export function TicketsView({ data, api, initial }: { data: TicketsPage; api: Ti
   const [q, setQ] = useState('')
   const [type, setType] = useState('')
   const [area, setArea] = useState('')
+  const [who, setWho] = useState('')
   const months = useMemo(() => [...new Set(data.rows.filter(r => r.doneOn).map(r => r.doneOn!.slice(0, 7)))].sort().reverse(), [data.rows])
   const thisMonth = data.today.slice(0, 7)
   const [month, setMonth] = useState(months.includes(thisMonth) ? thisMonth : '')
@@ -69,11 +71,16 @@ export function TicketsView({ data, api, initial }: { data: TicketsPage; api: Ti
   const doneRows = data.rows.filter(r => settled(r.state)).sort((a, b) => (b.doneOn ?? '').localeCompare(a.doneOn ?? '') || b.id - a.id)
   const base = tab === 'open' ? openRows : tab === 'done' ? doneRows.filter(r => !month || r.doneOn?.startsWith(month)) : data.rows
   const needle = q.trim().toLowerCase()
-  const list = base.filter(r => (!type || r.type === type) && (!area || r.area === area)
-    && (!needle || `${r.code} ${r.title} ${r.description ?? ''} ${r.notes ?? ''} ${r.reporter ?? ''}`.toLowerCase().includes(needle)))
+  const list = base.filter(r => (!type || r.type === type) && (!area || r.area === area) && (!who || (who === 'none' ? !r.assignedTo : r.assignedTo === who))
+    && (!needle || `${r.code} ${r.title} ${r.description ?? ''} ${r.notes ?? ''} ${r.reporter ?? ''} ${r.assignee ?? ''}`.toLowerCase().includes(needle)))
   const c = data.counts
   const sum = list.reduce((n, r) => n + (r.minutes ?? 0), 0)
   const done = tab === 'done'
+  // Everyone a ticket is or was assigned to, the team first, for the filter.
+  const assignees = [...data.team, ...[...new Map(data.rows.filter(r => r.assignedTo && !data.team.some(t => t.value === r.assignedTo))
+    .map(r => [r.assignedTo!, r.assignee ?? 'Someone'])).entries()].map(([value, label]) => ({ value, label }))]
+  const nameOf = (id: string | null) => (id ? assignees.find(a => a.value === id)?.label ?? 'Someone' : 'Nobody')
+  const byPerson = timeByPerson(list)
 
   const after = (r: Result<{ toast: string }>) => {
     if (!r.ok) return r.error
@@ -89,11 +96,14 @@ export function TicketsView({ data, api, initial }: { data: TicketsPage; api: Ti
           <h1 className={PAGE_TITLE}>Tickets</h1>
           <p className="m-0 mt-1 text-[13.5px] text-muted [text-wrap:pretty]">Every fix and change to the portal, open to everyone.</p>
         </div>
-        {data.canEdit && (
-          <button type="button" onClick={() => setWin({ kind: 'new' })} className={BTN.navy}>
-            <Icon d={PLUS} size={14} color={BTN_ICON.navy} width={3} />New ticket
-          </button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {data.canTeam && <button type="button" onClick={() => setWin({ kind: 'team' })} className={BTN.white}>Ticket team</button>}
+          {data.canEdit && (
+            <button type="button" onClick={() => setWin({ kind: 'new' })} className={BTN.navy}>
+              <Icon d={PLUS} size={14} color={BTN_ICON.navy} width={3} />New ticket
+            </button>
+          )}
+        </div>
       </div>
       {!data.canEdit && (
         <div className="rounded-[12px] border border-[var(--panel-border)] bg-tn-teal-soft px-4 py-3 text-[13px] text-tn-ink">
@@ -123,6 +133,8 @@ export function TicketsView({ data, api, initial }: { data: TicketsPage; api: Ti
               options={[{ value: '', label: 'All types' }, ...TYPES.map(t => ({ value: t.key, label: t.label }))]} />
             <Select value={area} onChange={setArea} ariaLabel="Area" className={TRIGGER} placeholder="All areas" mutePlaceholder={false} searchable
               options={[{ value: '', label: 'All areas' }, ...AREAS.map(a => ({ value: a, label: a }))]} />
+            <Select value={who} onChange={setWho} ariaLabel="Assigned to" className={TRIGGER} placeholder="Everyone" mutePlaceholder={false}
+              options={[{ value: '', label: 'Everyone' }, ...assignees, { value: 'none', label: 'Not assigned' }]} />
             {done && months.length > 0 && (
               <Select value={month} onChange={setMonth} ariaLabel="Month" className={TRIGGER} placeholder="Every month" mutePlaceholder={false}
                 options={[{ value: '', label: 'Every month' }, ...months.map(m => ({ value: m, label: monthLabel(m) }))]} />
@@ -132,7 +144,7 @@ export function TicketsView({ data, api, initial }: { data: TicketsPage; api: Ti
         <div className="overflow-x-auto">
           <table className="w-full border-collapse min-w-[860px]">
             <thead><tr>
-              {['Ticket', 'What', 'Type', 'Opened', 'State', ...(done ? ['Done on', 'Time it took', 'Commit'] : tab === 'open' ? ['Waiting'] : ['Done on'])].map(h => <th key={h} className={`${TH} whitespace-nowrap`}>{h}</th>)}
+              {['Ticket', 'What', 'Type', 'Assigned to', 'Opened', 'State', ...(done ? ['Done on', 'Time it took', 'Commit'] : tab === 'open' ? ['Waiting'] : ['Done on'])].map(h => <th key={h} className={`${TH} whitespace-nowrap`}>{h}</th>)}
             </tr></thead>
             <tbody>
               {list.map(r => (
@@ -146,6 +158,7 @@ export function TicketsView({ data, api, initial }: { data: TicketsPage; api: Ti
                     <span className="block text-[12px] text-muted mt-0.5">{r.area}{r.reporter ? `, from ${r.reporter}` : ''}</span>
                   </td>
                   <td className={TD}><span className={pillClass(typeOf(r.type).tone)}>{typeOf(r.type).label}</span></td>
+                  <td className={`${TD} whitespace-nowrap`}>{r.assignee ?? <span className="text-muted">-</span>}</td>
                   <td className={`${TD} whitespace-nowrap tabular-nums lining-nums`}>{shortDay(r.openedLabel)}</td>
                   <td className={TD}><span className={pillClass(stateOf(r.state).tone)}>{stateOf(r.state).label}</span></td>
                   {tab === 'open' && <td className={`${TD} whitespace-nowrap tabular-nums lining-nums`}>{r.waiting}</td>}
@@ -162,6 +175,11 @@ export function TicketsView({ data, api, initial }: { data: TicketsPage; api: Ti
           <div className="flex flex-wrap justify-between gap-2 px-4 py-3 border-t border-[var(--panel-border)] bg-subtle rounded-b-[14px] text-[13px] tabular-nums lining-nums">
             <span>{month ? monthLabel(month) : 'Every month'}: <b className="text-tn-ink">{list.filter(r => r.state === 'done').length} done</b>{list.some(r => r.state === 'wont') ? `, ${list.filter(r => r.state === 'wont').length} won't do` : ''}</span>
             <span>Time it took, in all: <b className="text-tn-ink">{durationLabel(sum)}</b></span>
+            {byPerson.length > 0 && (
+              <span className="basis-full text-muted">By person: {byPerson.map((p, i) => (
+                <span key={p.personId ?? 'none'}>{i > 0 ? ', ' : ''}<b className="text-tn-ink">{nameOf(p.personId)}</b> {durationLabel(p.minutes)} ({p.tickets} ticket{p.tickets === 1 ? '' : 's'})</span>
+              ))}</span>
+            )}
           </div>
         )}
       </div>
@@ -172,6 +190,7 @@ export function TicketsView({ data, api, initial }: { data: TicketsPage; api: Ti
           remove={async () => after(await api.removeTicket({ id: win.t.id }))} />
       )}
       {win?.kind === 'ticket' && !data.canEdit && <TicketRead t={win.t} onClose={() => setWin(null)} />}
+      {win?.kind === 'team' && data.canTeam && <TeamForm data={data} onClose={() => setWin(null)} send={async team => after(await api.saveTicketTeam({ team }))} />}
       <Toast toast={toast} />
     </div>
   )
@@ -207,6 +226,8 @@ function TicketForm({ data, edit, onClose, send, remove }: {
   const [type, setType] = useState<TicketType | null>(edit?.type ?? null)
   const [area, setArea] = useState(edit?.area ?? '')
   const [reportedBy, setReportedBy] = useState(edit?.reportedBy ?? '')
+  // A new ticket goes to whoever opens it, when they are on the ticket team.
+  const [assignedTo, setAssignedTo] = useState(edit ? edit.assignedTo ?? '' : data.team.some(t => t.value === data.me) ? data.me ?? '' : '')
   const [openedOn, setOpenedOn] = useState(edit?.openedOn ?? data.today)
   const [state, setState] = useState<TicketState>(edit?.state ?? 'open')
   const [doneOn, setDoneOn] = useState(edit?.doneOn ?? data.today)
@@ -216,7 +237,7 @@ function TicketForm({ data, edit, onClose, send, remove }: {
   const [notes, setNotes] = useState(edit?.notes ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const input: TicketInput = { title, description, type: type ?? '', area, reportedBy, openedOn, state, doneOn, hours, minutes: mins, commit, notes }
+  const input: TicketInput = { title, description, type: type ?? '', area, reportedBy, assignedTo, openedOn, state, doneOn, hours, minutes: mins, commit, notes }
   const checked = checkTicket(input, data.today)
   const problem = 'error' in checked ? checked.error : null
   const isSettled = settled(state)
@@ -254,10 +275,13 @@ function TicketForm({ data, edit, onClose, send, remove }: {
       <div className="flex flex-col gap-[5px]"><FieldLabel>Type</FieldLabel>
         <Segmented label="Type" value={type} onChange={setType} options={TYPES.map(t => ({ key: t.key, label: t.label }))} />
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <LabeledSelect label="Area" value={area} onChange={setArea} search placeholder="Pick one" options={AREAS.map(a => ({ value: a, label: a }))} />
         <LabeledSelect label="Reported by" value={reportedBy} onChange={setReportedBy} search placeholder="Optional"
           options={[{ value: '', label: 'Nobody in particular' }, ...data.people]} />
+        <LabeledSelect label="Assigned to" value={assignedTo} onChange={setAssignedTo} placeholder="Nobody yet"
+          options={[{ value: '', label: 'Nobody yet' }, ...data.team,
+            ...(edit?.assignedTo && !data.team.some(t => t.value === edit.assignedTo) ? [{ value: edit.assignedTo, label: edit.assignee ?? 'Someone' }] : [])]} />
         <div className="flex flex-col gap-[5px] min-w-0"><FieldLabel>Opened on</FieldLabel>
           <DateField value={openedOn} onChange={setOpenedOn} max={data.today} ariaLabel="Opened on" />
         </div>
@@ -327,6 +351,7 @@ function TicketRead({ t, onClose }: { t: TicketView; onClose: () => void }) {
       </div>
       {t.description && <div className="flex flex-col gap-[5px]"><FieldLabel>What happened</FieldLabel><div className="text-[13.5px] leading-[1.55] whitespace-pre-line [overflow-wrap:anywhere]">{t.description}</div></div>}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <Fact label="Assigned to" value={t.assignee ?? 'Nobody yet'} />
         <Fact label="Opened on" value={t.openedLabel} />
         {t.doneLabel ? <Fact label={t.state === 'done' ? 'Done on' : 'Closed on'} value={t.doneLabel} /> : <Fact label="Waiting" value={t.waiting} />}
         {t.took && <Fact label="Time it took" value={t.took} />}
@@ -338,6 +363,45 @@ function TicketRead({ t, onClose }: { t: TicketView; onClose: () => void }) {
       )}
       <LogLines t={t} />
       <div className="flex justify-end"><button type="button" onClick={onClose} className={BTN.white}>Close</button></div>
+    </Modal>
+  )
+}
+
+/** The ticket team (Super Admins): who a ticket can be assigned to. */
+function TeamForm({ data, onClose, send }: { data: TicketsPage; onClose: () => void; send: (team: string[]) => Promise<string | null> }) {
+  const [team, setTeam] = useState(data.team.map(t => t.value))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const label = (id: string) => data.people.find(p => p.value === id)?.label ?? data.team.find(t => t.value === id)?.label ?? 'Someone'
+  const left = data.people.filter(p => !team.includes(p.value))
+  const submit = async () => {
+    setBusy(true); setError(null)
+    try { setError(await send(team)) } catch { setError(TRY) } finally { setBusy(false) }
+  }
+  return (
+    <Modal label="Ticket team" width={520} onClose={onClose}>
+      <div className="flex items-center justify-between gap-2.5">
+        <h2 className={MODAL_TITLE}>Ticket team</h2>
+        <CloseButton onClick={onClose} />
+      </div>
+      <p className="m-0 text-[13px] text-muted">The people a ticket can be assigned to: who resolves it, and whose time it counts. To change tickets they also need Add and change tickets in Access levels.</p>
+      <div className="flex flex-col">
+        {team.map(id => (
+          <div key={id} className="flex items-center justify-between gap-2 py-2 border-b border-[var(--row-rule)] text-[13.5px] text-tn-ink font-semibold">
+            {label(id)}
+            <button type="button" className={BTN.link} onClick={() => setTeam(team.filter(x => x !== id))}>Remove</button>
+          </div>
+        ))}
+        {!team.length && <span className="text-[13px] text-muted py-2">No one on the team yet.</span>}
+      </div>
+      <Select value="" onChange={v => v && setTeam([...team, v])} options={left} searchable placeholder="Add a person" ariaLabel="Add a person" className={TRIGGER} />
+      {error && <p role="alert" className="m-0 text-[12.5px] font-semibold text-[#c8323d]">{error}</p>}
+      <div className="flex justify-end gap-2">
+        <button type="button" onClick={onClose} className={BTN.white}>Cancel</button>
+        <button type="button" disabled={busy} onClick={() => void submit()} className={`${BTN.navy} disabled:opacity-45`}>
+          <Icon d={CHECK} size={14} color={BTN_ICON.navy} width={3} />{busy ? 'Saving…' : 'Save'}
+        </button>
+      </div>
     </Modal>
   )
 }

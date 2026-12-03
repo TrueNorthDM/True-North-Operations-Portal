@@ -785,9 +785,31 @@ export type Database = {
         }
         Relationships: []
       }
+      ticket_settings: {
+        Row: {
+          singleton_id: number
+          team: string[]
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          singleton_id?: number
+          team?: string[]
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          singleton_id?: number
+          team?: string[]
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       tickets: {
         Row: {
           area: string
+          assigned_to: string | null
           commit_ref: string | null
           created_at: string
           created_by: string | null
@@ -807,6 +829,7 @@ export type Database = {
         }
         Insert: {
           area: string
+          assigned_to?: string | null
           commit_ref?: string | null
           created_at?: string
           created_by?: string | null
@@ -826,6 +849,7 @@ export type Database = {
         }
         Update: {
           area?: string
+          assigned_to?: string | null
           commit_ref?: string | null
           created_at?: string
           created_by?: string | null
@@ -844,6 +868,13 @@ export type Database = {
           updated_by?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "tickets_assigned_to_fkey"
+            columns: ["assigned_to"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "tickets_reported_by_fkey"
             columns: ["reported_by"]

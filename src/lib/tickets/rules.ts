@@ -66,6 +66,8 @@ export interface TicketInput {
   type: string
   area: string
   reportedBy: string
+  /** Who resolves it: one of the ticket team (the server checks), or '' for nobody yet. */
+  assignedTo: string
   openedOn: string
   state: string
   doneOn: string
@@ -81,6 +83,7 @@ export interface TicketFields {
   type: TicketType
   area: string
   reportedBy: string | null
+  assignedTo: string | null
   openedOn: string
   state: TicketState
   doneOn: string | null
@@ -124,6 +127,7 @@ export function checkTicket(input: TicketInput, today: string): TicketFields | {
     type: input.type as TicketType,
     area: input.area,
     reportedBy: String(input.reportedBy ?? '') || null,
+    assignedTo: String(input.assignedTo ?? '') || null,
     openedOn,
     state,
     doneOn,
@@ -146,6 +150,7 @@ export function changesOf(before: TicketFields, after: TicketFields, nameOf: (id
   const quiet = before.state !== after.state ? new Set<keyof TicketFields>(['doneOn', 'minutes', 'commit']) : new Set<keyof TicketFields>()
   const words = fields.filter(([k]) => !quiet.has(k) && !same(before[k], after[k])).map(([, w]) => w)
   if (!same(before.reportedBy, after.reportedBy)) words.push(after.reportedBy ? `reported by ${nameOf(after.reportedBy)}` : 'reported by')
+  if (!same(before.assignedTo, after.assignedTo)) words.push(after.assignedTo ? `assigned to ${nameOf(after.assignedTo)}` : 'assigned to nobody')
   if (words.length) out.push(`Changed ${words.join(', ')}`)
   return out
 }
@@ -191,4 +196,21 @@ export function daysBetween(a: string, b: string): number {
 export function waitingLabel(openedOn: string, today: string): string {
   const d = Math.max(0, daysBetween(openedOn, today))
   return d === 0 ? 'Today' : `${d} day${d === 1 ? '' : 's'}`
+}
+
+/**
+ * Time by person (owner, 3 December 2026: who resolves what, and how much time
+ * each one spends): the settled tickets' minutes and count per assignee, most
+ * time first; tickets with no one assigned under null. Pure.
+ */
+export function timeByPerson(rows: readonly { assignedTo: string | null; state: string; minutes: number | null }[]): { personId: string | null; minutes: number; tickets: number }[] {
+  const by = new Map<string | null, { minutes: number; tickets: number }>()
+  for (const r of rows) {
+    if (!settled(r.state)) continue
+    const t = by.get(r.assignedTo) ?? { minutes: 0, tickets: 0 }
+    t.minutes += r.minutes ?? 0
+    t.tickets += 1
+    by.set(r.assignedTo, t)
+  }
+  return [...by.entries()].map(([personId, t]) => ({ personId, ...t })).sort((a, b) => b.minutes - a.minutes || b.tickets - a.tickets)
 }

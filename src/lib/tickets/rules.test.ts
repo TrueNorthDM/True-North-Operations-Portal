@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest'
-import { changesOf, checkTicket, countTickets, durationLabel, minutesOf, ticketCode, waitingLabel, type TicketFields, type TicketInput } from './rules'
+import { changesOf, checkTicket, countTickets, durationLabel, minutesOf, ticketCode, timeByPerson, waitingLabel, type TicketFields, type TicketInput } from './rules'
 
 const TODAY = '2026-12-03'
 const base: TicketInput = {
-  title: 'Payments tab: Goes on runs into Amount', description: '', type: 'bug', area: 'People', reportedBy: '',
+  title: 'Payments tab: Goes on runs into Amount', description: '', type: 'bug', area: 'People', reportedBy: '', assignedTo: '',
   openedOn: '2026-12-02', state: 'open', doneOn: '', hours: '', minutes: '', commit: '', notes: '',
 }
 
@@ -83,6 +83,10 @@ describe('changesOf', () => {
     const now = { ...was, title: 'New title', area: 'Home', reportedBy: 'p1' }
     expect(changesOf(was, now, name)).toEqual(['Changed title, area, reported by Tina'])
   })
+  it('says who it was assigned to, or that nobody is now', () => {
+    expect(changesOf(was, { ...was, assignedTo: 'p1' }, name)).toEqual(['Changed assigned to Tina'])
+    expect(changesOf({ ...was, assignedTo: 'p1' }, was, name)).toEqual(['Changed assigned to nobody'])
+  })
 })
 
 describe('countTickets', () => {
@@ -99,5 +103,22 @@ describe('countTickets', () => {
     expect(countTickets(rows, TODAY)).toEqual({
       open: 2, progress: 1, oldestOpen: '2026-11-26', doneThisMonth: 2, doneMix: '1 bug, 1 change', minutesThisMonth: 245,
     })
+  })
+})
+
+// Who resolves what, and how much time each one spends (owner, 3 December 2026).
+describe('timeByPerson', () => {
+  it('adds the settled tickets per assignee, most time first, the unassigned under null', () => {
+    expect(timeByPerson([
+      { assignedTo: 'a', state: 'done', minutes: 60 },
+      { assignedTo: 'k', state: 'done', minutes: 90 },
+      { assignedTo: 'a', state: 'done', minutes: 45 },
+      { assignedTo: 'a', state: 'open', minutes: null },
+      { assignedTo: null, state: 'wont', minutes: null },
+    ])).toEqual([
+      { personId: 'a', minutes: 105, tickets: 2 },
+      { personId: 'k', minutes: 90, tickets: 1 },
+      { personId: null, minutes: 0, tickets: 1 },
+    ])
   })
 })
