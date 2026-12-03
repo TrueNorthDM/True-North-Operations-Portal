@@ -66,7 +66,7 @@ export function InvoiceDoc({ inv, variant }: { inv: InvoiceDocData; variant: 'ca
               <div className={`${LABEL} text-[9.5px] tracking-[.1em] text-tn-teal mb-1`}>To</div>
               <div className="text-tn-ink font-bold">{inv.to.name}</div>
               <div>{inv.to.line1}</div>
-              <div>{inv.to.line2}</div>
+              <div className="[overflow-wrap:anywhere]">{inv.to.line2}</div>
             </div>
           </div>
         )}
