@@ -34,6 +34,7 @@ export const NAV_LABEL = {
   '/chat': 'Chat',
   '/emails': 'Emails',
   '/manual': 'System manual',
+  '/tickets': 'Tickets',
   // The Tools panel's pages (22 September 2026). Tools has no landing page of
   // its own, so a trail passes through these and not through a "Tools" crumb.
   '/ops/publishing': 'Publishing Goals',

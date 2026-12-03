@@ -238,6 +238,8 @@ export const RAIL: readonly RailEntry[] = [
   { kind: 'page', key: 'emails', href: ROUTES.emails, icon: 'emails', surface: 'emails', soon: true },
   // The System manual, for everyone (owner, 4 November 2026; it was in Admin).
   { kind: 'page', key: 'manual', href: ROUTES.manual, icon: 'manual', surface: 'manual' },
+  // Tickets, for everyone to read (owner, 3 December 2026).
+  { kind: 'page', key: 'tickets', href: ROUTES.tickets, icon: 'tickets', surface: 'tickets' },
   { kind: 'rule' },
   {
     kind: 'hub',

@@ -25,6 +25,7 @@ export const ROUTES = {
   chat: '/chat',
   emails: '/emails',
   manual: '/manual',
+  tickets: '/tickets',
 } as const
 
 /** The AAAF or HFA page list. Replaces every `/${siteCode}` in the Href Links pages. */

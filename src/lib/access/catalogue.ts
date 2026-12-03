@@ -213,6 +213,14 @@ const TREE: Node[] = [
       { key: 'man-runs', label: 'How it runs', kind: 'tab', superOnly: true, note: 'Shows the server and where its key files live: Super Admins only (10 October 2026).' },
     ] },
   ] },
+  // Tickets (owner, 3 December 2026): every fix and change to the portal, on
+  // its own rail icon. Everyone reads them; changing them is its own action,
+  // for Super Admins and whoever is given it (a level's tick or an exception).
+  { key: 'm-tickets', label: 'Tickets', kind: 'module', ch: [
+    { key: 'tickets', label: 'Tickets: every fix and change to the portal, open and done', kind: 'page', always: true, ch: [
+      { key: 'tk-edit', label: 'Add and change tickets: new, edit, mark done, remove', kind: 'action', v: [0, 0, 0], note: 'Super Admins always. Give it to someone with an exception, or to a whole level here.' },
+    ] },
+  ] },
   // Clocky for everyone (design handoff of 16 October 2026, README "Who sees
   // what"; owner's decisions in docs/time-clock/05-clocky-build.md). Who sees
   // and changes whose hours is lib/timeclock/scope.ts.

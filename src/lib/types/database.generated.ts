@@ -785,6 +785,122 @@ export type Database = {
         }
         Relationships: []
       }
+      tickets: {
+        Row: {
+          area: string
+          commit_ref: string | null
+          created_at: string
+          created_by: string | null
+          description: string | null
+          done_on: string | null
+          id: number
+          minutes: number | null
+          notes: string | null
+          number: number
+          opened_on: string
+          reported_by: string | null
+          state: string
+          title: string
+          type: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          area: string
+          commit_ref?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          done_on?: string | null
+          id?: number
+          minutes?: number | null
+          notes?: string | null
+          number?: number
+          opened_on: string
+          reported_by?: string | null
+          state?: string
+          title: string
+          type: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          area?: string
+          commit_ref?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          done_on?: string | null
+          id?: number
+          minutes?: number | null
+          notes?: string | null
+          number?: number
+          opened_on?: string
+          reported_by?: string | null
+          state?: string
+          title?: string
+          type?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tickets_reported_by_fkey"
+            columns: ["reported_by"]
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tickets_created_by_fkey"
+            columns: ["created_by"]
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tickets_updated_by_fkey"
+            columns: ["updated_by"]
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ticket_log: {
+        Row: {
+          at: string
+          by_person: string | null
+          id: number
+          ticket_id: number
+          what: string
+        }
+        Insert: {
+          at?: string
+          by_person?: string | null
+          id?: number
+          ticket_id: number
+          what: string
+        }
+        Update: {
+          at?: string
+          by_person?: string | null
+          id?: number
+          ticket_id?: number
+          what?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ticket_log_ticket_id_fkey"
+            columns: ["ticket_id"]
+            referencedRelation: "tickets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ticket_log_by_person_fkey"
+            columns: ["by_person"]
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       bonuses: {
         Row: {
           amount: number
