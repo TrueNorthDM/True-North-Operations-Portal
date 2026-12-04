@@ -205,6 +205,8 @@ export interface ReviewRow {
   id: number; cycle_id: number; person_id: string; reviewer_id: string | null; team_id: string | null; phase: 1 | 2; step: Step
   opened_at: string | null; self_sent_at: string | null; review_sent_at: string | null
   meeting_event_id: string | null; meeting_starts_at: string | null; meeting_ends_at: string | null; meeting_notes: string
+  /** Migration 174: the person's own meeting notes, and when the reviewer sent the finished review to read and agree. */
+  person_notes?: string | null; final_sent_at?: string | null
   agreed_at: string | null; approved_at: string | null; approved_by: string | null
   sent_back_at: string | null; sent_back_by: string | null; sent_back_reason: string | null; sent_back_from: string | null
   pdf_path: string | null; pdf_name: string | null; drive_status: 'waiting' | 'saved' | 'failed' | null; drive_file_id: string | null; drive_error: string | null
@@ -357,6 +359,8 @@ export interface Goal {
   status: GoalStatus; marked_in: number | null; result: GoalResult | null; result_comment: string; updated_at: string
   /** With two reviewers: which reviewer's part the goal is for (migration 164); null with one. */
   part: 0 | 1 | null
+  /** Adjusted or added at the 6-month check-in, and by whom (migration 174). */
+  checkin_change?: 'adjusted' | 'added' | null; checkin_by?: string | null
 }
 
 export async function loadGoals(filter: { personId: string; years?: number[] } | { reviewId: number }): Promise<Goal[]> {

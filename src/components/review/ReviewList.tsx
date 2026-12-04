@@ -41,12 +41,12 @@ export interface DateRow { key: DateKey; label: string; value: string | null }
 
 const STEP_PILL: Record<ListRow['step'], [string, PillToneName]> = {
   // Each step waits on someone: amber (owner, 8 November 2026).
-  waiting: ['Not open yet', 'gray'], self: ['Self-review', 'amber'], review: ['Review', 'amber'], meeting: ['Meeting', 'amber'], approval: ['Approval', 'amber'], approved: ['Approved', 'green'],
+  waiting: ['Not open yet', 'gray'], self: ['Self-review', 'amber'], review: ['Review', 'amber'], meeting: ['Meeting', 'amber'], approval: ['Read and agree', 'amber'], approved: ['Approved', 'green'],
 }
-type Filter = 'all' | 'self' | 'review' | 'meeting' | 'approved'
+type Filter = 'all' | 'self' | 'review' | 'meeting' | 'approval' | 'approved'
 type Res = { ok: true; toast?: string } | { ok: false; error: string }
 
-export function ReviewList({ me = null, year, years, intro, rows, imports, canPriorities, kickoff, progress, dates, approvals, openStart = false, checkin = null, openCheckin = false, api, tabs }: {
+export function ReviewList({ me = null, year, years, intro, rows, imports, canPriorities, kickoff, progress, dates, openStart = false, checkin = null, openCheckin = false, api, tabs }: {
   /** Human Resources' tabs: the list is its Reviews tab. */
   tabs?: React.ReactNode
   /** The viewer: never reminded by their own click. */
@@ -58,8 +58,6 @@ export function ReviewList({ me = null, year, years, intro, rows, imports, canPr
   progress: Progress | null
   /** The year's dates, for whoever may move them. */
   dates: DateRow[] | null
-  /** The reviews waiting for the viewer's approval: "Approve all". */
-  approvals: { ids: number[]; names: string[] } | null
   /** The 6-month check-in: its progress once started, and the VP's Start button when it is time (owner, 10 November 2026). */
   checkin?: { progress: Progress | null; canStart: boolean; due: string | null; cycleId: number } | null
   openCheckin?: boolean
@@ -69,7 +67,6 @@ export function ReviewList({ me = null, year, years, intro, rows, imports, canPr
     startCycle(i: { year: number }): Promise<Res>
     moveDatesUp(i: { year: number; key: DateKey }): Promise<Res>
     saveReviewDates(i: { year: number; dates: Partial<Record<DateKey, string | null>> }): Promise<Res>
-    approveAll(i: { reviewIds: number[] }): Promise<Res>
     remindNow(i: { reviewId: number; part?: 0 | 1 | null }): Promise<Res>
     remindPeople?(i: { year: number; personIds: string[] }): Promise<Res>
     startCheckin?(i: { cycleId: number }): Promise<Res>
@@ -82,7 +79,6 @@ export function ReviewList({ me = null, year, years, intro, rows, imports, canPr
   const [asking, setAsking] = useState(openStart && !!kickoff?.canStart)
   const [query, setQuery] = useState('')
   const [mine, setMine] = useState<'any' | 'me' | 'late'>('any')
-  const [approveOpen, setApproveOpen] = useState(false)
   const [datesOpen, setDatesOpen] = useState(false)
   const [askCheckin, setAskCheckin] = useState(openCheckin && !!checkin?.canStart)
   const n = (f: (r: ListRow) => boolean) => rows.filter(f).length
@@ -90,12 +86,14 @@ export function ReviewList({ me = null, year, years, intro, rows, imports, canPr
   const tiles: { key: Filter; label: string; value: number; sub: string; red?: boolean }[] = [
     { key: 'all', label: 'All', value: rows.length, sub: 'in the review' },
     { key: 'self', label: 'Self-review', value: selfRows.length, sub: [n(r => (r.step === 'self') && r.late) && `${n(r => r.step === 'self' && r.late)} late`, n(r => r.sentBack && r.step === 'self') && `${n(r => r.sentBack && r.step === 'self')} sent back`].filter(Boolean).join(', ') || 'on time', red: n(r => r.step === 'self' && r.late) > 0 },
-    { key: 'review', label: 'In review', value: n(r => r.step === 'review' || r.step === 'approval'), sub: 'waiting on a reviewer' },
+    { key: 'review', label: 'In review', value: n(r => r.step === 'review'), sub: 'waiting on a reviewer' },
     { key: 'meeting', label: 'Meeting', value: n(r => r.step === 'meeting'), sub: `${n(r => r.step === 'meeting' && !r.booked)} to book` },
+    // With the person, to read and agree: agreeing approves (owner, 4 December 2026).
+    { key: 'approval', label: 'Read and agree', value: n(r => r.step === 'approval'), sub: 'waiting on the person' },
     { key: 'approved', label: 'Approved', value: n(r => r.step === 'approved'), sub: driveSub(n(r => r.step === 'approved' && r.drive === 'failed'), n(r => r.step === 'approved' && r.drive === 'waiting')) },
   ]
   const q = query.trim().toLowerCase()
-  const shown = useMemo(() => rows.filter(r => (filter === 'all' || (filter === 'self' ? r.step === 'self' || r.step === 'waiting' : filter === 'meeting' ? r.step === 'meeting' : filter === 'review' ? r.step === 'review' || r.step === 'approval' : r.step === filter))
+  const shown = useMemo(() => rows.filter(r => (filter === 'all' || (filter === 'self' ? r.step === 'self' || r.step === 'waiting' : r.step === filter))
     && (mine === 'any' || (mine === 'me' ? !!r.waitsMe : r.late))
     && (!q || `${r.name} ${r.team} ${r.leader ?? ''} ${r.waits}`.toLowerCase().includes(q))), [rows, filter, mine, q])
   // Remind from the steps: one at a time, or every late one with one toast (owner, 4 December 2026).
@@ -173,26 +171,6 @@ export function ReviewList({ me = null, year, years, intro, rows, imports, canPr
           <div className="flex justify-end gap-2.5 pt-1">
             <button type="button" className={BTN.white} onClick={() => setAsking(false)}>Cancel</button>
             <button type="button" disabled={busy} className={`${BTN.navy} disabled:opacity-50`} onClick={() => { setAsking(false); void go(() => api!.startCycle({ year })) }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={BTN_ICON.navy} strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={PLAY} /></svg>Start the {year} reviews</button>
-          </div>
-        </Modal>
-      )}
-
-      {approvals && approvals.ids.length > 0 && (
-        <div className={`${CARD} px-[22px] py-4 flex flex-wrap items-center gap-3`}>
-          <div className="flex-1 min-w-[240px] flex flex-col gap-0.5">
-            <span className="font-(family-name:--font-display) font-extrabold text-[15px] text-tn-ink">{approvals.ids.length} {approvals.ids.length === 1 ? 'review is' : 'reviews are'} ready for your approval</span>
-            <span className="text-[13px] text-muted">{approvals.names.join(', ')}. Read each one&apos;s meeting notes and add your final remarks, then approve them together.</span>
-          </div>
-          <button type="button" disabled={busy} className={`${BTN.navy} disabled:opacity-50`} onClick={() => setApproveOpen(true)}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={BTN_ICON.navy} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>Approve all</button>
-        </div>
-      )}
-      {approveOpen && approvals && (
-        <Modal label="Approve all" width={500} gap={12} alert onClose={() => setApproveOpen(false)}>
-          <h2 className="m-0 font-(family-name:--font-display) font-extrabold text-[18px] text-tn-ink">Approve {approvals.ids.length} {approvals.ids.length === 1 ? 'review' : 'reviews'}?</h2>
-          <p className="m-0 text-[13.5px] leading-[1.6] text-[#435066]">{approvals.names.join(', ')}. Each one locks; a review with a second reviewer is complete when they approve too. The PDFs are made and copied to Google Drive, and HR is told.</p>
-          <div className="flex justify-end gap-2.5 pt-1">
-            <button type="button" className={BTN.white} onClick={() => setApproveOpen(false)}>Cancel</button>
-            <button type="button" disabled={busy} className={`${BTN.navy} disabled:opacity-50`} onClick={() => { setApproveOpen(false); void go(() => api!.approveAll({ reviewIds: approvals.ids })) }}>Approve all</button>
           </div>
         </Modal>
       )}

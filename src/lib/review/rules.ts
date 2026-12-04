@@ -15,6 +15,14 @@
  * (reviewed by their Team Leader). Someone who leads their main team and is a
  * plain member of another has a second reviewer, that team's leader, whose
  * part of the review runs in the teams' lane.
+ *
+ * The change of 4 December 2026 (same doc, "Change of 4 December 2026"): the
+ * step values stay, but nobody approves by hand any more. At "meeting" both
+ * people write their notes and the reviewer, with the final remarks in their
+ * notes, sends the finished review to the person. That moves it to "approval",
+ * which now means "with the person, to read and agree": everything is locked,
+ * and the person agrees (the review is approved at that moment) or sends it
+ * back to the meeting with a reason.
  */
 
 import { isLeadPosition } from '@/lib/access/catalogue'
@@ -166,10 +174,13 @@ export function participants(people: RosterPerson[], members: RosterMembership[]
 export type Step = 'waiting' | 'self' | 'review' | 'meeting' | 'approval' | 'approved'
 export const STEPS: Exclude<Step, 'waiting' | 'approved'>[] = ['self', 'review', 'meeting', 'approval']
 export const STEP_LABEL: Record<Step, string> = {
-  waiting: 'Not open yet', self: 'Self-review', review: 'Review', meeting: 'Meeting', approval: 'Approval', approved: 'Approved',
+  waiting: 'Not open yet', self: 'Self-review', review: 'Review', meeting: 'Meeting', approval: 'Read and agree', approved: 'Approved',
 }
 
-/** One step back, with a reason: only from review, meeting and approval. */
+/**
+ * One step back, with a reason: from the review to the self-review and from the meeting to the review (the
+ * reviewer), and from read and agree to the meeting (the person sends it back, or the reviewer takes it back).
+ */
 export function stepBack(step: Step): Step | null {
   return step === 'review' ? 'self' : step === 'meeting' ? 'review' : step === 'approval' ? 'meeting' : null
 }
@@ -196,15 +207,16 @@ export function dueOf(step: Step, lane: 1 | 2, d: CycleDates): string | null {
   }
 }
 
-/** Who has to act now: the person writes and agrees; the reviewer reviews, books and approves. */
-export function waitsFor(r: { step: Step; personId: string; reviewerId: string | null; meetingEndsAt: string | null; agreedAt: string | null }, now: Date): string | null {
+/**
+ * Who has to act now: the person writes the self-review, then reads and agrees; the reviewer reviews, books
+ * and holds the meeting, and sends the finished review (owner, 4 December 2026: nobody approves by hand).
+ */
+export function waitsFor(r: { step: Step; personId: string; reviewerId: string | null }): string | null {
   switch (r.step) {
     case 'self': return r.personId
     case 'review': return r.reviewerId
-    case 'meeting':
-      if (r.meetingEndsAt && new Date(r.meetingEndsAt) <= now && !r.agreedAt) return r.personId
-      return r.reviewerId
-    case 'approval': return r.reviewerId
+    case 'meeting': return r.reviewerId
+    case 'approval': return r.personId
     default: return null
   }
 }
@@ -293,18 +305,21 @@ export function monthLabel(byMonth: string | null): string {
 export type CardState = 'soon' | 'open' | 'progress' | 'late' | 'with_reviewer' | 'booked' | 'agree' | 'approved'
 
 export function cardState(r: {
-  step: Step; answered: number; goals: number; due: string | null; meetingStartsAt: string | null; meetingEndsAt: string | null; agreedAt: string | null
-}, today: string, now: Date): CardState {
+  step: Step; answered: number; goals: number; due: string | null; meetingStartsAt: string | null
+  /** A Team Leader's team priorities written in the self-review: writing them is a start too. */
+  priorities?: number
+  /** With two reviewers: the first part is agreed (approved) and the review waits for the other part. */
+  approvedAt?: string | null
+}, today: string): CardState {
   switch (r.step) {
     case 'waiting': return 'soon'
     case 'self':
       if (r.due && today > r.due) return 'late'
-      return r.answered + r.goals > 0 ? 'progress' : 'open'
+      return r.answered + r.goals + (r.priorities ?? 0) > 0 ? 'progress' : 'open'
     case 'review': return 'with_reviewer'
-    case 'meeting':
-      if (r.meetingEndsAt && new Date(r.meetingEndsAt) <= now && !r.agreedAt) return 'agree'
-      return r.meetingStartsAt ? 'booked' : 'with_reviewer'
-    case 'approval': return 'with_reviewer'
+    case 'meeting': return r.meetingStartsAt ? 'booked' : 'with_reviewer'
+    // With the person, to read and agree (owner, 4 December 2026).
+    case 'approval': return r.approvedAt ? 'with_reviewer' : 'agree'
     case 'approved': return 'approved'
   }
 }

@@ -30,11 +30,11 @@ function Cards({ items, cols = 2 }: { items: readonly Block[]; cols?: 2 | 3 }) {
 }
 
 const ROLES: Block[] = [
-  { t: 'VP of Operations', d: '**Starts the reviews** each November and adds their own priorities for next year. Reviews the people who report to them (the Team Leaders) and approves them. Starts the 6-month check-in. Reviewed by the CISO.' },
+  { t: 'VP of Operations', d: '**Starts the reviews** each November and adds their own priorities for next year. Reviews the people who report to them (the Team Leaders), meets them and sends each the finished review to read and agree. Starts the 6-month check-in. Reviewed by the CISO.' },
   { t: 'CISO', d: 'Writes the **Company Priorities** for next year, which every review shows. Reviews the VP of Operations and the people who report to them. Nobody reviews the CISO, who has no review of their own.' },
   { t: 'HR', d: 'Sees every review and is told by email when one is approved. Can change Company settings, Human Resources, like a Super Admin, except the roles and the second reviewers.' },
-  { t: 'Team Leader', d: 'Writes their team’s priorities first thing in their own self-review, with no approval. Reviews, meets and approves the people on their team.' },
-  { t: 'Everyone', d: 'Every employee in the Directory has a review, and anyone added in **Who takes part** (a contractor, for example). Each writes their own self-review, then reads and agrees.' },
+  { t: 'Team Leader', d: 'Writes their team’s priorities first thing in their own self-review, with no approval. Reviews and meets the people on their team, and sends each the finished review to read and agree.' },
+  { t: 'Everyone', d: 'Every employee in the Directory has a review, and anyone added in **Who takes part** (a contractor, for example). Each writes their own self-review, writes their own notes at the meeting, then reads and agrees, which approves the review.' },
   { t: 'Super Admin', d: 'The back-up: can start the reviews and the check-in when the VP of Operations cannot, and changes the roles and the second reviewers.' },
 ]
 
@@ -42,21 +42,21 @@ const FLOW = [
   { t: 'Start', d: 'From the second Monday of November the VP of Operations is asked in Needs you. **Start Reviews** opens everyone’s self-review and sets every date from that day.' },
   { t: 'Week 1', d: 'The CISO writes the Company Priorities (2 days), the VP adds theirs (4 days). When both are ready, the goals for next year open in every self-review.' },
   { t: 'Weeks 2 and 3', d: 'Everyone sends their self-review (11 days). Reviews are written and meetings booked (16 days), the VP for the Team Leaders and the Team Leaders for their teams at once.' },
-  { t: 'Weeks 4 and 5', d: 'Meetings, read and agree, final remarks and approval: the leaders by day 25 and 32, the teams by day 30 and 36.' },
-  { t: 'Approved', d: 'The review locks, the PDF is made and copied to Google Drive, and HR is told. The agreed goals become My goals for the year.' },
+  { t: 'Weeks 4 and 5', d: 'Meetings held and the finished reviews sent by the reviewers: the leaders by day 25, the teams by day 30. Read and agreed by each person: by day 32 and by day 36.' },
+  { t: 'Approved', d: 'Agreeing approves: nobody approves by hand. The review locks, the PDF is made and copied to Google Drive, and HR is told. The agreed goals become My goals for the year.' },
 ]
 
 const STEPS: { n: string; who: string; what: string; locks: string }[] = [
   { n: '1 Self-review', who: 'The person', what: 'Marks how last year’s goals went (Met, Partly met, Not met or No longer relevant, and why), answers Job Description, Self-Evaluation and Feedback and Suggestions, and proposes the coming year’s goals, each with the priority it serves. A Team Leader writes their team’s priorities first. It saves as they type.', locks: 'Submit locks their part.' },
   { n: '2 Review', who: 'The one they report to', what: 'Reads the self-review, changes or adds goals (each change is marked for the person, with the original kept) and writes the Manager’s Feedback. **Save and book the meeting** moves on.', locks: 'The feedback locks.' },
-  { n: '3 Meeting', who: 'Both', what: 'Booked from the review: the Agenda’s New event drawer opens filled in, on the first slot both are free, with a Google Meet link. The reviewer writes the meeting notes; after the meeting the person clicks **I have read and agree**.', locks: 'Agreeing sends it to approval.' },
-  { n: '4 Approval', who: 'The one they report to', what: '**Final remarks and approval**, one by one or with **Approve all**. The PDF (US Letter) is copied to Google Drive, into the Human Resources folder and a folder for the year, and HR is told.', locks: 'The whole review locks for good.' },
+  { n: '3 Meeting', who: 'Both', what: 'Booked from the review: the Agenda’s New event drawer opens filled in, on the first slot both are free, with a Google Meet link. Both write their meeting notes, each in their own box, and read the other’s; goals can still change. After the meeting the reviewer adds the final remarks to their notes and clicks **Send to … to read and agree**.', locks: 'Sending locks the notes, the goals and the feedback for both.' },
+  { n: '4 Read and agree', who: 'The person', what: 'Reads the finished review and clicks **I have read and agree**, which approves it at once, or **Send back to …** with a reason, which returns it to the meeting step. Until they agree, the reviewer can **Take it back** with a reason. The PDF (US Letter) is copied to Google Drive, into the Human Resources folder and a folder for the year, and HR is told.', locks: 'Agreeing locks the whole review for good.' },
 ]
 
 const SEES: Block[] = [
   { t: 'Human Resources, Reviews', d: 'The progress block (each step, its date, how many are done, who is late; click a step for who has and has not done it, with Remind: one email a person a day, with everything waiting on them) for the VP of Operations, the CISO, HR and Super Admins; and the year’s list: the step, who it waits for, the due date and the Drive copy. A reviewer sees the people who report to them; everyone else opens only their own review.' },
   { t: 'The review card', d: 'At the top of Human Resources and on Home, from the day the self-review opens until 30 days after approval. Its button follows the step.' },
-  { t: 'Needs you', d: 'Every step that needs someone is a row on their Home, on their turn: start the reviews, write the priorities, write your self-review, review and book, read and agree, approve, the approved review, the check-in. The row goes away when the step is done.' },
+  { t: 'Needs you', d: 'Every step that needs someone is a row on their Home, on their turn: start the reviews, write the priorities, write your self-review, review and book, send the review to read and agree, read and agree, the approved review, the check-in. The row goes away when the step is done.' },
   { t: 'History', d: 'Human Resources, My reviews, and the person’s page in the Directory: every year with its PDF, and last year’s imported file. The person, the ones who review them now and HR see them; a former manager stops seeing them.' },
 ]
 
@@ -71,7 +71,7 @@ export function AnnualReviewSection() {
       <Cards items={ROLES} cols={3} />
 
       <SubHeading>Two levels</SubHeading>
-      <p className="text-[13.5px] leading-relaxed text-muted">A review is always between a person and the one they report to: their Team Leader or, for someone with no Team Leader, the person they report to in the Directory (Work, Reports to). The CISO reviews the VP of Operations, and nobody reviews the CISO, who has no review of their own. Someone who leads their own team and also works in another team has <strong>two reviewers</strong>: the person they report to and the other team’s Team Leader, each with their own part (feedback, meeting, read and agree, approval), and each goal is for one of them. The review is approved when both have approved.</p>
+      <p className="text-[13.5px] leading-relaxed text-muted">A review is always between a person and the one they report to: their Team Leader or, for someone with no Team Leader, the person they report to in the Directory (Work, Reports to). The CISO reviews the VP of Operations, and nobody reviews the CISO, who has no review of their own. Someone who leads their own team and also works in another team has <strong>two reviewers</strong>: the person they report to and the other team’s Team Leader, each with their own part (feedback, meeting and notes, the finished review sent to read and agree), and each goal is for one of them. The review is approved when the person has agreed to both parts.</p>
 
       <SubHeading>The year, in order</SubHeading>
       <div className="flex flex-col sm:flex-row gap-2">
@@ -98,7 +98,7 @@ export function AnnualReviewSection() {
           </div>
         ))}
       </div>
-      <p className="text-[13px] leading-relaxed text-muted mt-3">Any step can go back one step, always with a reason the other person reads: the review back to the self-review, the meeting back to the review, the approval back to the meeting.</p>
+      <p className="text-[13px] leading-relaxed text-muted mt-3">Any step can go back one step, always with a reason the other person reads: the review back to the self-review, the meeting back to the review and, from read and agree, back to the meeting (the person sends it back, or the reviewer takes it back). An approved review does not go back.</p>
 
       <SubHeading>Who sees what</SubHeading>
       <Cards items={SEES} />

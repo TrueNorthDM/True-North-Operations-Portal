@@ -13,7 +13,7 @@ import { ReviewList } from '@/components/review/ReviewList'
 import { PrioritiesPage } from '@/components/review/PrioritiesPage'
 import { APR_COLORS } from '@/lib/review/colors'
 import {
-  REVIEW_TODAY, agreeSample, approvalSample, checkinSample, twoReviewersSample, goalsSample, historySample, kickoffSample, managerReviewSample, myGoalsSample, pastGoalsSample,
+  REVIEW_TODAY, agreeSample, checkinSample, meetingSample, twoReviewersSample, goalsSample, historySample, kickoffSample, managerReviewSample, myGoalsSample, pastGoalsSample,
   prioritiesPageSample, prioritiesSample, progressSample, reviewCardSample, reviewListSample, selfReviewSample, teamGoalsSample,
 } from '@/lib/manual/samples/review'
 
@@ -23,12 +23,12 @@ const none = () => {}
 
 const API: ReviewApi = {
   saveGoal: noop, removeGoal: noop, saveAnswer: noop, copyJobDescription: noop, undoCopyJob: noop, addGoal: noop, markGoal: noop,
-  submitSelf: noop, sendBack: noop, finishReview: noop, linkMeeting: noop, saveMeetingNotes: noop, agreeReview: noop, approveReview: noop,
+  submitSelf: noop, sendBack: noop, finishReview: noop, linkMeeting: noop, saveMeetingNotes: noop, sendToAgree: noop, agreeReview: noop, returnReview: noop,
   retryReviewDrive: noop, markApprovedSeen: noop, savePriority: noop, removePriority: noop,
   checkinGoalDone: noop, checkinAdjustGoal: noop, checkinAddGoal: noop, saveCheckinNote: noop, linkCheckin: noop, finishCheckin: noop,
 }
 
-const VIEWS = { self: selfReviewSample, review: managerReviewSample, agree: agreeSample, approval: approvalSample, two: twoReviewersSample, checkin: checkinSample } as const
+const VIEWS = { self: selfReviewSample, review: managerReviewSample, meeting: meetingSample, agree: agreeSample, two: twoReviewersSample, checkin: checkinSample } as const
 
 /** Human Resources draws every review page inside its colours (app/(app)/human-resources/layout.tsx). */
 const Colours = ({ children }: { children: React.ReactNode }) => <div className="contents" style={APR_COLORS}>{children}</div>
@@ -80,13 +80,13 @@ export function TeamGoalsPicture() {
   return <Colours><TeamGoals rows={teamGoalsSample()} /></Colours>
 }
 
-const LIST_API = { startCycle: noop, moveDatesUp: noop, saveReviewDates: noop, approveAll: noop, remindNow: noop }
+const LIST_API = { startCycle: noop, moveDatesUp: noop, saveReviewDates: noop, remindNow: noop }
 
 export function ReviewListPicture() {
   return (
     <Colours>
       <ReviewList year={2026} years={[2026, 2025]} intro="Annual performance reviews. The 2026 reviews started on Mon, Nov 9; everything is due by Tue, Dec 15."
-        rows={reviewListSample()} imports={null} canPriorities kickoff={null} progress={progressSample()} dates={null} approvals={null} api={LIST_API} />
+        rows={reviewListSample()} imports={null} canPriorities kickoff={null} progress={progressSample()} dates={null} api={LIST_API} />
     </Colours>
   )
 }
@@ -95,7 +95,7 @@ export function StartCyclePicture() {
   return (
     <Colours>
       <ReviewList year={2026} years={[2026, 2025]} intro="The 2026 reviews have not started." rows={[]} imports={null} canPriorities
-        kickoff={kickoffSample()} progress={null} dates={null} approvals={null} api={LIST_API} />
+        kickoff={kickoffSample()} progress={null} dates={null} api={LIST_API} />
     </Colours>
   )
 }

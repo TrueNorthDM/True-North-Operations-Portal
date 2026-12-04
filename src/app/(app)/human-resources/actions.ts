@@ -6,11 +6,16 @@
  * Stage preview) and decides from the review itself who may do what:
  *
  *   the person      writes their self-review while it is theirs (step 1),
- *                   reads and agrees after the meeting, updates their goals;
+ *                   writes their own meeting notes, reads and agrees (which
+ *                   approves the review) or sends it back with a reason,
+ *                   updates their goals;
  *   a reviewer      each reviewer has their own part (two reviewers, owner,
  *                   10 November 2026): reviews, sends back, books the
- *                   meeting, writes the notes, approves, comments on goals
- *                   and holds the 6-month check-in;
+ *                   meeting, writes the notes with the final remarks, sends
+ *                   the finished review to the person (and may take it back
+ *                   before they agree), comments on goals and holds the
+ *                   6-month check-in. Nobody approves by hand (owner,
+ *                   4 December 2026);
  *   the CISO        the Company Priorities; the VP of Operations their own;
  *   a Team Leader   their team's priorities, first thing in their self-review;
  *   VP of Ops       starts the year (a Super Admin as back-up).
@@ -25,8 +30,8 @@ import {
   currentReviewerOf, rdb, reviewToday, rosterParticipants, syncCycle, viewerOf, type Cycle, type Goal, type ReviewRow,
 } from '@/lib/review/data'
 import { ownKeys, managerKeys, templateFor, JOB_KEYS } from '@/lib/review/template'
-import { isLeadPositionName, type GoalResult, type GoalStatus } from '@/lib/review/rules'
-import { everyPartApproved, partBack, partsOf, partWaitsFor, type PartNo, type PartStep } from '@/lib/review/parts'
+import { dayDiff, dueOf, isLeadPositionName, type GoalResult, type GoalStatus } from '@/lib/review/rules'
+import { everyPartApproved, meetingHeld, partBack, partsOf, partWaitsFor, type Part, type PartNo, type PartStep } from '@/lib/review/parts'
 import { checkinPlanFrom, goalsOpen, moveUp, orderProblems, planFrom, sixMonthsAfter, type DateKey } from '@/lib/review/schedule'
 import { fmtDay } from '@/lib/review/format'
 import { firstName, noticeOnce } from '@/lib/review/notify'
@@ -98,7 +103,22 @@ async function setPart(x: OnReview, from: PartStep, patch: Record<string, unknow
   return !u.error && (u.data?.length ?? 0) > 0
 }
 
-/** The review is approved when every part is (the first part's approval keeps the row at "approval" while the second is open). */
+/**
+ * Moves any part of the review (not only the actor's own) from the step it is on: the person agrees to, or
+ * sends back, the part of either reviewer.
+ */
+async function movePart(x: OnReview, pt: Pick<Part, 'no'>, from: 'meeting' | 'approval', patch: Record<string, unknown>): Promise<boolean> {
+  if (pt.no === 0) {
+    const q = rdb().from('reviews').update({ ...patch, updated_at: stamp() }).eq('id', x.r.id).eq('step', from)
+    const u = from === 'approval' ? await q.is('approved_at', null).select('id') : await q.select('id')
+    return !u.error && (u.data?.length ?? 0) > 0
+  }
+  if (!x.extra) return false
+  const u = await rdb().from('review_parts').update({ ...patch, updated_at: stamp() }).eq('id', x.extra.id).eq('step', from).select('id')
+  return !u.error && (u.data?.length ?? 0) > 0
+}
+
+/** The review is approved when every part is (the first part's agreement keeps the row at "approval" while the second is open). */
 async function closeIfAllApproved(reviewId: number): Promise<boolean> {
   const r = await loadReview(reviewId)
   if (!r || r.step === 'approved') return false
@@ -312,9 +332,12 @@ export async function submitSelf(input: { reviewId: number }): Promise<Done> {
 }
 
 /**
- * Send back one step, always with a reason. From a reviewer's review it goes
- * back to the self-review, and with two reviewers both parts start again from
- * there (their notes stay); from the meeting or approval only that part moves.
+ * The reviewer sends back one step, always with a reason. From a reviewer's
+ * review it goes back to the self-review, and with two reviewers both parts
+ * start again from there (their notes stay); from the meeting only that part
+ * moves. From read and agree it is "Take it back": the reviewer pulls the
+ * finished review back to the meeting step while the person has not agreed
+ * (owner, 4 December 2026), and the person is told why.
  */
 export async function sendBack(input: { reviewId: number; reason: string; part?: PartNo }): Promise<Done> {
   const x = await onReview(input?.reviewId, input?.part)
@@ -332,15 +355,20 @@ export async function sendBack(input: { reviewId: number; reason: string; part?:
     if (x.extra) await rdb().from('review_parts').update({ step: 'waiting', agreed_at: null, approved_at: null, approved_by: null, ...(x.part === 1 ? mark : {}), updated_at: stamp() }).eq('id', x.extra.id)
   } else {
     const patch: Record<string, unknown> = { step: back, ...mark }
-    if (x.p.step === 'approval') patch.agreed_at = null
-    if (!(await setPart(x, x.p.step, patch))) return no(NOT_SAVED)
+    if (x.p.step === 'approval') { patch.agreed_at = null; patch.final_sent_at = null }
+    if (!(await setPart(x, x.p.step, patch))) return no(x.p.step === 'approval' ? 'It moved on: reload the page.' : NOT_SAVED)
   }
-  await addLog({ cycle_id: x.cycle.id, review_id: x.r.id, actor_id: x.a.me, kind: 'sent_back', text: `${nameIn(x.a.roster, x.a.me)} sent it back to ${back === 'self' ? 'the self-review' : back}: ${reason}` })
-  if (back === 'self' || x.p.step === 'approval') {
-    await noticeOnce(`review:${x.r.id}:back:${stamp()}`, x.a.roster, x.r.person_id, o => reviewMails.sentBack({ year: x.cycle.year, by: nameIn(x.a.roster, x.a.me), reason, url: reviewUrl(o, x.r.id) }))
+  const took = x.p.step === 'approval'
+  const by = nameIn(x.a.roster, x.a.me)
+  await addLog({ cycle_id: x.cycle.id, review_id: x.r.id, actor_id: x.a.me, kind: took ? 'taken_back' : 'sent_back', text: took ? `${by} took it back to the meeting step: ${reason}` : `${by} sent it back to ${back === 'self' ? 'the self-review' : back}: ${reason}` })
+  if (back === 'self') {
+    await noticeOnce(`review:${x.r.id}:back:${stamp()}`, x.a.roster, x.r.person_id, o => reviewMails.sentBack({ year: x.cycle.year, by, reason, url: reviewUrl(o, x.r.id) }))
+  } else if (took) {
+    await noticeOnce(`review:${x.r.id}:took-back:${stamp()}`, x.a.roster, x.r.person_id, o => reviewMails.tookBack({ year: x.cycle.year, by, reason, url: reviewUrl(o, x.r.id) }))
   }
   refresh()
-  return { ok: true, toast: back === 'self' ? `Sent back to ${nameIn(x.a.roster, x.r.person_id)}, with your reason.` : 'Sent back one step.' }
+  const first = firstName(nameIn(x.a.roster, x.r.person_id))
+  return { ok: true, toast: back === 'self' ? `Sent back to ${nameIn(x.a.roster, x.r.person_id)}, with your reason.` : took ? `Taken back. ${first} is told why. Send it again when it is ready.` : 'Sent back one step.' }
 }
 
 /** "Save and book the meeting": this reviewer's review is done, their meeting step opens. */
@@ -393,81 +421,96 @@ export async function linkMeeting(input: { reviewId: number; eventId: string; pa
   return { ok: true, toast: `Booked. It is on the Agendas and the Google Calendars.${joint}` }
 }
 
+/**
+ * The meeting notes (owner, 4 December 2026): both people write, each in their own box, while the part is at
+ * the meeting step. The reviewer's go to meeting_notes (their final remarks too), the person's to person_notes;
+ * nobody writes in the other's box, and both lock when the reviewer sends the finished review.
+ */
 export async function saveMeetingNotes(input: { reviewId: number; notes: string; part?: PartNo }): Promise<Done> {
   const x = await onReview(input?.reviewId, input?.part)
   if ('error' in x) return no(x.error!)
-  if (!x.isReviewer || x.p.step !== 'meeting') return no('The meeting notes are written by the reviewer, at the meeting step.')
+  if (!x.isReviewer && !x.isPerson) return no('Only the person and their reviewer write the meeting notes.')
+  if (x.p.step !== 'meeting') return no(x.p.step === 'approval' || x.p.step === 'approved' ? 'The meeting notes are locked now.' : 'The meeting notes are written at the meeting step.')
   const now = stamp()
+  const col = x.isReviewer ? 'meeting_notes' : 'person_notes'
   const u = x.part === 0
-    ? await rdb().from('reviews').update({ meeting_notes: clean(input?.notes, 20000), updated_at: now }).eq('id', x.r.id).eq('step', 'meeting').select('id')
-    : await rdb().from('review_parts').update({ meeting_notes: clean(input?.notes, 20000), updated_at: now }).eq('id', x.extra!.id).eq('step', 'meeting').select('id')
+    ? await rdb().from('reviews').update({ [col]: clean(input?.notes, 20000), updated_at: now }).eq('id', x.r.id).eq('step', 'meeting').select('id')
+    : await rdb().from('review_parts').update({ [col]: clean(input?.notes, 20000), updated_at: now }).eq('id', x.extra!.id).eq('step', 'meeting').select('id')
   if (u.error || !u.data?.length) return no('The review moved on. Reload the page.')
   return { ok: true, savedAt: now }
 }
 
-/** "I have read and agree": after the meeting, this part goes to its reviewer for approval (both, after a joint meeting). */
+/**
+ * "Send to <first name> to read and agree" (owner, 4 December 2026): after the meeting, with the final remarks
+ * in their meeting notes, the reviewer sends the finished review to the person. From that moment the notes,
+ * the goals and the feedback are locked for both, unless it is sent back or taken back.
+ */
+export async function sendToAgree(input: { reviewId: number; part?: PartNo }): Promise<Done> {
+  const x = await onReview(input?.reviewId, input?.part)
+  if ('error' in x) return no(x.error!)
+  if (!x.isReviewer || x.p.step !== 'meeting') return no('This review is not at your meeting step.')
+  const first = firstName(nameIn(x.a.roster, x.r.person_id))
+  if (!meetingHeld(x.p, new Date())) return no(x.p.meetingStartsAt ? `You send it to ${first} after the meeting.` : `Book and hold the meeting with ${first} first.`)
+  if (!(await setPart(x, 'meeting', { step: 'approval', final_sent_at: stamp(), agreed_at: null }))) return no(NOT_SAVED)
+  const by = nameIn(x.a.roster, x.a.me)
+  await addLog({ cycle_id: x.cycle.id, review_id: x.r.id, actor_id: x.a.me, kind: 'final_sent', text: `${by} sent the finished review to ${nameIn(x.a.roster, x.r.person_id)} to read and agree${x.parts.length > 1 ? ` (${x.p.area || 'their part'})` : ''}.` })
+  await noticeOnce(`review:${x.r.id}:to-agree:${x.part}:${stamp().slice(0, 16)}`, x.a.roster, x.r.person_id, o => reviewMails.agree({ year: x.cycle.year, manager: by, due: dueOf('approval', x.p.lane, x.cycle), days: null, url: reviewUrl(o, x.r.id) }))
+  refresh()
+  return { ok: true, toast: `Sent to ${first} to read and agree. Nothing can be changed now, unless it is sent back.` }
+}
+
+/**
+ * "I have read and agree" (owner, 4 December 2026): the person agrees to every part its reviewer sent them
+ * (or to the one asked for), and that approves it at that moment. Nobody approves by hand. The review is
+ * approved, its PDF made and copied to Drive and HR told, once the person has agreed to every part.
+ */
 export async function agreeReview(input: { reviewId: number; part?: PartNo }): Promise<Done> {
   const x = await onReview(input?.reviewId, input?.part)
   if ('error' in x) return no(x.error!)
-  if (!x.isPerson) return no('There is nothing to agree to yet.')
-  const ready = x.parts.filter(pt => pt.step === 'meeting' && pt.meetingEndsAt && new Date(pt.meetingEndsAt) <= new Date() && (input?.part === undefined || pt.no === input.part || (pt.meetingEventId && pt.meetingEventId === x.p.meetingEventId)))
-  if (!ready.length) return no(x.parts.some(pt => pt.step === 'meeting') ? 'You agree after the meeting.' : 'There is nothing to agree to yet.')
+  if (!x.isPerson) return no('Only the person the review is about reads and agrees.')
+  const ready = x.parts.filter(pt => pt.step === 'approval' && (input?.part === undefined || pt.no === input.part))
+  if (!ready.length) return no(x.parts.some(pt => pt.step === 'meeting' || pt.step === 'review') ? 'You agree once the review is sent to you, after the meeting.' : 'There is nothing to agree to now.')
   const who = nameIn(x.a.roster, x.r.person_id)
+  const two = x.parts.length > 1
   for (const pt of ready) {
-    const ok = pt.no === 0
-      ? await setStep(x.r, 'meeting', { step: 'approval', agreed_at: stamp() })
-      : !(await rdb().from('review_parts').update({ step: 'approval', agreed_at: stamp(), updated_at: stamp() }).eq('id', x.extra!.id).eq('step', 'meeting')).error
-    if (!ok) return no(NOT_SAVED)
-    await noticeOnce(`review:${x.r.id}:to-approve:${pt.no}`, x.a.roster, pt.reviewerId, o => reviewMails.toReviewer({ year: x.cycle.year, who, what: 'approve', due: x.cycle.approval_due, days: null, url: reviewUrl(o, x.r.id) }))
+    const at = { agreed_at: stamp(), approved_at: stamp(), approved_by: x.a.me }
+    // The first part lives on the review row: with a second reviewer it stays at "approval" with approved_at set until every part is agreed.
+    const ok = await movePart(x, pt, 'approval', pt.no === 0 ? { ...at, ...(two ? {} : { step: 'approved', drive_status: 'waiting' }) } : { step: 'approved', ...at })
+    if (!ok) return no('It moved on: reload the page.')
+    await addLog({ cycle_id: x.cycle.id, review_id: x.r.id, actor_id: x.a.me, kind: 'agreed', text: `${who} read and agreed${two ? ` (${pt.area || nameIn(x.a.roster, pt.reviewerId)})` : ''}.` })
   }
-  await addLog({ cycle_id: x.cycle.id, review_id: x.r.id, actor_id: x.a.me, kind: 'agreed', text: `${who} read and agreed.` })
-  refresh()
-  return { ok: true, toast: `Thank you. ${ready.map(pt => nameIn(x.a.roster, pt.reviewerId)).join(' and ')} ${ready.length > 1 ? 'approve' : 'approves'} it next.` }
-}
-
-/** One part's approval; the review is approved, its PDF made and copied to Drive, once every part is. */
-async function approvePart(x: OnReview): Promise<Done> {
-  if (!x.isReviewer || x.p.step !== 'approval') return no('This review is not waiting for your approval.')
-  const at = { approved_at: stamp(), approved_by: x.a.me }
-  const ok = x.part === 0
-    ? await setPart(x, 'approval', { ...at, ...(x.parts.length < 2 ? { step: 'approved', drive_status: 'waiting' } : {}) })
-    : await setPart(x, 'approval', { step: 'approved', ...at })
-  if (!ok) return no(NOT_SAVED)
-  await addLog({ cycle_id: x.cycle.id, review_id: x.r.id, actor_id: x.a.me, kind: 'approved', text: `${nameIn(x.a.roster, x.a.me)} approved the review${x.parts.length > 1 ? ` (${x.p.area || 'their part'})` : ''}.` })
-  const done = x.parts.length < 2 || await closeIfAllApproved(x.r.id)
+  const done = !two || await closeIfAllApproved(x.r.id)
   if (done) {
+    await addLog({ cycle_id: x.cycle.id, review_id: x.r.id, actor_id: x.a.me, kind: 'approved', text: `The review is approved: ${who} read and agreed.` })
     await approveReviewWork(x.r.id, x.a.roster, x.a.settings)
-    return { ok: true, toast: 'Approved. The PDF is made and on its way to Google Drive.' }
+    refresh()
+    return { ok: true, toast: 'Thank you. Your review is approved: the PDF is made and on its way to Google Drive.' }
   }
-  const other = x.parts.find(pt => pt.no !== x.part)
-  return { ok: true, toast: `Approved. It is complete when ${nameIn(x.a.roster, other?.reviewerId) || 'the other reviewer'} approves too.` }
+  refresh()
+  const left = x.parts.filter(pt => pt.step !== 'approved' && !ready.includes(pt)).map(pt => nameIn(x.a.roster, pt.reviewerId)).filter(Boolean)
+  return { ok: true, toast: `Thank you. Your review is approved when you have agreed to ${left.join(' and ') || 'the other reviewer'}'s part too.` }
 }
 
-export async function approveReview(input: { reviewId: number; part?: PartNo }): Promise<Done> {
+/**
+ * "Send back to <reviewer>" (owner, 4 December 2026): the person read the finished review and something is
+ * not right. With a reason, that part returns to the meeting step: its reviewer is told, changes it and sends
+ * it again.
+ */
+export async function returnReview(input: { reviewId: number; reason: string; part?: PartNo }): Promise<Done> {
   const x = await onReview(input?.reviewId, input?.part)
   if ('error' in x) return no(x.error!)
-  const r = await approvePart(x)
+  if (!x.isPerson) return no('Only the person the review is about sends it back from here.')
+  const reason = clean(input?.reason, 2000).trim()
+  if (!reason) return no('Write the reason: your reviewer sees it.')
+  const pt = x.parts.find(p => p.step === 'approval' && (input?.part === undefined || p.no === input.part))
+  if (!pt) return no('There is nothing to send back now.')
+  if (!(await movePart(x, pt, 'approval', { step: 'meeting', final_sent_at: null, agreed_at: null, sent_back_at: stamp(), sent_back_by: x.a.me, sent_back_reason: reason, sent_back_from: 'approval' }))) return no('It moved on: reload the page.')
+  const who = nameIn(x.a.roster, x.r.person_id)
+  const reviewer = nameIn(x.a.roster, pt.reviewerId)
+  await addLog({ cycle_id: x.cycle.id, review_id: x.r.id, actor_id: x.a.me, kind: 'returned', text: `${who} sent it back to ${reviewer || 'the reviewer'}: ${reason}` })
+  await noticeOnce(`review:${x.r.id}:returned:${pt.no}:${stamp()}`, x.a.roster, pt.reviewerId, o => reviewMails.returned({ year: x.cycle.year, by: who, reason, url: reviewUrl(o, x.r.id) }))
   refresh()
-  return r
-}
-
-/** "Approve all" (owner, 10 November 2026): every review waiting for the actor's approval this year, after reading each one. */
-export async function approveAll(input: { reviewIds: number[] }): Promise<Done> {
-  const ids = [...new Set((input?.reviewIds ?? []).map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, 200)
-  if (!ids.length) return no('Nothing is waiting for your approval.')
-  let n = 0
-  const failed: string[] = []
-  for (const id of ids) {
-    const x = await onReview(id)
-    if ('error' in x) continue
-    if (!x.isReviewer || x.p.step !== 'approval') continue
-    const r = await approvePart(x)
-    if (r.ok) n++
-    else failed.push(nameIn(x.a.roster, x.r.person_id))
-  }
-  refresh()
-  if (!n) return no(failed.length ? `Not approved: ${failed.join(', ')}. Try again.` : 'Nothing is waiting for your approval.')
-  return { ok: true, toast: `${n} ${n === 1 ? 'review' : 'reviews'} approved.${failed.length ? ` Not approved: ${failed.join(', ')}.` : ''}` }
+  return { ok: true, toast: `Sent back to ${firstName(reviewer) || 'your reviewer'}, with your reason.` }
 }
 
 /** The person read the "approved" window on Home (owner, 10 November 2026). */
@@ -495,14 +538,12 @@ export async function remindNow(input: { reviewId: number; part?: PartNo | null 
   const who = nameIn(x.a.roster, x.r.person_id)
   if (x.r.step === 'self') {
     const due = x.cycle.self_due
-    const { dayDiff } = await import('@/lib/review/rules')
     const sent = await noticeOnce(`nudge:${x.r.id}:self:${today}`, x.a.roster, x.r.person_id, o => reviewMails.selfDue({ year: x.cycle.year, due: due ?? today, days: Math.max(0, due ? dayDiff(today, due) : 0), answered: 0, total: 0, goals: 0, url: url(o) }))
     return sent ? { ok: true, toast: `Reminder sent to ${who}.` } : no(`${who} was reminded today already.`)
   }
-  const { partWaitsFor } = await import('@/lib/review/parts')
-  const w = partWaitsFor(x.p, x.r.person_id, new Date())
+  const w = partWaitsFor(x.p, x.r.person_id)
   if (!w || x.p.step === 'approved' || x.p.step === 'waiting') return no('Nothing is waiting on anyone in this part.')
-  const what = x.p.step === 'review' ? 'review' : x.p.step === 'meeting' ? 'meeting' : 'approve'
+  const what = x.p.step === 'review' ? 'review' : meetingHeld(x.p, new Date()) ? 'send' : 'meeting'
   const sent = w === x.r.person_id
     ? await noticeOnce(`nudge:${x.r.id}:${x.part}:agree:${today}`, x.a.roster, w, o => reviewMails.agree({ year: x.cycle.year, manager: nameIn(x.a.roster, x.p.reviewerId), url: url(o) }))
     : await noticeOnce(`nudge:${x.r.id}:${x.part}:${x.p.step}:${today}`, x.a.roster, w, o => reviewMails.toReviewer({ year: x.cycle.year, who, what, due: null, days: null, url: url(o) }))
@@ -513,7 +554,8 @@ export async function remindNow(input: { reviewId: number; part?: PartNo | null 
  * Remind people from the progress block (owner, 4 December 2026): one email
  * a person a day, listing everything waiting on them in the year (their
  * self-review and team priorities, the reviews they write, the meetings to
- * book, what to read and agree, what to approve), whichever button sent it.
+ * book, the finished reviews to send, what to read and agree), whichever
+ * button sent it.
  * Never to the one who clicks.
  */
 export async function remindPeople(input: { year: number; personIds: string[] }): Promise<Done> {
@@ -542,12 +584,11 @@ export async function remindPeople(input: { year: number; personIds: string[] })
     if (r.step === 'approved' || r.step === 'waiting') continue
     const who = nameIn(a.roster, r.person_id)
     for (const p of partsOf(r, extra)) {
-      const w = partWaitsFor(p, r.person_id, now)
+      const w = partWaitsFor(p, r.person_id)
       if (!w) continue
       if (w === r.person_id) add(w, `Read and agree your ${cycle.year} review`)
       else if (p.step === 'review') add(w, `Write the review of ${who}`)
-      else if (p.step === 'meeting') add(w, p.meetingStartsAt ? `Hold the meeting with ${who}` : `Book the meeting with ${who}`)
-      else if (p.step === 'approval') add(w, `Add your final remarks and approve ${who}'s review`)
+      else if (p.step === 'meeting') add(w, meetingHeld(p, now) ? `Add your final remarks to the meeting notes and send ${who}'s review to read and agree` : p.meetingStartsAt ? `Hold the meeting with ${who}` : `Book the meeting with ${who}`)
     }
   }
   const from = nameIn(a.roster, a.me) || 'HR'
@@ -1075,15 +1116,24 @@ export async function checkinGoalDone(input: { goalId: number; done: boolean }):
   return { ok: true }
 }
 
-/** Adjusts a goal at the check-in: the reviewer of its part changes what, how or by when, and the original stays. */
+/**
+ * Adjusts a goal at the check-in: the reviewer of its part changes what, how or by when, and the original
+ * stays. The goal is marked as adjusted at the check-in (migration 174); one added there stays "added" and
+ * these are simply its fields being written.
+ */
 export async function checkinAdjustGoal(input: { goalId: number; what?: string; how?: string; byMonth?: string | null }): Promise<Done> {
   const g = await loadGoal(input?.goalId)
   if (!g?.review_id) return no('This goal is not there any more. Reload the page.')
   const x = await onCheckin(g.review_id, g.part ?? undefined)
   if ('error' in x) return no(x.error!)
   if (!x.isReviewer || !goalIsTheirs(x, g)) return no('Only the reviewer of this goal adjusts it.')
-  const patch: Record<string, unknown> = { updated_at: stamp(), changed_by: x.a.me }
-  if (!g.original) patch.original = { what: g.what, how: g.how, by_month: g.by_month, term: g.term, priority_id: g.priority_id }
+  const patch: Record<string, unknown> = { updated_at: stamp() }
+  if (g.checkin_change !== 'added') {
+    patch.changed_by = x.a.me
+    patch.checkin_change = 'adjusted'
+    patch.checkin_by = x.a.me
+    if (!g.original) patch.original = { what: g.what, how: g.how, by_month: g.by_month, term: g.term, priority_id: g.priority_id }
+  }
   if (input.what !== undefined) patch.what = clean(input.what, 500)
   if (input.how !== undefined) patch.how = clean(input.how, 1000)
   if (input.byMonth !== undefined) {
@@ -1102,7 +1152,7 @@ export async function checkinAddGoal(input: { reviewId: number; part?: PartNo })
   if (!x.isReviewer) return no('Only a reviewer adds a goal at the check-in.')
   const count = (await rdb().from('review_goals').select('id', { count: 'exact', head: true }).eq('review_id', x.r.id)).count ?? 0
   if (count >= 20) return no('Twenty goals is the most a year can have.')
-  const r = await rdb().from('review_goals').insert({ person_id: x.r.person_id, review_id: x.r.id, goal_year: x.cycle.year + 1, position: count, added_by: x.a.me, added_by_reviewer: true, term: '6m', part: x.parts.length > 1 ? x.part : null }).select('id').single()
+  const r = await rdb().from('review_goals').insert({ person_id: x.r.person_id, review_id: x.r.id, goal_year: x.cycle.year + 1, position: count, added_by: x.a.me, added_by_reviewer: true, term: '6m', part: x.parts.length > 1 ? x.part : null, checkin_change: 'added', checkin_by: x.a.me }).select('id').single()
   if (r.error) return no(NOT_SAVED)
   await rdb().from('review_goal_updates').insert({ goal_id: r.data.id, author_id: x.a.me, kind: 'checkin', status: 'not_started', body: 'Added at the 6-month check-in.' })
   refresh()

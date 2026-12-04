@@ -36,7 +36,7 @@ const PRIORITIES: PriorityView[] = [
 const goal = (g: Partial<GoalView> & Pick<GoalView, 'id' | 'n' | 'what'>): GoalView => ({
   how: '', byMonth: null, byLabel: '', term: null, priorityId: null, priorityTitle: null,
   addedByReviewer: false, addedByName: null, changedByName: null, original: null,
-  status: 'not_started', result: null, resultComment: '', fromLastReview: true, part: null, ...g,
+  status: 'not_started', result: null, resultComment: '', fromLastReview: true, part: null, checkin: null, ...g,
 })
 
 const PAST: GoalView[] = [
@@ -81,13 +81,16 @@ function view(step: ReviewView['step'], role: ReviewView['role']): ReviewView {
   ]
   const partStep: Part['step'] = step === 'self' || step === 'waiting' ? 'waiting' : step
   const meeting: ReviewView['meeting'] = after
-    ? { eventId: 'e-7', startsAt: '2026-12-08T15:00:00Z', endsAt: '2026-12-08T15:45:00Z', notes: 'We went through every goal. Alex will lead the outline review from January; Jordan sends briefs a week ahead.', held: true, how: 'online', place: null }
-    : { eventId: null, startsAt: null, endsAt: null, notes: '', held: false, how: null, place: null }
+    ? { eventId: 'e-7', startsAt: '2026-12-08T15:00:00Z', endsAt: '2026-12-08T15:45:00Z', notes: 'We went through every goal. Alex will lead the outline review from January; Jordan sends briefs a week ahead.\n\nFinal remarks: a strong year. The three goals are agreed as written here.',
+        personNotes: 'Briefs a week ahead will help most. I would like to start the outline review with the January articles.', held: true, how: 'online', place: null }
+    : { eventId: null, startsAt: null, endsAt: null, notes: '', personNotes: '', held: false, how: null, place: null }
   const mgr = managerKeys(templateFor(2026))
   const dates: ReviewView['dates'] = {
     selfSent: step === 'self' ? null : '2026-11-19T16:00:00Z', reviewSent: after ? '2026-11-24T15:00:00Z' : null,
-    agreed: step === 'approval' || step === 'approved' ? '2026-12-08T19:00:00Z' : null,
-    approved: step === 'approved' ? '2026-12-11T15:00:00Z' : null, approvedBy: step === 'approved' ? 'Jordan Lee' : null, opened: '2026-11-09T14:00:00Z',
+    // Jordan sends the finished review after the meeting; Alex's agreement approves it (owner, 4 December 2026).
+    finalSent: step === 'approval' || step === 'approved' ? '2026-12-08T19:00:00Z' : null,
+    agreed: step === 'approved' ? '2026-12-09T15:00:00Z' : null,
+    approved: step === 'approved' ? '2026-12-09T15:00:00Z' : null, approvedBy: null, opened: '2026-11-09T14:00:00Z',
   }
   return {
     id: 7, year: 2026, cycle: CYCLE, step, phase: 2,
@@ -96,7 +99,7 @@ function view(step: ReviewView['step'], role: ReviewView['role']): ReviewView {
       due: step === 'review' ? CYCLE.review_due : step === 'meeting' ? CYCLE.meeting_due : step === 'approval' ? CYCLE.approval_due : null,
       waitsFor: null, mine: role === 'reviewer',
       answers: Object.fromEntries(Object.entries(answers).filter(([k]) => mgr.has(k))),
-      dates: { reviewSent: dates.reviewSent, agreed: dates.agreed, approved: dates.approved, approvedBy: dates.approvedBy },
+      dates: { reviewSent: dates.reviewSent, finalSent: dates.finalSent, agreed: dates.agreed, approved: dates.approved, approvedBy: dates.approvedBy },
       meeting, sentBack: null,
     }],
     myPart: role === 'reviewer' ? 0 : null, goalsOpen: true, approvedSeen: true, checkin: null,
@@ -120,10 +123,10 @@ function view(step: ReviewView['step'], role: ReviewView['role']): ReviewView {
 export const selfReviewSample = () => view('self', 'person')
 /** Jordan reviewing Alex's self-review (step 2). */
 export const managerReviewSample = () => view('review', 'reviewer')
-/** Alex after the meeting, about to read and agree (step 3). */
-export const agreeSample = () => view('meeting', 'person')
-/** Jordan about to approve (step 4). */
-export const approvalSample = () => view('approval', 'reviewer')
+/** Jordan after the meeting, with both sets of notes, about to send the finished review (step 3). */
+export const meetingSample = () => view('meeting', 'reviewer')
+/** Alex with the finished review, about to read and agree (step 4). */
+export const agreeSample = () => view('approval', 'person')
 
 /**
  * Sam Patel leads SEO and also writes for the Writers, so two people review
@@ -146,10 +149,10 @@ export function twoReviewersSample(): ReviewView {
     parts: [
       { ...v.parts[0], no: 0, reviewer: { id: 'p-chris', name: 'Chris Taylor' }, area: 'SEO', lane: 1, step: 'meeting', mine: false, answers: mgr,
         dates: { ...v.parts[0].dates, reviewSent: '2026-11-23T15:00:00Z' },
-        meeting: { eventId: 'e-8', startsAt: '2026-12-02T15:00:00Z', endsAt: '2026-12-02T15:45:00Z', notes: '', held: false, how: 'online', place: null } },
+        meeting: { eventId: 'e-8', startsAt: '2026-12-02T15:00:00Z', endsAt: '2026-12-02T15:45:00Z', notes: '', personNotes: '', held: false, how: 'online', place: null } },
       { ...v.parts[0], no: 1, reviewer: { id: 'p-jordan', name: 'Jordan Lee' }, area: 'Writers', lane: 2, step: 'review', mine: true, answers: {},
-        dates: { reviewSent: null, agreed: null, approved: null, approvedBy: null },
-        meeting: { eventId: null, startsAt: null, endsAt: null, notes: '', held: false, how: null, place: null } },
+        dates: { reviewSent: null, finalSent: null, agreed: null, approved: null, approvedBy: null },
+        meeting: { eventId: null, startsAt: null, endsAt: null, notes: '', personNotes: '', held: false, how: null, place: null } },
     ],
   }
 }
@@ -159,7 +162,7 @@ export function checkinSample(): ReviewView {
   const v = view('approved', 'reviewer')
   return {
     ...v,
-    goals: v.goals.map(g => g.id === 21 ? { ...g, status: 'done' as const } : g.id === 22 ? { ...g, changedByName: 'Jordan Lee', what: 'Hand every article in by its due date, from July' } : g),
+    goals: v.goals.map(g => g.id === 21 ? { ...g, status: 'done' as const } : g.id === 22 ? { ...g, changedByName: 'Jordan Lee', what: 'Hand every article in by its due date, from July', checkin: { change: 'adjusted' as const, by: 'Jordan Lee' } } : g),
     checkin: {
       dueBook: '2027-05-21', dueDone: '2027-06-04',
       parts: [{ no: 0, reviewer: 'Jordan Lee', area: '', startsAt: '2027-05-18T18:00:00Z', finishedAt: null, personNote: 'The keyword list helped a lot. I would like the course paid by the company.', managerNote: '' }],
@@ -176,13 +179,13 @@ export const pastGoalsSample = () => PAST
 export const goalsSample = () => GOALS
 export const prioritiesSample = () => PRIORITIES
 
-const STEPS = (now: number): ReviewCard['steps'] => ['Self-review', 'Review', 'Meeting', 'Approval'].map((label, i) => ({ label, state: i < now ? 'done' : i === now ? 'now' : 'next' }))
+const STEPS = (now: number): ReviewCard['steps'] => ['Self-review', 'Review', 'Meeting', 'Read and agree'].map((label, i) => ({ label, state: i < now ? 'done' : i === now ? 'now' : 'next' }))
 
 /** The review card at the top of Human Resources and Home. */
 export function reviewCardSample(state: 'progress' | 'agree'): ReviewCard {
   return state === 'progress'
     ? { state, year: 2026, title: 'Self-review due Fri, Nov 20', sub: '4 of 12 questions answered, 2 goals. 10 days left.', button: 'Continue', href: '/human-resources/reviews/7', steps: STEPS(0) }
-    : { state, year: 2026, title: 'Read and agree', sub: 'The meeting was today. Read the notes and the goals, then agree.', button: 'Read and agree', href: '/human-resources/reviews/7', steps: STEPS(2) }
+    : { state, year: 2026, title: 'Read and agree', sub: 'Jordan Lee sent you the finished review on Tue, Dec 8. Read the notes, the goals and the feedback, then agree or send it back.', button: 'Read and agree', href: '/human-resources/reviews/7', steps: STEPS(3) }
 }
 
 /** My reviews: last year's approved review and the year before, imported. */
@@ -232,7 +235,7 @@ export function kickoffSample(): KickoffInfo {
   const plan = planFrom('2026-11-09')
   const who: Record<string, string> = {
     company_due: 'CISO', vp_due: 'VP of Operations', self_due: 'Everyone; Team Leaders write their team\'s priorities first', review_due: 'VP for the Team Leaders, Team Leaders for their members',
-    leaders_meeting_due: 'VP and each Team Leader', meeting_due: 'Each Team Leader and their members', leaders_approval_due: 'VP of Operations', approval_due: 'Team Leaders',
+    leaders_meeting_due: 'VP of Operations', meeting_due: 'Team Leaders', leaders_approval_due: 'Team Leaders and everyone with no Team Leader', approval_due: 'Team members',
   }
   const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
   return {
@@ -255,7 +258,7 @@ export function startChecksSample(): StartCheck[] {
 /** The progress block on Tue, Nov 24, as the VP of Operations sees it: everyone's self-review in, the reviews being written. */
 export function progressSample(): Progress {
   const part = (no: 0 | 1, name: string, lane: 1 | 2, step: Part['step'], meeting: string | null = null): Part & { reviewerName: string } => ({
-    no, reviewerId: `p-${name}`, reviewerName: name, area: '', lane, step, reviewSentAt: null, meetingEventId: null, meetingStartsAt: meeting, meetingEndsAt: null, meetingNotes: '',
+    no, reviewerId: `p-${name}`, reviewerName: name, area: '', lane, step, reviewSentAt: null, meetingEventId: null, meetingStartsAt: meeting, meetingEndsAt: null, meetingNotes: '', personNotes: '', finalSentAt: null,
     agreedAt: null, approvedAt: null, approvedBy: null, sentBack: null,
   })
   return computeProgress({

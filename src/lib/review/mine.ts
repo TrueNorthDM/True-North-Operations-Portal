@@ -8,10 +8,12 @@
 import { cardShows, cardState, dueOf, dueWords, monthLabel, statusSummary, type CardState, type GoalStatus } from './rules'
 import { answeredCount, loadReviewView } from './view'
 import {
-  loadCheckins, loadCurrentCycle, loadGoalUpdates, loadGoals, loadImports, loadParts, loadPersonReviews, loadPriorities, loadTeamStates, nameIn, rdb, reviewToday,
+  loadCheckins, loadCurrentCycle, loadGoalUpdates, loadGoals, loadImports, loadParts, loadPersonReviews, loadPriorities, loadTeamStates, nameIn, rdb,
   type Cycle, type ReviewViewer, type Roster,
 } from './data'
 import { fmtDay, fmtInstantDay, fmtWhen } from './format'
+import { partsOf } from './parts'
+import { loadDirectory } from '@/lib/timeclock/clocky-context'
 
 export interface ReviewCard {
   state: CardState; year: number; title: string; sub: string; button: string; href: string
@@ -27,16 +29,26 @@ export async function loadMyCard(personId: string, roster: Roster, today: string
   const r = (await rdb().from('reviews').select('*').eq('cycle_id', cycle.id).eq('person_id', personId).maybeSingle()).data as import('./data').ReviewRow | null
   if (!r || !cardShows({ step: r.step, approvedAt: r.approved_at }, today)) return null
   const goals = (await rdb().from('review_goals').select('id', { count: 'exact', head: true }).eq('review_id', r.id)).count ?? 0
-  let answered = 0, total = 0
+  let answered = 0, total = 0, priorities = 0
   if (r.step === 'self') {
     const v = await loadReviewView(r.id, 'server', roster, now)
-    if (v) ({ done: answered, total } = answeredCount(v, 'own'))
+    if (v) {
+      ({ done: answered, total } = answeredCount(v, 'own'))
+      // A Team Leader who wrote their team's priorities has started (found in the test of 4 December 2026).
+      priorities = v.teamBlocks.reduce((n, t) => n + t.priorities.filter(p => p.title.trim()).length, 0)
+    }
   }
   const due = dueOf(r.step, r.phase, cycle)
-  const state = cardState({ step: r.step, answered, goals, due, meetingStartsAt: r.meeting_starts_at, meetingEndsAt: r.meeting_ends_at, agreedAt: r.agreed_at }, today, now)
   // With two reviewers the card names both (owner, 10 November 2026).
   const extra = await loadParts([r.id])
+  const parts = partsOf(r, extra)
+  // Read and agree: any part its reviewer sent and the person has not agreed to yet (owner, 4 December 2026).
+  const toAgree = parts.filter(p => p.step === 'approval')
+  const state = toAgree.length ? 'agree' : cardState({ step: r.step, answered, goals, priorities, due, meetingStartsAt: r.meeting_starts_at, approvedAt: r.approved_at }, today)
   const reviewer = [r.reviewer_id, ...extra.map(x => x.reviewer_id)].map(id => nameIn(roster, id)).filter(Boolean).join(' and ')
+  // The meeting's day and time in the person's own time zone, as their Agenda shows it.
+  const zone = (await loadDirectory()).zoneOf(personId)
+  const byHand = !!r.approved_by && r.approved_by !== personId
   const href = `/human-resources/reviews/${r.id}`
   const g = `${goals} ${goals === 1 ? 'goal' : 'goals'}`
   const card: Record<CardState, () => Omit<ReviewCard, 'state' | 'year' | 'steps'>> = {
@@ -44,18 +56,21 @@ export async function loadMyCard(personId: string, roster: Roster, today: string
     open: () => ({ title: `Self-review due ${fmtDay(due)}`, sub: `The ${cycle.year} cycle opened on ${fmtInstantDay(r.opened_at ?? cycle.started_at).replace(/^\w+, /, '')}.${due ? ` ${dueWords(due, today).replace(/^./, c => c.toUpperCase())}.` : ''}`, button: 'Start your self-review', href }),
     progress: () => ({ title: `Self-review due ${fmtDay(due)}`, sub: `${answered} of ${total} questions answered, ${g}.${due ? ` ${dueWords(due, today).replace(/^./, c => c.toUpperCase())}.` : ''}`, button: 'Continue', href }),
     late: () => ({ title: `Self-review was due ${fmtDay(due)}`, sub: `${dueWords(due!, today).replace(/^./, c => c.toUpperCase())}. ${reviewer} can see that it is late.`, button: 'Continue', href }),
-    with_reviewer: () => ({ title: `With ${reviewer} for ${r.step === 'approval' ? 'approval' : 'review'}`, sub: r.step === 'approval' ? `You agreed on ${fmtInstantDay(r.agreed_at)}. Nothing to do now.` : `You sent your self-review on ${fmtInstantDay(r.self_sent_at).replace(/^\w+, /, '')}. Nothing to do now.`, button: 'Open your review', href }),
-    booked: () => ({ title: `Meeting on ${fmtWhen(r.meeting_starts_at).replace(/, \d{4}/, '')}`, sub: `With ${reviewer}, on Google Meet. After it, you read the review and agree.`, button: 'Open your review', href }),
+    with_reviewer: () => r.step === 'approval'
+      // Two reviewers: the first part is agreed, the other reviewer's part is still on its way.
+      ? { title: `With ${nameIn(roster, parts.find(p => p.step !== 'approved')?.reviewerId) || reviewer}`, sub: `You agreed to ${nameIn(roster, r.reviewer_id)}'s part on ${fmtInstantDay(r.agreed_at)}. Nothing to do now.`, button: 'Open your review', href }
+      : { title: `With ${reviewer} for review`, sub: `You sent your self-review on ${fmtInstantDay(r.self_sent_at).replace(/^\w+, /, '')}. Nothing to do now.`, button: 'Open your review', href },
+    booked: () => ({ title: `Meeting on ${fmtWhen(r.meeting_starts_at, zone).replace(/, \d{4}/, '')}`, sub: `With ${reviewer}. You can both write notes; after it, ${reviewer.split(' ')[0]} sends you the finished review to read and agree.`, button: 'Open your review', href }),
     agree: () => {
-      const held = r.meeting_ends_at ? reviewToday(new Date(r.meeting_ends_at)) : null
-      return { title: 'Read and agree', sub: `${held === today || !held ? 'The meeting was today.' : `The meeting was on ${fmtDay(held)}.`} Read the notes and the goals, then agree.`, button: 'Read and agree', href }
+      const sent = toAgree.map(p => p.finalSentAt).filter((x): x is string => !!x).sort().pop()
+      return { title: 'Read and agree', sub: `${toAgree.map(p => nameIn(roster, p.reviewerId)).filter(Boolean).join(' and ') || reviewer} sent you the finished review${sent ? ` on ${fmtInstantDay(sent)}` : ''}. Read the notes, the goals and the feedback, then agree or send it back.`, button: 'Read and agree', href }
     },
-    approved: () => ({ title: `Approved on ${fmtInstantDay(r.approved_at)}`, sub: `Approved by ${reviewer}. Your goals are on your profile; the PDF is ready.`, button: 'Open your review', href }),
+    approved: () => ({ title: `Approved on ${fmtInstantDay(r.approved_at)}`, sub: `${byHand ? `Approved by ${reviewer}.` : 'Approved when you read and agreed.'} Your goals are on your profile; the PDF is ready.`, button: 'Open your review', href }),
   }
   const cur = r.step === 'approved' ? 4 : r.step === 'waiting' ? -1 : STEPS.indexOf(r.step as (typeof STEPS)[number])
   return {
     state, year: cycle.year, ...card[state](),
-    steps: STEPS.map((s, i) => ({ label: s === 'self' ? 'Self-review' : s === 'review' ? 'Review' : s === 'meeting' ? 'Meeting' : 'Approval', state: i < cur ? 'done' : i === cur ? 'now' : 'next' })),
+    steps: STEPS.map((s, i) => ({ label: s === 'self' ? 'Self-review' : s === 'review' ? 'Review' : s === 'meeting' ? 'Meeting' : 'Read and agree', state: i < cur ? 'done' : i === cur ? 'now' : 'next' })),
   }
 }
 
@@ -68,8 +83,8 @@ export interface HistoryRow { key: string; year: number; kind: 'approved' | 'imp
 export async function loadHistory(personId: string, roster: Roster): Promise<HistoryRow[]> {
   const [reviews, imports] = await Promise.all([loadPersonReviews(personId), loadImports({ personId })])
   const out: HistoryRow[] = reviews.filter(r => r.year).map(r => r.step === 'approved'
-    ? { key: `r${r.id}`, year: r.year, kind: 'approved' as const, line: `Approved by ${nameIn(roster, r.approved_by)} on ${fmtInstantDay(r.approved_at, true)}${r.drive_status === 'saved' ? ` · in Google Drive, Annual Performance Reviews / ${r.year}` : ''}`, href: `/human-resources/reviews/${r.id}/pdf`, pdf: true, page: `/human-resources/reviews/${r.id}` }
-    : { key: `r${r.id}`, year: r.year, kind: 'open' as const, line: r.step === 'waiting' ? 'Opens soon' : `In progress: ${r.step === 'self' ? 'self-review' : r.step}`, href: `/human-resources/reviews/${r.id}`, pdf: false })
+    ? { key: `r${r.id}`, year: r.year, kind: 'approved' as const, line: `Approved${r.approved_by && r.approved_by !== personId ? ` by ${nameIn(roster, r.approved_by)}` : ''} on ${fmtInstantDay(r.approved_at, true)}${r.drive_status === 'saved' ? ` · in Google Drive, Annual Performance Reviews / ${r.year}` : ''}`, href: `/human-resources/reviews/${r.id}/pdf`, pdf: true, page: `/human-resources/reviews/${r.id}` }
+    : { key: `r${r.id}`, year: r.year, kind: 'open' as const, line: r.step === 'waiting' ? 'Opens soon' : `In progress: ${r.step === 'self' ? 'self-review' : r.step === 'approval' ? 'read and agree' : r.step}`, href: `/human-resources/reviews/${r.id}`, pdf: false })
   for (const i of imports) if (!out.some(o => o.year === i.year)) out.push({ key: `i${i.id}`, year: i.year, kind: 'imported', line: `The review from Google Drive · ${i.file_name}`, href: `/human-resources/imports/${i.id}/file`, pdf: true })
   return out.sort((a, b) => b.year - a.year)
 }

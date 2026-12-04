@@ -58,7 +58,7 @@ const badged = (people: { value: string; label: string }[]) => people.map(p => (
 const MONTH = (d: string) => new Date(`${d}T12:00:00`).toLocaleString('en-US', { month: 'long', timeZone: 'UTC' })
 
 const ROLES = [
-  { key: 'vpId', label: 'VP of Operations', what: 'Starts the reviews each November and adds their own priorities for next year. Reviews the people who report to them and approves them. Reviewed by the CISO.' },
+  { key: 'vpId', label: 'VP of Operations', what: 'Starts the reviews each November and adds their own priorities for next year. Reviews the people who report to them and sends each finished review to read and agree. Reviewed by the CISO.' },
   { key: 'cisoId', label: 'CISO', what: 'Writes the Company Priorities for next year, which every review shows. Reviews the VP of Operations and the people who report to them. Nobody reviews the CISO, who has no review of their own.' },
   { key: 'hrId', label: 'HR', what: 'Sees every review. Told when one is approved.' },
 ] as const

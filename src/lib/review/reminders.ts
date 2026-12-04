@@ -3,7 +3,9 @@
  * current and sends the reminders by email, 3 days before, the day before and
  * on the day of every due date: the CISO's and the VP of Operations'
  * priorities, each Team Leader's team priorities, each step (to whoever it
- * waits for, one part at a time with two reviewers), each goal (the end of its
+ * waits for, one part at a time with two reviewers: the reviewer to review,
+ * to book the meeting and, once it is held, to send the finished review; the
+ * person to read and agree, since 4 December 2026), each goal (the end of its
  * month), and the 6-month check-in's booking and finishing. Nothing after the
  * date. Each notice has its own key, so a second run on the same day sends
  * nothing again. Needs you shows the same rows from the state.
@@ -14,7 +16,7 @@ import {
   loadAllCheckins, loadCurrentCycle, loadCycles, loadHrSettings, loadParts, loadPriorities, loadReviews, loadRoster, nameIn, rdb, reviewToday, rosterParticipants, syncCycle,
   type Goal, type ReviewRow,
 } from './data'
-import { partsOf, partWaitsFor } from './parts'
+import { meetingHeld, partsOf, partWaitsFor } from './parts'
 import { answeredCount, loadReviewView } from './view'
 import { noticeOnce } from './notify'
 import { reviewMails } from './emails'
@@ -70,19 +72,20 @@ export async function runReviewNotices(now = new Date()): Promise<NoticeReport> 
       }
       for (const p of partsOf(r, extra)) {
         if (p.step === 'waiting' || p.step === 'approved') continue
-        // Booked: nothing to remind until the meeting is held, when the person is asked to agree.
-        if (p.step === 'meeting' && p.meetingStartsAt && !(p.meetingEndsAt && new Date(p.meetingEndsAt) <= now)) continue
+        // Booked: nothing to remind until the meeting is held, when the reviewer is asked to send the finished review.
+        const held = meetingHeld(p, now)
+        if (p.step === 'meeting' && p.meetingStartsAt && !held) continue
         const due = dueOf(p.step, p.lane, cycle)
         const n = reminderToday(due, today)
         if (n === null || !due) continue
-        const w = partWaitsFor(p, r.person_id, now)
+        const w = partWaitsFor(p, r.person_id)
         if (!w) continue
         const key = `remind:${r.id}:${p.no}:${p.step}:${due}:${n}`
-        if (p.step === 'meeting' && w === r.person_id) {
-          count(await noticeOnce(`${key}:agree`, roster, w, o => reviewMails.agree({ year: cycle.year, manager: nameIn(roster, p.reviewerId), url: url(o) })))
+        if (p.step === 'approval') {
+          count(await noticeOnce(`${key}:agree`, roster, w, o => reviewMails.agree({ year: cycle.year, manager: nameIn(roster, p.reviewerId), due, days: n, url: url(o) })))
         } else {
-          const what = p.step === 'review' ? 'review' : p.step === 'meeting' ? 'meeting' : 'approve'
-          count(await noticeOnce(key, roster, w, o => reviewMails.toReviewer({ year: cycle.year, who: nameIn(roster, r.person_id), what, due, days: n, url: url(o) })))
+          const what = p.step === 'review' ? 'review' : held ? 'send' : 'meeting'
+          count(await noticeOnce(`${key}${what === 'send' ? ':send' : ''}`, roster, w, o => reviewMails.toReviewer({ year: cycle.year, who: nameIn(roster, r.person_id), what, due, days: n, url: url(o) })))
         }
       }
     }

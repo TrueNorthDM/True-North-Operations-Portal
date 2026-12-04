@@ -1,6 +1,9 @@
 // Dates as the review screens say them (design handoff): "Mon, Nov 30",
 // "Nov 27", "Fri, Dec 18, 2026, 9:14 AM". Days are YYYY-MM-DD, instants ISO;
 // instants read in Washington time, like the rest of the portal's dates.
+// A meeting is the exception: its day and time are said in the viewer's own
+// time zone, as the Agenda says them (owner, 4 December 2026), so the callers
+// that show a meeting pass that zone.
 
 const ZONE = 'America/New_York'
 
@@ -11,14 +14,14 @@ export const fmtShort = (day: string | null | undefined) =>
   day ? new Date(`${day.slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : ''
 
 /** An instant's day in Washington, YYYY-MM-DD. */
-export const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: ZONE })
+export const dayOf = (iso: string, zone: string = ZONE) => new Date(iso).toLocaleDateString('en-CA', { timeZone: zone })
 
-export const fmtInstantDay = (iso: string | null | undefined, year = false) => (iso ? fmtDay(dayOf(iso), year) : '')
-export const fmtInstantShort = (iso: string | null | undefined) => (iso ? fmtShort(dayOf(iso)) : '')
+export const fmtInstantDay = (iso: string | null | undefined, year = false, zone: string = ZONE) => (iso ? fmtDay(dayOf(iso, zone), year) : '')
+export const fmtInstantShort = (iso: string | null | undefined, zone: string = ZONE) => (iso ? fmtShort(dayOf(iso, zone)) : '')
 
-export const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: ZONE })
+export const fmtTime = (iso: string, zone: string = ZONE) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: zone })
 
-export const fmtWhen = (iso: string | null | undefined) => (iso ? `${fmtInstantDay(iso, true)}, ${fmtTime(iso)}` : '')
+export const fmtWhen = (iso: string | null | undefined, zone: string = ZONE) => (iso ? `${fmtInstantDay(iso, true, zone)}, ${fmtTime(iso, zone)}` : '')
 
 /** "Mar 14, 2022 (4 years)". */
 export function hireLabel(day: string | null, today: string): string {

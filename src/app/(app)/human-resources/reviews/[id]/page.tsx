@@ -12,10 +12,11 @@ import { requireSurface } from '@/lib/access/resolve'
 import { loadReviewView } from '@/lib/review/view'
 import { reviewToday } from '@/lib/review/data'
 import { bookingFor } from '@/lib/review/booking'
+import { loadDirectory } from '@/lib/timeclock/clocky-context'
 import { createDrawerEvent, deleteDrawerEvent, findTimeData, updateDrawerEvent } from '@/app/(app)/agenda/drawer-actions'
 import {
-  addGoal, agreeReview, approveReview, checkinAddGoal, checkinAdjustGoal, checkinGoalDone, copyJobDescription, finishCheckin, finishReview, linkCheckin, linkMeeting,
-  markApprovedSeen, markGoal, removeGoal, removePriority, retryReviewDrive, saveAnswer, saveCheckinNote, saveGoal, saveMeetingNotes, savePriority, sendBack, submitSelf, undoCopyJob,
+  addGoal, agreeReview, checkinAddGoal, checkinAdjustGoal, checkinGoalDone, copyJobDescription, finishCheckin, finishReview, linkCheckin, linkMeeting,
+  markApprovedSeen, markGoal, removeGoal, removePriority, retryReviewDrive, returnReview, saveAnswer, saveCheckinNote, saveGoal, saveMeetingNotes, savePriority, sendBack, sendToAgree, submitSelf, undoCopyJob,
 } from '../../actions'
 
 export const dynamic = 'force-dynamic'
@@ -30,6 +31,8 @@ export default async function ReviewRoute({ params, searchParams }: { params: Pr
   const v = await loadReviewView(Number(id), ctx.viewer, ctx.roster)
   if (!v) notFound()
   const today = reviewToday()
+  // A meeting's day and time are said in the viewer's own time zone, as their Agenda says them (owner, 4 December 2026).
+  const zone = ctx.viewer.personId ? (await loadDirectory()).zoneOf(ctx.viewer.personId) : undefined
   // The reviewer's own part at the meeting step; the other reviewer is invited too while theirs waits for one.
   const mp = v.parts.find(p => p.mine)
   const other = v.parts.find(p => p !== mp && p.step === 'meeting' && !p.meeting.startsAt && p.reviewer.id)
@@ -37,7 +40,7 @@ export default async function ReviewRoute({ params, searchParams }: { params: Pr
     ? await bookingFor(ctx.access, {
       personId: v.person.id, today, title: `${v.year} review: ${v.person.name}`, others: other ? [other.reviewer.id!] : [],
       note: `Booked from ${v.person.name}'s ${v.year} review, so it is already filled in. Once it is saved, the meeting shows on the review, on both Agendas and on both Google Calendars.`,
-      description: `Your ${v.year} annual performance review. We go through your self-review, your goals for ${v.year + 1} and my feedback, and agree the goals. Before we meet: open your review in Human Resources and read my feedback.`,
+      description: `Your ${v.year} annual performance review. We go through your self-review, your goals for ${v.year + 1} and my feedback, and agree the goals. Before we meet: open your review in Human Resources and read my feedback. We can both write notes there; after the meeting I send you the finished review to read and agree.`,
     })
     : null
   // The 6-month check-in's booking, for the reviewer whose part has none yet (the other reviewer invited too).
@@ -54,9 +57,9 @@ export default async function ReviewRoute({ params, searchParams }: { params: Pr
   return (
     <div className="flex flex-col gap-4">
       <Breadcrumb parents={mine ? ['/human-resources'] : ['/human-resources', '/human-resources/reviews']} now={mine ? `Your ${v.year} review` : v.person.name} />
-      <ReviewPage v={v} today={today} booking={booking} showApproved={showApproved} checkinBooking={checkinBooking} openCheckin={sp.tab === 'checkin'}
+      <ReviewPage v={v} today={today} zone={zone} booking={booking} showApproved={showApproved} checkinBooking={checkinBooking} openCheckin={sp.tab === 'checkin'}
         drawerApi={booking || checkinBooking ? { create: createDrawerEvent, update: updateDrawerEvent, remove: deleteDrawerEvent, findTime: findTimeData } : null}
-        api={{ saveAnswer, copyJobDescription, undoCopyJob, addGoal, saveGoal, removeGoal, markGoal, submitSelf, sendBack, finishReview, linkMeeting, saveMeetingNotes, agreeReview, approveReview, retryReviewDrive, markApprovedSeen, savePriority, removePriority, checkinGoalDone, checkinAdjustGoal, checkinAddGoal, saveCheckinNote, linkCheckin, finishCheckin }} />
+        api={{ saveAnswer, copyJobDescription, undoCopyJob, addGoal, saveGoal, removeGoal, markGoal, submitSelf, sendBack, finishReview, linkMeeting, saveMeetingNotes, sendToAgree, agreeReview, returnReview, retryReviewDrive, markApprovedSeen, savePriority, removePriority, checkinGoalDone, checkinAdjustGoal, checkinAddGoal, saveCheckinNote, linkCheckin, finishCheckin }} />
     </div>
   )
 }

@@ -18,7 +18,7 @@ import { partsOf, partWaitsFor } from '@/lib/review/parts'
 import { PLAN, planFrom, type DateKey } from '@/lib/review/schedule'
 import { loadCheckinProgress, loadProgress } from '@/lib/review/progress-data'
 import { fmtDay } from '@/lib/review/format'
-import { approveAll, moveDatesUp, remindNow, remindPeople, saveReviewDates, startCheckin, startCycle } from '../actions'
+import { moveDatesUp, remindNow, remindPeople, saveReviewDates, startCheckin, startCycle } from '../actions'
 import { Tabs } from '@/components/ui/Tabs'
 import { hrTabs } from '@/lib/review/hr-tabs'
 import { loadHistory, loadTeamGoals } from '@/lib/review/mine'
@@ -28,7 +28,7 @@ export const metadata: Metadata = { title: 'Reviews' }
 
 const WHO: Record<DateKey, string> = {
   company_due: 'CISO', vp_due: 'VP of Operations', self_due: 'Everyone; Team Leaders write their team\'s priorities first', review_due: 'VP for the Team Leaders, Team Leaders for their members',
-  leaders_meeting_due: 'VP and each Team Leader', meeting_due: 'Each Team Leader and their members', leaders_approval_due: 'VP of Operations', approval_due: 'Team Leaders',
+  leaders_meeting_due: 'VP of Operations', meeting_due: 'Team Leaders', leaders_approval_due: 'Team Leaders and everyone with no Team Leader', approval_due: 'Team members',
 }
 
 export default async function ReviewsRoute({ searchParams }: { searchParams: Promise<{ year?: string; start?: string; checkin?: string }> }) {
@@ -54,7 +54,7 @@ export default async function ReviewsRoute({ searchParams }: { searchParams: Pro
   const me = viewer.personId
   const [history, team] = await Promise.all([me ? loadHistory(me, roster) : [], viewer.reports.size ? loadTeamGoals(viewer, roster, today) : []])
   const tabs = <Tabs label="Human Resources" value="all" items={hrTabs({ first: !history.some(h => h.kind === 'approved') && !team.length, team: viewer.reports.size > 0, all: true })} />
-  const none = { kickoff: null, progress: null, dates: null, approvals: null }
+  const none = { kickoff: null, progress: null, dates: null }
 
   if (!year) {
     if (!viewer.seesAll) redirect(await previewHref('/human-resources'))
@@ -89,7 +89,7 @@ export default async function ReviewsRoute({ searchParams }: { searchParams: Pro
     const due = r.step === 'self' ? dueOf('self', r.phase, cycle) : low ? dueOf(low.step, low.lane, cycle) : null
     const role = r.person_id === settings.vpId ? `VP of Operations${settings.cisoId ? `, with ${nameIn(roster, settings.cisoId)}` : ''}` : r.person_id === settings.cisoId ? 'CISO' : null
     const waits = r.step === 'self' ? nameIn(roster, r.person_id) : r.step === 'approved' ? '' : open.map(x => {
-      const w = partWaitsFor(x, r.person_id, now)
+      const w = partWaitsFor(x, r.person_id)
       if (x.step === 'meeting' && !x.meetingStartsAt) return `${nameIn(roster, x.reviewerId)}, to book`
       if (x.step === 'meeting' && x.meetingStartsAt && !(x.meetingEndsAt && new Date(x.meetingEndsAt) <= now)) return `Booked for ${fmtDay(x.meetingStartsAt.slice(0, 10))}`
       return w ? nameIn(roster, w) : ''
@@ -97,7 +97,7 @@ export default async function ReviewsRoute({ searchParams }: { searchParams: Pro
     const late = !!due && today > due && r.step !== 'approved'
     // "Waiting on me" (owner, 4 December 2026): the viewer's own self-review, or a part waiting on them.
     const me = viewer.personId
-    const waitsMe = !!me && (r.step === 'self' ? r.person_id === me : r.step !== 'approved' && open.some(x => partWaitsFor(x, r.person_id, now) === me))
+    const waitsMe = !!me && (r.step === 'self' ? r.person_id === me : r.step !== 'approved' && open.some(x => partWaitsFor(x, r.person_id) === me))
     return {
       waitsMe,
       id: r.id, personId: r.person_id, name: p?.name ?? 'Someone', sub: role ?? p?.title ?? '', team: r.team_id ? roster.teams.get(r.team_id)?.name ?? '' : 'No team',
@@ -137,9 +137,6 @@ export default async function ReviewsRoute({ searchParams }: { searchParams: Pro
   const progress = cycle.started_at && sees ? await loadProgress(cycle, roster, settings, now) : null
   const canDates = cycle.started_at && (viewer.isVp || viewer.isHr || access.can('cs-hr-edit'))
   const dates: DateRow[] | null = canDates ? PLAN.map(p => ({ key: p.key, label: p.label, value: (cycle as unknown as Record<string, string | null>)[p.key] ?? null })) : null
-  // "Approve all": the parts waiting for the viewer's approval.
-  const mineToApprove = me ? reviews.filter(r => partsOf(r, extra).some(p => p.reviewerId === me && p.step === 'approval')) : []
-  const approvals = mineToApprove.length ? { ids: mineToApprove.map(r => r.id), names: mineToApprove.map(r => nameIn(roster, r.person_id)).sort() } : null
 
   // The 6-month check-in: the VP may start it from six months after the kickoff; its progress once started.
   const ckCanStart = !!cycle.started_at && !cycle.checkin_started_at && !!cycle.checkins_by && today >= cycle.checkins_by && (viewer.isVp || access.isSuperAdmin)
@@ -151,8 +148,8 @@ export default async function ReviewsRoute({ searchParams }: { searchParams: Pro
     <div className="flex flex-col gap-4">
       {crumbs}
       <ReviewList year={year} years={years} intro={intro} rows={cycle.started_at ? rows : []} imports={null} canPriorities={viewer.leads || viewer.seesAll}
-        kickoff={kickoff} progress={progress} dates={dates} approvals={approvals} openStart={sp.start === '1'} checkin={checkin} openCheckin={sp.checkin === '1'}
-        me={viewer.personId} api={{ startCycle, moveDatesUp, saveReviewDates, approveAll, remindNow, remindPeople, startCheckin }} tabs={tabs} />
+        kickoff={kickoff} progress={progress} dates={dates} openStart={sp.start === '1'} checkin={checkin} openCheckin={sp.checkin === '1'}
+        me={viewer.personId} api={{ startCycle, moveDatesUp, saveReviewDates, remindNow, remindPeople, startCheckin }} tabs={tabs} />
     </div>
   )
 }

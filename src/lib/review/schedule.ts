@@ -5,10 +5,14 @@
  * Every due date comes from the kickoff day. With the kickoff on the second
  * Monday of November, everything is approved by mid-December:
  *
- *   K+2   the CISO's Company Priorities        K+25  leaders: meeting, read and agreed
- *   K+4   the VP of Operations' priorities     K+30  teams: meeting, read and agreed
- *   K+11  everyone's self-review               K+32  leaders: approval
- *   K+16  reviews written, meetings booked     K+36  teams: approval
+ *   K+2   the CISO's Company Priorities        K+25  leaders: meeting held, final remarks sent
+ *   K+4   the VP of Operations' priorities     K+30  teams: meeting held, final remarks sent
+ *   K+11  everyone's self-review               K+32  leaders: read and agreed (approved)
+ *   K+16  reviews written, meetings booked     K+36  teams: read and agreed (approved)
+ *
+ * The last four changed on 4 December 2026: the reviewer sends the finished
+ * review by the meeting date, and the person's agreement approves it by what
+ * was the approval date (the columns keep their names).
  *
  * A date that lands on a weekend moves to the Monday after. The 6-month
  * check-in comes six calendar months after the kickoff.
@@ -27,10 +31,10 @@ export const PLAN: readonly { key: DateKey; days: number; label: string }[] = [
   { key: 'vp_due', days: 4, label: "VP of Operations' priorities" },
   { key: 'self_due', days: 11, label: 'Self-review' },
   { key: 'review_due', days: 16, label: 'Review written and meeting booked' },
-  { key: 'leaders_meeting_due', days: 25, label: 'Leaders: meeting, read and agreed' },
-  { key: 'meeting_due', days: 30, label: 'Teams: meeting, read and agreed' },
-  { key: 'leaders_approval_due', days: 32, label: 'Leaders: approval' },
-  { key: 'approval_due', days: 36, label: 'Teams: approval' },
+  { key: 'leaders_meeting_due', days: 25, label: 'Leaders: meeting held and final remarks sent' },
+  { key: 'meeting_due', days: 30, label: 'Teams: meeting held and final remarks sent' },
+  { key: 'leaders_approval_due', days: 32, label: 'Leaders: read and agreed' },
+  { key: 'approval_due', days: 36, label: 'Teams: read and agreed' },
 ]
 
 export type Plan = Record<DateKey, string>

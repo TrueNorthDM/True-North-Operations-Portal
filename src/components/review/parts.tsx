@@ -83,7 +83,8 @@ export function useAutosave(initial: string, save: (v: string) => Promise<Res>, 
   }
   // Leaving with a save still waiting (a section hidden, another page): it is saved, not dropped.
   useEffect(() => () => { if (timer.current) void flush(current.current) }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  return { value, change, blur: () => void flush(value) }
+  // flush: for a Done button that reads the page again once what was typed is saved.
+  return { value, change, blur: () => void flush(value), flush: () => flush(current.current) }
 }
 
 export function QuestionField({ label, hint, initial, editable, copied, save, onSaved, onError, rows = 3 }: {

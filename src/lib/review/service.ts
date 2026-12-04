@@ -9,10 +9,10 @@ import { printSheet } from '@/lib/pdf/sheet-pdf'
 import { printPass, PRINT_HEADER } from '@/lib/drive/print-token'
 import { selfOrigin } from '@/lib/drive/copies'
 import { pdfName, dueOf } from './rules'
-import { loadHrSettings, loadReview, loadRoster, nameIn, rdb, type Cycle, type HrSettings, type Roster } from './data'
+import { loadHrSettings, loadParts, loadReview, loadRoster, nameIn, rdb, type Cycle, type HrSettings, type Roster } from './data'
 import { reviewPdfPath, storePdf, storedPdf, writeApprovedPdf } from './drive'
 import { firstName, noticeOnce } from './notify'
-import { reviewMails } from './emails'
+import { listOf, reviewMails } from './emails'
 
 const LETTER = { width: 816, landscape: false, allPages: true, letter: true, running: true }
 
@@ -28,7 +28,7 @@ async function cycleOf(cycleId: number): Promise<Cycle | null> {
   return (await rdb().from('review_cycles').select('*').eq('id', cycleId).maybeSingle()).data as Cycle | null
 }
 
-/** After approval: make and keep the PDF, copy it to Drive, tell the person and HR. Never throws. */
+/** After approval (the person read and agreed to every part): make and keep the PDF, copy it to Drive, tell the person and HR. Never throws. */
 export async function approveReviewWork(id: number, roster: Roster, settings: HrSettings): Promise<void> {
   try {
     const r = await loadReview(id)
@@ -46,10 +46,12 @@ export async function approveReviewWork(id: number, roster: Roster, settings: Hr
       await rdb().from('reviews').update({ pdf_name: name, drive_status: 'failed', drive_error: 'The PDF could not be made. Try again.' }).eq('id', id)
     }
     await copyReviewToDrive(id)
-    const by = nameIn(roster, r.approved_by)
+    // The person's agreement approves the review (owner, 4 December 2026): only an approval by hand names who.
+    const by = r.approved_by && r.approved_by !== r.person_id ? nameIn(roster, r.approved_by) : null
+    const reviewers = listOf([r.reviewer_id, ...(await loadParts([id])).map(x => x.reviewer_id)].map(x => nameIn(roster, x)).filter(Boolean))
     await noticeOnce(`review:${id}:approved:person`, roster, r.person_id, o => reviewMails.approved({ year: cycle.year, who: nameIn(roster, r.person_id), by, url: `${o}/human-resources/reviews/${id}`, toHr: false }))
     if (settings.hrId && settings.hrId !== r.person_id) {
-      await noticeOnce(`review:${id}:approved:hr`, roster, settings.hrId, o => reviewMails.approved({ year: cycle.year, who: nameIn(roster, r.person_id), by, url: `${o}/human-resources/reviews/${id}`, toHr: true }))
+      await noticeOnce(`review:${id}:approved:hr`, roster, settings.hrId, o => reviewMails.approved({ year: cycle.year, who: nameIn(roster, r.person_id), by, reviewers, url: `${o}/human-resources/reviews/${id}`, toHr: true }))
     }
   } catch (e) {
     console.error('[review] approve work:', e instanceof Error ? e.message : e)

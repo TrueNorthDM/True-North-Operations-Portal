@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { everyPartApproved, firstPartStep, partBack, partsOf, partWaitsFor, type PartRow } from './parts'
+import { everyPartApproved, firstPartStep, meetingHeld, partBack, partsOf, partWaitsFor, type PartRow } from './parts'
 
 const review = (over: Partial<Parameters<typeof partsOf>[0]> = {}) => ({
   id: 1, person_id: 'kathleen', reviewer_id: 'arnaldo', phase: 1 as const, step: 'review' as const,
@@ -30,13 +30,39 @@ describe('the parts of a review', () => {
     const all = partsOf(review({ step: 'approval', approved_at: '2026-12-10T15:00:00Z' }), [second({ step: 'approved' })])
     expect(everyPartApproved(all)).toBe(true)
   })
-  it('waits for the reviewer, then for the person after the meeting', () => {
-    const now = new Date('2026-12-04T16:00:00Z')
+  // Owner, 4 December 2026: the reviewer sends the finished review after the meeting; the person reads and agrees.
+  it('waits for the reviewer through the meeting, even once it is over, then for the person to read and agree', () => {
     const p = partsOf(review({ step: 'meeting', meeting_starts_at: '2026-12-04T15:00:00Z', meeting_ends_at: '2026-12-04T15:45:00Z' }), [])[0]
-    expect(partWaitsFor(p, 'kathleen', now)).toBe('kathleen')
-    expect(partWaitsFor({ ...p, meetingEndsAt: '2026-12-05T15:45:00Z' }, 'kathleen', now)).toBe('arnaldo')
-    expect(partWaitsFor({ ...p, step: 'approval' }, 'kathleen', now)).toBe('arnaldo')
-    expect(partWaitsFor({ ...p, step: 'approved' }, 'kathleen', now)).toBeNull()
+    expect(partWaitsFor({ ...p, step: 'waiting' }, 'kathleen')).toBeNull()
+    expect(partWaitsFor({ ...p, step: 'review' }, 'kathleen')).toBe('arnaldo')
+    expect(partWaitsFor(p, 'kathleen')).toBe('arnaldo')
+    expect(partWaitsFor({ ...p, step: 'approval' }, 'kathleen')).toBe('kathleen')
+    expect(partWaitsFor({ ...p, step: 'approved' }, 'kathleen')).toBeNull()
+  })
+  it('lets the reviewer send only once the meeting is over', () => {
+    const p = partsOf(review({ step: 'meeting', meeting_starts_at: '2026-12-04T15:00:00Z', meeting_ends_at: '2026-12-04T15:45:00Z' }), [])[0]
+    expect(meetingHeld(p, new Date('2026-12-04T15:30:00Z'))).toBe(false)
+    expect(meetingHeld(p, new Date('2026-12-04T15:45:00Z'))).toBe(true)
+    expect(meetingHeld({ meetingEndsAt: null }, new Date('2026-12-04T16:00:00Z'))).toBe(false)
+  })
+  it('keeps each side\'s meeting notes and when the finished review was sent, on both parts', () => {
+    const parts = partsOf(
+      review({ step: 'approval', meeting_notes: 'Mine', person_notes: 'Hers', final_sent_at: '2026-12-05T15:00:00Z' }),
+      [second({ step: 'meeting', meeting_notes: 'SEO notes', person_notes: 'Her SEO notes' })],
+    )
+    expect(parts.map(p => [p.meetingNotes, p.personNotes, p.finalSentAt])).toEqual([['Mine', 'Hers', '2026-12-05T15:00:00Z'], ['SEO notes', 'Her SEO notes', null]])
+    // A row from before migration 174 has neither column.
+    expect(partsOf(review(), [])[0]).toMatchObject({ personNotes: '', finalSentAt: null })
+  })
+  it('with two reviewers, is approved only when the person has agreed to both parts', () => {
+    const agreed = '2026-12-10T15:00:00Z'
+    // The person agreed to the first part (its approval is stamped) while the second is still with them.
+    const one = partsOf(review({ step: 'approval', agreed_at: agreed, approved_at: agreed }), [second({ step: 'approval', final_sent_at: '2026-12-09T15:00:00Z' })])
+    expect(one.map(p => p.step)).toEqual(['approved', 'approval'])
+    expect(everyPartApproved(one)).toBe(false)
+    expect(one.map(p => partWaitsFor(p, 'kathleen'))).toEqual([null, 'kathleen'])
+    const both = partsOf(review({ step: 'approval', agreed_at: agreed, approved_at: agreed }), [second({ step: 'approved', agreed_at: agreed, approved_at: agreed })])
+    expect(everyPartApproved(both)).toBe(true)
   })
   it('goes back one step, from the review to the self-review', () => {
     expect(partBack('review')).toBe('self')

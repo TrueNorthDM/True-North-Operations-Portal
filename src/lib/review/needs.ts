@@ -9,16 +9,22 @@
  *                      check-in (six months after the kickoff);
  *   CISO               the Company Priorities;
  *   a Team Leader      their team's priorities, first in their self-review;
- *   the person         the self-review, read and agree, "approved" (until they
- *                      read the window), the check-in;
- *   each reviewer      review and book, the meeting, approve, the check-in.
+ *   the person         the self-review, read and agree (once the reviewer sent
+ *                      the finished review), "approved" (until they read the
+ *                      window), the check-in;
+ *   each reviewer      review and book, the meeting, send the finished review
+ *                      to read and agree, the check-in.
+ *
+ * Nobody approves by hand since 4 December 2026: the person's agreement
+ * approves the review.
  */
 
 import type { HomeRow } from '@/lib/home/needs-you-model'
 import { dueOnDay } from '@/lib/home/needs-you-model'
 import { dayDiff, dueOf, dueWords, monthEnd } from './rules'
 import { kickoffRowShows } from './schedule'
-import { partsOf, partWaitsFor } from './parts'
+import { meetingHeld, partsOf, partWaitsFor } from './parts'
+import { loadDirectory } from '@/lib/timeclock/clocky-context'
 import { fmtDay, fmtInstantDay } from './format'
 import {
   defaultYear, loadAllCheckins, loadCurrentCycle, loadCycles, loadHrSettings, loadParts, loadPriorities, loadReviews, loadRoster, nameIn, rdb,
@@ -37,6 +43,8 @@ export async function reviewNeedsRows(access: { personId: string | null; isSuper
   if (!me) return []
   const out: HomeRow[] = []
   const [settings, roster] = await Promise.all([loadHrSettings(), loadRoster()])
+  // A meeting's day is said in the viewer's own time zone, as their Agenda says it.
+  const zone = (await loadDirectory()).zoneOf(me)
   const people = rosterParticipants(roster, settings)
   const viewer = viewerOf(access, settings, people)
   const cycle = await loadCurrentCycle()
@@ -76,9 +84,9 @@ export async function reviewNeedsRows(access: { personId: string | null; isSuper
           out.push(row(`${r.id}:self`, r.sent_back_at ? 'Your self-review came back' : 'Write your self-review', r.sent_back_at ? `${nameIn(roster, r.sent_back_by)} sent it back with a reason` : dueSub('Due', due, today) || `Your ${cycle.year} review`, due ? dueOnDay(due, today) : null, href, 'Open'))
         }
         for (const p of parts) {
-          if (partWaitsFor(p, me, now) === me && p.step === 'meeting') {
-            out.push(row(`${r.id}:agree:${p.no}`, 'Read and agree your review', `The meeting with ${nameIn(roster, p.reviewerId)} is done`, dueOnDay(today, today), href, 'Read and agree'))
-          }
+          if (p.step !== 'approval') continue
+          const due = dueOf('approval', p.lane, cycle)
+          out.push(row(`${r.id}:agree:${p.no}`, 'Read and agree your review', [`${nameIn(roster, p.reviewerId)} sent you the finished review`, dueSub('Due', due, today)].filter(Boolean).join(' · '), due ? dueOnDay(due, today) : dueOnDay(today, today), href, 'Read and agree'))
         }
         if (r.step === 'approved' && !r.approved_seen_at) {
           out.push(row(`${r.id}:approved`, `Your ${cycle.year} review is approved`, 'Your goals are recorded on your profile', null, `${href}?approved=1`, 'See my review'))
@@ -87,14 +95,15 @@ export async function reviewNeedsRows(access: { personId: string | null; isSuper
       }
       for (const p of parts) {
         if (p.reviewerId !== me || p.step === 'waiting' || p.step === 'approved') continue
-        if (partWaitsFor(p, r.person_id, now) !== me) continue
+        if (partWaitsFor(p, r.person_id) !== me) continue
         const due = dueOf(p.step, p.lane, cycle)
         const d = due ? dueOnDay(due, today) : null
         const area = parts.length > 1 && p.area ? ` (${p.area})` : ''
         if (p.step === 'review') out.push(row(`${r.id}:review:${p.no}`, `Review ${who}${area} and book the meeting`, dueSub('Due', due, today) || 'Their self-review is in', d, href, 'Review'))
-        else if (p.step === 'meeting' && p.meetingStartsAt) out.push(row(`${r.id}:meeting:${p.no}`, `Meeting with ${who}${area}`, `Booked for ${fmtInstantDay(p.meetingStartsAt)} · write the notes after it`, null, href, 'Open'))
+        // The meeting is over: the final remarks go in the notes, and the finished review goes to the person.
+        else if (p.step === 'meeting' && meetingHeld(p, now)) out.push(row(`${r.id}:send:${p.no}`, `Send ${who}'s review to read and agree${area}`, ['Add your final remarks to your meeting notes first', dueSub('By', due, today)].filter(Boolean).join(' · '), d, href, 'Open'))
+        else if (p.step === 'meeting' && p.meetingStartsAt) out.push(row(`${r.id}:meeting:${p.no}`, `Meeting with ${who}${area}`, `Booked for ${fmtInstantDay(p.meetingStartsAt, false, zone)} · you both write notes`, null, href, 'Open'))
         else if (p.step === 'meeting') out.push(row(`${r.id}:meeting:${p.no}`, `Book the meeting with ${who}${area}`, dueSub('By', due, today) || `${cycle.year} review`, d, href, 'Book'))
-        else if (p.step === 'approval') out.push(row(`${r.id}:approve:${p.no}`, `Final remarks and approval: ${who}${area}`, dueSub('By', due, today) || `${who} read and agreed`, d, href, 'Approve'))
       }
     }
 

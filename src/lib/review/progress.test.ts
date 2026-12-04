@@ -4,7 +4,7 @@ import { planFrom } from './schedule'
 import type { Part } from './parts'
 
 const part = (no: 0 | 1, reviewer: string, lane: 1 | 2, step: Part['step'], meeting: string | null = null): Part & { reviewerName: string } => ({
-  no, reviewerId: reviewer, reviewerName: reviewer, area: '', lane, step, reviewSentAt: null, meetingEventId: null, meetingStartsAt: meeting, meetingEndsAt: null, meetingNotes: '',
+  no, reviewerId: reviewer, reviewerName: reviewer, area: '', lane, step, reviewSentAt: null, meetingEventId: null, meetingStartsAt: meeting, meetingEndsAt: null, meetingNotes: '', personNotes: '', finalSentAt: null,
   agreedAt: null, approvedAt: null, approvedBy: null, sentBack: null,
 })
 const base = (today: string, over: Partial<ProgressInput> = {}): ProgressInput => ({
@@ -65,6 +65,41 @@ describe('who is behind each step (owner, 4 December 2026)', () => {
     expect(row('self').items.find(x => x.personId === 'amy')?.to).toBe('amy')
     expect(row('review').items.find(x => x.personId === 'kathleen' && x.part === 1)?.to).toBe('Jeannette')
     expect(row('review').items.find(x => x.personId === 'amy')?.to).toBeNull()
+  })
+})
+
+describe('the last steps: sent to read and agree, then agreed (owner, 4 December 2026)', () => {
+  const reviews: ProgressInput['reviews'] = [
+    // Held yesterday, the final remarks not sent yet: it waits on the reviewer.
+    { id: 1, personId: 'amy', name: 'Amy', step: 'meeting', selfSentAt: '2026-11-15T00:00:00Z', parts: [{ ...part(0, 'Lead', 2, 'meeting', '2026-12-07T15:00:00Z'), meetingEndsAt: '2026-12-07T15:45:00Z' }] },
+    // Sent to the person: the reviewer's step is done, the person's is not.
+    { id: 2, personId: 'bob', name: 'Bob', step: 'approval', selfSentAt: '2026-11-15T00:00:00Z', parts: [{ ...part(0, 'Lead', 2, 'approval', '2026-12-04T15:00:00Z'), finalSentAt: '2026-12-05T15:00:00Z' }] },
+    // Agreed, which approved it.
+    { id: 3, personId: 'cat', name: 'Cat', step: 'approved', selfSentAt: '2026-11-15T00:00:00Z', parts: [{ ...part(0, 'Lead', 2, 'approved', '2026-12-03T15:00:00Z'), agreedAt: '2026-12-06T15:00:00Z', approvedAt: '2026-12-06T15:00:00Z' }] },
+    // Two reviewers: one part agreed, the other still at the meeting.
+    { id: 4, personId: 'kathleen', name: 'Kathleen', step: 'meeting', selfSentAt: '2026-11-15T00:00:00Z', parts: [{ ...part(0, 'Arnaldo', 1, 'approved', '2026-12-01T15:00:00Z'), approvedAt: '2026-12-02T15:00:00Z' }, part(1, 'Jeannette', 2, 'meeting', '2026-12-20T15:00:00Z')] },
+  ]
+  const p = computeProgress(base('2026-12-08', { reviews, leaders: [] }))
+  const row = (k: string) => p.rows.find(r => r.key === k)!
+  it('names the steps by what is done in them, with nobody approving', () => {
+    expect(p.rows.map(r => r.label).slice(-4)).toEqual([
+      'Leaders: meeting held and final remarks sent', 'Teams: meeting held and final remarks sent', 'Leaders: read and agreed', 'Teams: read and agreed',
+    ])
+    expect(p.rows.some(r => /approv/i.test(r.label))).toBe(false)
+    expect([row('meet2').byReviewer, row('appr2').byReviewer]).toEqual([true, undefined])
+  })
+  it('counts a part as sent once it is with the person, and as agreed once approved', () => {
+    expect([row('meet2').done, row('meet2').total]).toEqual([2, 4])
+    expect([row('appr2').done, row('appr2').total]).toEqual([1, 4])
+    expect([row('meet1').done, row('appr1').done, row('appr1').total]).toEqual([1, 1, 1])
+  })
+  it('waits on the reviewer until it is sent, then on the person', () => {
+    const item = (k: string, id: string) => row(k).items.find(x => x.personId === id)!
+    expect(item('meet2', 'amy')).toMatchObject({ where: 'Met, final remarks to send', to: 'Lead', done: false })
+    expect(item('meet2', 'kathleen')).toMatchObject({ where: 'Meeting booked for 2026-12-20', to: 'Jeannette' })
+    expect(item('meet2', 'bob')).toMatchObject({ done: true, to: null })
+    expect(item('appr2', 'bob')).toMatchObject({ where: 'Sent, waiting to read and agree', to: 'bob', done: false })
+    expect(item('appr2', 'cat')).toMatchObject({ done: true, to: null })
   })
 })
 

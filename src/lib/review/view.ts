@@ -27,6 +27,8 @@ export interface GoalView {
   status: GoalStatus; result: GoalResult | null; resultComment: string; fromLastReview: boolean
   /** With two reviewers: the part (reviewer) it is for. */
   part: PartNo | null
+  /** Adjusted or added at the 6-month check-in, and by whom; null for a goal as the annual review left it. */
+  checkin: { change: 'adjusted' | 'added'; by: string } | null
 }
 export interface TeamBlock { teamId: string; teamName: string; state: TeamPriorityState['state']; reason: string | null; sentAt: string | null; priorities: { id: number; title: string; body: string; supportsId: number | null }[] }
 
@@ -44,8 +46,14 @@ export interface PartView {
   mine: boolean
   /** The reviewer's answers (the Manager's Feedback). */
   answers: Record<string, { body: string; copied: boolean }>
-  dates: { reviewSent: string | null; agreed: string | null; approved: string | null; approvedBy: string | null }
-  meeting: { eventId: string | null; startsAt: string | null; endsAt: string | null; notes: string; held: boolean; how: 'online' | 'in_person' | null; place: string | null }
+  /**
+   * finalSent: the reviewer sent the finished review to read and agree (owner, 4 December 2026). approvedBy is
+   * a name only on a review a reviewer approved by hand (before that change); since then the person's
+   * agreement approves it and approvedBy is null.
+   */
+  dates: { reviewSent: string | null; finalSent: string | null; agreed: string | null; approved: string | null; approvedBy: string | null }
+  /** notes are the reviewer's; personNotes the person's own (each edits only theirs, both read both). */
+  meeting: { eventId: string | null; startsAt: string | null; endsAt: string | null; notes: string; personNotes: string; held: boolean; how: 'online' | 'in_person' | null; place: string | null }
   sentBack: { at: string; by: string; reason: string; from: string | null } | null
 }
 
@@ -81,8 +89,8 @@ export interface ReviewView {
   hr: string | null; driveFolder: string | null
   lastImport: (ImportRow & { url: string }) | null
   canCopyJob: boolean
-  dates: { selfSent: string | null; reviewSent: string | null; agreed: string | null; approved: string | null; approvedBy: string | null; opened: string | null }
-  meeting: { eventId: string | null; startsAt: string | null; endsAt: string | null; notes: string; held: boolean
+  dates: { selfSent: string | null; reviewSent: string | null; finalSent: string | null; agreed: string | null; approved: string | null; approvedBy: string | null; opened: string | null }
+  meeting: { eventId: string | null; startsAt: string | null; endsAt: string | null; notes: string; personNotes: string; held: boolean
     /** From the Agenda event: online (Google Meet) or in person, and where. */
     how: 'online' | 'in_person' | null; place: string | null }
   sentBack: { at: string; by: string; reason: string; from: string | null } | null
@@ -97,6 +105,7 @@ const tidy = (g: Goal, n: number, pri: Map<number, string>, roster: Roster, from
   addedByReviewer: g.added_by_reviewer, addedByName: g.added_by_reviewer ? nameIn(roster, g.added_by) : null,
   changedByName: g.changed_by ? nameIn(roster, g.changed_by) : null, original: g.original,
   status: g.status, result: g.result, resultComment: g.result_comment, fromLastReview: fromLast, part: g.part ?? null,
+  checkin: g.checkin_change ? { change: g.checkin_change, by: nameIn(roster, g.checkin_by ?? g.changed_by ?? g.added_by) } : null,
 })
 
 const eventPlace = async (id: string | null) => id ? (await rdb().from('agenda_events').select('how, place').eq('id', id).maybeSingle()).data as { how: string | null; place: string | null } | null : null
@@ -160,6 +169,8 @@ export async function loadReviewView(id: number, viewer: ReviewViewer | 'server'
   const held = !!r.meeting_ends_at && new Date(r.meeting_ends_at) <= now
   const ev = await eventPlace(r.meeting_event_id)
   const mgr = managerKeys(templateFor(cycle.year))
+  // Since 4 December 2026 the person's agreement approves the review: only an approval by hand has a name.
+  const approver = (by: string | null) => (by && by !== r.person_id ? nameIn(roster, by) : null)
   const partViews: PartView[] = await Promise.all(rawParts.map(async x => {
     const pe = x.no === 0 ? ev : await eventPlace(x.meetingEventId)
     const src = x.no === 0 ? answers : answers1
@@ -168,11 +179,11 @@ export async function loadReviewView(id: number, viewer: ReviewViewer | 'server'
     return {
       no: x.no, reviewer: { id: x.reviewerId, name: nameIn(roster, x.reviewerId) || 'Nobody yet' }, area: x.area, lane: x.lane, step: x.step,
       due: dueOf(x.step === 'waiting' ? 'self' : x.step, x.lane, cycle),
-      waitsFor: x.step === 'waiting' ? (r.step === 'self' ? r.person_id : null) : partWaitsFor(x, r.person_id, now),
+      waitsFor: x.step === 'waiting' ? (r.step === 'self' ? r.person_id : null) : partWaitsFor(x, r.person_id),
       mine: !!me && x.reviewerId === me,
       answers: ans,
-      dates: { reviewSent: x.reviewSentAt, agreed: x.agreedAt, approved: x.approvedAt, approvedBy: x.approvedBy ? nameIn(roster, x.approvedBy) : null },
-      meeting: { eventId: x.meetingEventId, startsAt: x.meetingStartsAt, endsAt: x.meetingEndsAt, notes: x.meetingNotes, held: !!x.meetingEndsAt && new Date(x.meetingEndsAt) <= now,
+      dates: { reviewSent: x.reviewSentAt, finalSent: x.finalSentAt, agreed: x.agreedAt, approved: x.approvedAt, approvedBy: approver(x.approvedBy) },
+      meeting: { eventId: x.meetingEventId, startsAt: x.meetingStartsAt, endsAt: x.meetingEndsAt, notes: x.meetingNotes, personNotes: x.personNotes, held: !!x.meetingEndsAt && new Date(x.meetingEndsAt) <= now,
         how: pe?.how === 'online' || pe?.how === 'in_person' ? pe.how : null, place: pe?.place ?? null },
       sentBack: x.sentBack ? { at: x.sentBack.at, by: nameIn(roster, x.sentBack.by), reason: x.sentBack.reason, from: x.sentBack.from } : null,
     }
@@ -210,8 +221,8 @@ export async function loadReviewView(id: number, viewer: ReviewViewer | 'server'
     approvers: teamBlocks.length ? await loadHrSettings().then(h => [h.vpId, h.cisoId].filter((x): x is string => !!x && x !== r.person_id).map(x => nameIn(roster, x))) : [],
     lastImport: lastImport ? { ...lastImport, url: `/human-resources/imports/${lastImport.id}/file` } : null,
     canCopyJob: !!prev || !!lastImport?.found && Object.values(lastImport.found.job ?? {}).some(Boolean),
-    dates: { selfSent: r.self_sent_at, reviewSent: r.review_sent_at, agreed: r.agreed_at, approved: r.approved_at, approvedBy: r.approved_by ? nameIn(roster, r.approved_by) : null, opened: r.opened_at },
-    meeting: { eventId: r.meeting_event_id, startsAt: r.meeting_starts_at, endsAt: r.meeting_ends_at, notes: r.meeting_notes, held, how: ev?.how === 'online' || ev?.how === 'in_person' ? ev.how : null, place: ev?.place ?? null },
+    dates: { selfSent: r.self_sent_at, reviewSent: r.review_sent_at, finalSent: r.final_sent_at ?? null, agreed: r.agreed_at, approved: r.approved_at, approvedBy: approver(r.approved_by), opened: r.opened_at },
+    meeting: { eventId: r.meeting_event_id, startsAt: r.meeting_starts_at, endsAt: r.meeting_ends_at, notes: r.meeting_notes, personNotes: r.person_notes ?? '', held, how: ev?.how === 'online' || ev?.how === 'in_person' ? ev.how : null, place: ev?.place ?? null },
     sentBack: r.sent_back_at && r.sent_back_reason ? { at: r.sent_back_at, by: nameIn(roster, r.sent_back_by), reason: r.sent_back_reason, from: r.sent_back_from } : null,
     pdf: { ready: r.step === 'approved', name: r.pdf_name, drive: r.drive_status, driveError: r.drive_error, driveLink: r.drive_file_id ? `https://drive.google.com/file/d/${r.drive_file_id}/view` : null },
     log: log.map(l => ({ text: l.text, at: l.created_at, who: nameIn(roster, l.actor_id) })),

@@ -74,12 +74,13 @@ export const reviewMails = {
     body: [`Your self-review is due ${dayLabel(v.due)}. You have answered ${v.answered} of ${v.total} questions and added ${v.goals} ${v.goals === 1 ? 'goal' : 'goals'}.`],
     button: 'Continue your self-review', url: v.url, footer: FOOT(v.year),
   }),
-  toReviewer: (v: { year: number; who: string; what: 'review' | 'meeting' | 'approve'; due: string | null; days: number | null; url: string }): ReviewMail => {
-    const verb = v.what === 'review' ? `Review ${v.who}'s self-review` : v.what === 'meeting' ? `Book the meeting with ${v.who}` : `Approve ${v.who}'s review`
+  /** review: write it; meeting: book it; send: the meeting is held, send the finished review to read and agree (owner, 4 December 2026). */
+  toReviewer: (v: { year: number; who: string; what: 'review' | 'meeting' | 'send'; due: string | null; days: number | null; url: string }): ReviewMail => {
+    const verb = v.what === 'review' ? `Review ${v.who}'s self-review` : v.what === 'meeting' ? `Book the meeting with ${v.who}` : `Send ${v.who}'s review to read and agree`
     const when = v.due ? (v.days === null ? ` It is due ${dayLabel(v.due)}.` : ` It is due ${left(v.days)}, ${dayLabel(v.due)}.`) : ''
     return {
       subject: verb, pre: v.due ? `Due ${dayLabel(v.due)}.` : verb, title: verb,
-      body: [`${v.what === 'review' ? `${v.who} sent their ${v.year} self-review.` : v.what === 'meeting' ? `Your review of ${v.who} is done. Book the meeting to agree the goals.` : `${v.who} read the review and agreed. It is ready for you to approve.`}${when}`],
+      body: [`${v.what === 'review' ? `${v.who} sent their ${v.year} self-review.` : v.what === 'meeting' ? `Your review of ${v.who} is done. Book the meeting to agree the goals.` : `Your meeting with ${v.who} is done. Add your final remarks to your meeting notes, change what the meeting changed, then send the review to ${v.who.split(' ')[0]} to read and agree.`}${when}`],
       button: 'Open the review', url: v.url, footer: FOOT_MGR(v.year),
     }
   },
@@ -93,9 +94,10 @@ export const reviewMails = {
       button: 'Open Reviews', url: v.url, footer: FOOT(v.year),
     }
   },
-  agree: (v: { year: number; manager: string; url: string }): ReviewMail => ({
-    subject: 'Read and agree your review', pre: 'The meeting is done.', title: 'Read and agree your review',
-    body: [`Your meeting with ${v.manager} is done. Read the meeting notes, the goals and the feedback, then click "I have read and agree".`],
+  /** The reviewer sent the finished review: the person reads and agrees, or sends it back (owner, 4 December 2026). */
+  agree: (v: { year: number; manager: string; due?: string | null; days?: number | null; url: string }): ReviewMail => ({
+    subject: 'Read and agree your review', pre: `${v.manager} sent you the finished review.`, title: 'Read and agree your review',
+    body: [`${v.manager} sent you your finished ${v.year} review. Read the feedback, the goals and the meeting notes: nothing in it changes any more. Then click "I have read and agree", which approves your review, or send it back to ${v.manager.split(' ')[0]} with a reason.${v.due ? (v.days === null || v.days === undefined ? ` It is due ${dayLabel(v.due)}.` : ` It is due ${left(v.days)}, ${dayLabel(v.due)}.`) : ''}`],
     button: 'Read and agree', url: v.url, footer: FOOT(v.year),
   }),
   sentBack: (v: { year: number; by: string; reason: string; url: string }): ReviewMail => ({
@@ -103,10 +105,25 @@ export const reviewMails = {
     body: [`${v.by} sent your ${v.year} review back one step, with this reason:`, `"${v.reason}"`],
     button: 'Open your review', url: v.url, footer: FOOT(v.year),
   }),
-  approved: (v: { year: number; who: string; by: string; url: string; toHr: boolean }): ReviewMail => ({
+  /** The person read the finished review and sent it back to the meeting step, to its reviewer. */
+  returned: (v: { year: number; by: string; reason: string; url: string }): ReviewMail => ({
+    subject: `${v.by} sent the review back to you`, pre: v.reason, title: `${v.by} sent the review back to you`,
+    body: [`${v.by} read the ${v.year} review and sent it back to the meeting step, with this reason:`, `"${v.reason}"`, `Change what needs changing, then send it to ${v.by.split(' ')[0]} again to read and agree.`],
+    button: 'Open the review', url: v.url, footer: FOOT_MGR(v.year),
+  }),
+  /** The reviewer took the review back to the meeting step before the person agreed. */
+  tookBack: (v: { year: number; by: string; reason: string; url: string }): ReviewMail => ({
+    subject: `${v.by} took your review back`, pre: v.reason, title: `${v.by} took your review back`,
+    body: [`${v.by} took your ${v.year} review back to the meeting step before you agreed, with this reason:`, `"${v.reason}"`, `There is nothing to do now. ${v.by.split(' ')[0]} sends it to you again to read and agree.`],
+    button: 'Open your review', url: v.url, footer: FOOT(v.year),
+  }),
+  /** `by`: who approved by hand, on a review from before 4 December 2026; since then the person's agreement approves it. */
+  approved: (v: { year: number; who: string; by?: string | null; reviewers?: string; url: string; toHr: boolean }): ReviewMail => ({
     subject: v.toHr ? `${v.who}'s ${v.year} review is approved` : `Your ${v.year} review is approved`, pre: 'The PDF is ready.',
     title: v.toHr ? `${v.who}'s ${v.year} review is approved` : `Your ${v.year} review is approved`,
-    body: [v.toHr ? `${v.by} approved ${v.who}'s ${v.year} review. The PDF is made and copied to Google Drive.` : `${v.by} approved your ${v.year} review. Your goals are recorded on your profile and in Human Resources, My review, and in 6 months there is a check-in to look at them again.`],
+    body: [v.toHr
+      ? `${v.by ? `${v.by} approved ${v.who}'s ${v.year} review.` : `${v.who} read and agreed to the ${v.year} review${v.reviewers ? ` with ${v.reviewers}` : ''}, and that approved it.`} The PDF is made and copied to Google Drive.`
+      : `${v.by ? `${v.by} approved your ${v.year} review.` : `You read and agreed, so your ${v.year} review is approved.`} Your goals are recorded on your profile and in Human Resources, My reviews, and in 6 months there is a check-in to look at them again.`],
     button: 'Open the review', url: v.url, footer: v.toHr ? `You get this because you are HR in Company settings.` : FOOT(v.year),
   }),
   prioritiesDue: (v: { year: number; due: string; days: number; teams: string[]; url: string }): ReviewMail => ({

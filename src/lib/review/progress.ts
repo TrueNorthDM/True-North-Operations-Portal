@@ -3,13 +3,18 @@
  * 2026): each step of the year, who does it, how many have done it, its due
  * date, and the people behind the number. Pure, so it can be tested.
  *
- * A review with two reviewers counts once per reviewer in the steps that are
- * a reviewer's (review, meeting, approval), and once in the self-review.
+ * A review with two reviewers counts once per reviewer in the steps that
+ * belong to a reviewer's part (review, meeting, read and agree), and once in
+ * the self-review.
+ *
+ * Since 4 December 2026 the last two steps of each lane are "meeting held and
+ * final remarks sent" (the reviewers, due on the meeting date) and "read and
+ * agreed" (the people, due on what was the approval date): agreeing approves.
  */
 
 import { dayDiff } from './rules'
 import type { DateKey } from './schedule'
-import { partWaitsFor, type Part, type PartNo } from './parts'
+import { meetingHeld, partWaitsFor, type Part, type PartNo } from './parts'
 
 export type RowState = 'done' | 'now' | 'late' | 'later'
 
@@ -57,9 +62,9 @@ const partWhere = (p: Part, fmt: (d: string) => string, now: Date): string => {
     case 'review': return 'Writing the review'
     case 'meeting':
       if (!p.meetingStartsAt) return 'Meeting to book'
-      if (p.meetingEndsAt && new Date(p.meetingEndsAt) <= now) return 'Met, waiting to read and agree'
+      if (meetingHeld(p, now)) return 'Met, final remarks to send'
       return `Meeting booked for ${fmt(p.meetingStartsAt.slice(0, 10))}`
-    case 'approval': return 'Read and agreed, waiting for approval'
+    case 'approval': return 'Sent, waiting to read and agree'
     case 'approved': return p.approvedAt ? `Approved ${fmt(p.approvedAt.slice(0, 10))}` : 'Approved'
   }
 }
@@ -112,25 +117,27 @@ export function computeProgress(i: ProgressInput): Progress {
       const d = done(p)
       return {
         key: `${key}:${r.id}:${p.no}`, personId: r.personId, name: r.name, reviewer: p.reviewerName || null, area: p.area,
-        where: partWhere(p, fmt, i.now), done: d, late: late(due(p), d), reviewId: r.id, part: p.no, to: d ? null : partWaitsFor(p, r.personId, i.now),
+        where: partWhere(p, fmt, i.now), done: d, late: late(due(p), d), reviewId: r.id, part: p.no, to: d ? null : partWaitsFor(p, r.personId),
       }
     }))
   const booked = (p: Part) => (p.step === 'meeting' && !!p.meetingStartsAt) || p.step === 'approval' || p.step === 'approved'
-  const agreed = (p: Part) => p.step === 'approval' || p.step === 'approved'
-  const approved = (p: Part) => p.step === 'approved'
+  // Sent to the person to read and agree; agreed is approved (owner, 4 December 2026).
+  const sent = (p: Part) => p.step === 'approval' || p.step === 'approved'
+  const agreed = (p: Part) => p.step === 'approved'
   const any = () => true
   const lane = (n: 1 | 2) => (p: Part) => p.lane === n
 
   const review = partItems(any, booked, () => c.review_due, 'review')
   rows.push({ key: 'review', label: 'Review written and meeting booked', who: 'VP for the Team Leaders, Team Leaders for their members', due: c.review_due, dateKey: 'review_due', done: review.filter(x => x.done).length, total: review.length, note: null, items: review, byReviewer: true })
-  const meet1 = partItems(lane(1), agreed, () => c.leaders_meeting_due ?? c.meeting_due, 'meet1')
-  rows.push({ key: 'meet1', label: 'Leaders: meeting, read and agreed', who: 'VP and each Team Leader', due: c.leaders_meeting_due ?? c.meeting_due, dateKey: 'leaders_meeting_due', done: meet1.filter(x => x.done).length, total: meet1.length, note: null, items: meet1, byReviewer: true })
-  const meet2 = partItems(lane(2), agreed, () => c.meeting_due, 'meet2')
-  rows.push({ key: 'meet2', label: 'Teams: meeting, read and agreed', who: 'Each Team Leader and their members', due: c.meeting_due, dateKey: 'meeting_due', done: meet2.filter(x => x.done).length, total: meet2.length, note: null, items: meet2, byReviewer: true })
-  const appr1 = partItems(lane(1), approved, () => c.leaders_approval_due ?? c.approval_due, 'appr1')
-  rows.push({ key: 'appr1', label: 'Leaders: final remarks and approval', who: 'VP of Operations', due: c.leaders_approval_due ?? c.approval_due, dateKey: 'leaders_approval_due', done: appr1.filter(x => x.done).length, total: appr1.length, note: null, items: appr1, byReviewer: true })
-  const appr2 = partItems(lane(2), approved, () => c.approval_due, 'appr2')
-  rows.push({ key: 'appr2', label: 'Teams: final remarks and approval', who: 'Team Leaders', due: c.approval_due, dateKey: 'approval_due', done: appr2.filter(x => x.done).length, total: appr2.length, note: null, items: appr2, byReviewer: true })
+  const meet1 = partItems(lane(1), sent, () => c.leaders_meeting_due ?? c.meeting_due, 'meet1')
+  rows.push({ key: 'meet1', label: 'Leaders: meeting held and final remarks sent', who: 'VP of Operations', due: c.leaders_meeting_due ?? c.meeting_due, dateKey: 'leaders_meeting_due', done: meet1.filter(x => x.done).length, total: meet1.length, note: null, items: meet1, byReviewer: true })
+  const meet2 = partItems(lane(2), sent, () => c.meeting_due, 'meet2')
+  rows.push({ key: 'meet2', label: 'Teams: meeting held and final remarks sent', who: 'Team Leaders', due: c.meeting_due, dateKey: 'meeting_due', done: meet2.filter(x => x.done).length, total: meet2.length, note: null, items: meet2, byReviewer: true })
+  // The people's own step: listed by person, each with their reviewer.
+  const appr1 = partItems(lane(1), agreed, () => c.leaders_approval_due ?? c.approval_due, 'appr1')
+  rows.push({ key: 'appr1', label: 'Leaders: read and agreed', who: 'Team Leaders and everyone with no Team Leader', due: c.leaders_approval_due ?? c.approval_due, dateKey: 'leaders_approval_due', done: appr1.filter(x => x.done).length, total: appr1.length, note: null, items: appr1 })
+  const appr2 = partItems(lane(2), agreed, () => c.approval_due, 'appr2')
+  rows.push({ key: 'appr2', label: 'Teams: read and agreed', who: 'Team members', due: c.approval_due, dateKey: 'approval_due', done: appr2.filter(x => x.done).length, total: appr2.length, note: null, items: appr2 })
 
   // Late first, then the order of the step, then the name.
   for (const r of rows) r.items.sort((a, b) => Number(a.done) - Number(b.done) || Number(b.late) - Number(a.late) || a.name.localeCompare(b.name))

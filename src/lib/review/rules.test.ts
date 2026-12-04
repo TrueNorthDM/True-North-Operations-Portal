@@ -148,13 +148,16 @@ describe('steps', () => {
     expect(dueOf('approval', 2, d)).toBe('2026-12-15')
   })
 
-  it('waits for the person to agree once the meeting is over', () => {
-    const now = new Date('2026-12-14T16:00:00Z')
-    const base = { personId: 'amy', reviewerId: 'laura', agreedAt: null }
-    expect(waitsFor({ ...base, step: 'meeting', meetingEndsAt: null }, now)).toBe('laura')
-    expect(waitsFor({ ...base, step: 'meeting', meetingEndsAt: '2026-12-14T15:45:00Z' }, now)).toBe('amy')
-    expect(waitsFor({ ...base, step: 'self', meetingEndsAt: null }, now)).toBe('amy')
-    expect(waitsFor({ ...base, step: 'approved', meetingEndsAt: null }, now)).toBeNull()
+  // Owner, 4 December 2026: the meeting step is the reviewer's until they send the finished review;
+  // "approval" is the person's, to read and agree, and nobody approves by hand.
+  it('waits for the reviewer through the meeting, then for the person to read and agree', () => {
+    const base = { personId: 'amy', reviewerId: 'laura' }
+    expect(waitsFor({ ...base, step: 'waiting' })).toBeNull()
+    expect(waitsFor({ ...base, step: 'self' })).toBe('amy')
+    expect(waitsFor({ ...base, step: 'review' })).toBe('laura')
+    expect(waitsFor({ ...base, step: 'meeting' })).toBe('laura')
+    expect(waitsFor({ ...base, step: 'approval' })).toBe('amy')
+    expect(waitsFor({ ...base, step: 'approved' })).toBeNull()
   })
 
 })
@@ -193,17 +196,27 @@ describe('goals', () => {
 })
 
 describe('the card', () => {
-  const now = new Date('2026-11-26T15:00:00Z')
-  const base = { answered: 0, goals: 0, due: '2026-11-30', meetingStartsAt: null, meetingEndsAt: null, agreedAt: null }
+  const base = { answered: 0, goals: 0, due: '2026-11-30', meetingStartsAt: null }
   it('reads each state', () => {
-    expect(cardState({ ...base, step: 'waiting' }, '2026-11-26', now)).toBe('soon')
-    expect(cardState({ ...base, step: 'self' }, '2026-11-26', now)).toBe('open')
-    expect(cardState({ ...base, step: 'self', answered: 7 }, '2026-11-26', now)).toBe('progress')
-    expect(cardState({ ...base, step: 'self' }, '2026-12-02', now)).toBe('late')
-    expect(cardState({ ...base, step: 'review' }, '2026-11-26', now)).toBe('with_reviewer')
-    expect(cardState({ ...base, step: 'meeting', meetingStartsAt: '2026-12-14T15:00:00Z', meetingEndsAt: '2026-12-14T15:45:00Z' }, '2026-11-26', now)).toBe('booked')
-    expect(cardState({ ...base, step: 'meeting', meetingStartsAt: '2026-11-26T13:00:00Z', meetingEndsAt: '2026-11-26T13:45:00Z' }, '2026-11-26', now)).toBe('agree')
-    expect(cardState({ ...base, step: 'approved' }, '2026-11-26', now)).toBe('approved')
+    expect(cardState({ ...base, step: 'waiting' }, '2026-11-26')).toBe('soon')
+    expect(cardState({ ...base, step: 'self' }, '2026-11-26')).toBe('open')
+    expect(cardState({ ...base, step: 'self', answered: 7 }, '2026-11-26')).toBe('progress')
+    expect(cardState({ ...base, step: 'self' }, '2026-12-02')).toBe('late')
+    expect(cardState({ ...base, step: 'review' }, '2026-11-26')).toBe('with_reviewer')
+    expect(cardState({ ...base, step: 'meeting' }, '2026-11-26')).toBe('with_reviewer')
+    expect(cardState({ ...base, step: 'approved' }, '2026-11-26')).toBe('approved')
+  })
+  it('counts a Team Leader\'s team priorities as a start', () => {
+    expect(cardState({ ...base, step: 'self', priorities: 0 }, '2026-11-26')).toBe('open')
+    expect(cardState({ ...base, step: 'self', priorities: 2 }, '2026-11-26')).toBe('progress')
+  })
+  // Owner, 4 December 2026: a meeting that is over does not ask the person to agree; only the reviewer's sending does.
+  it('asks the person to read and agree only once the finished review is sent to them', () => {
+    expect(cardState({ ...base, step: 'meeting', meetingStartsAt: '2026-12-14T15:00:00Z' }, '2026-11-26')).toBe('booked')
+    expect(cardState({ ...base, step: 'meeting', meetingStartsAt: '2026-11-26T13:00:00Z' }, '2026-11-27')).toBe('booked')
+    expect(cardState({ ...base, step: 'approval' }, '2026-11-27')).toBe('agree')
+    // Two reviewers: this part is agreed, the review waits for the other one.
+    expect(cardState({ ...base, step: 'approval', approvedAt: '2026-11-27T15:00:00Z' }, '2026-11-28')).toBe('with_reviewer')
   })
   it('stays 30 days after approval', () => {
     expect(cardShows({ step: 'approved', approvedAt: '2026-12-18T14:00:00Z' }, '2027-01-17')).toBe(true)
