@@ -83,6 +83,9 @@ export function ReviewPage({ v, api, booking, drawerApi, today, showApproved = f
   const [pdf, setPdf] = useState<PdfRequest | null>(null)
   const [editingGoal, setEditingGoal] = useState<number | null>(null)
   const [openSec, setOpenSec] = useState<Record<string, boolean>>({})
+  // What was saved while typing, by "part:key" (Devon Smith, 3 December 2026): the page's answers are
+  // as it loaded them, so a section hidden and shown again, and the counters, read these first.
+  const [typed, setTyped] = useState<Record<string, string>>({})
   const [approvedOpen, setApprovedOpen] = useState(showApproved && v.role === 'person' && v.step === 'approved' && !v.approvedSeen)
   const [bookingCk, setBookingCk] = useState(false)
   useEffect(() => { if (openCheckin) setTimeout(() => document.getElementById('checkin')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150) }, [openCheckin])
@@ -112,7 +115,8 @@ export function ReviewPage({ v, api, booking, drawerApi, today, showApproved = f
   const seesPart = (p: PV) => !isPerson || partAfter(p)
   const own = useMemo(() => v.template.sections.filter(s => s.key !== 'manager'), [v.template])
   const mgr = v.template.sections.find(s => s.key === 'manager')!
-  const answered = (keys: string[], src: ReviewView['answers'] = v.answers) => keys.filter(k => (src[k]?.body ?? '').trim()).length
+  const answerOf = (key: string, src: ReviewView['answers'] = v.answers, part: PartNo = 0) => typed[`${part}:${key}`] ?? src[key]?.body ?? ''
+  const answered = (keys: string[], src: ReviewView['answers'] = v.answers, part: PartNo = 0) => keys.filter(k => answerOf(k, src, part).trim()).length
   const ownKeys = own.flatMap(s => s.questions.map(q => q.key))
   const mgrKeys = mgr.questions.map(q => q.key)
   const marked = v.pastGoals.filter(g => g.result).length
@@ -126,7 +130,11 @@ export function ReviewPage({ v, api, booking, drawerApi, today, showApproved = f
   type Nav = { id: string; label: string; state: StatusState; count?: string }
   const nav: Nav[] = []
   const blocks: React.ReactNode[] = []
-  const answerApi = (key: string, part: PartNo = 0) => (b: string) => api.saveAnswer({ reviewId: v.id, key, body: b, part })
+  const answerApi = (key: string, part: PartNo = 0) => async (b: string) => {
+    const r = await api.saveAnswer({ reviewId: v.id, key, body: b, part })
+    if (r.ok) setTyped(t => ({ ...t, [`${part}:${key}`]: b }))
+    return r
+  }
 
   const lastYear = v.year - 1
   const importCard = v.lastImport && (
@@ -184,7 +192,7 @@ export function ReviewPage({ v, api, booking, drawerApi, today, showApproved = f
         {opened(key, dflt) && (
           <div className="flex flex-col gap-4">
             {s.questions.map(q => (
-              <QuestionField key={`${q.key}:${v.answers[q.key]?.copied ? 'c' : 'o'}`} label={q.label} hint={q.hint} initial={v.answers[q.key]?.body ?? ''}
+              <QuestionField key={`${q.key}:${v.answers[q.key]?.copied ? 'c' : 'o'}`} label={q.label} hint={q.hint} initial={answerOf(q.key)}
                 editable={writesSelf} copied={v.answers[q.key]?.copied} save={answerApi(q.key)} onSaved={onSaved} onError={onError} />
             ))}
           </div>
@@ -237,7 +245,7 @@ export function ReviewPage({ v, api, booking, drawerApi, today, showApproved = f
   const managerSection = (p: PV) => {
     const id = two ? `mgr-${p.no}` : 'mgr'
     const editing = writesReview && p.mine
-    const done = answered(mgrKeys, p.answers)
+    const done = answered(mgrKeys, p.answers, p.no)
     const dflt = editing || (isPerson && partAfter(p))
     if (!seesPart(p)) return (
       <section key={id} id={id} data-section={id} className="scroll-mt-[150px] rounded-[14px] border-[1.5px] border-dashed border-[#d9dee6] px-5 py-4 flex items-center gap-3.5">
@@ -252,7 +260,7 @@ export function ReviewPage({ v, api, booking, drawerApi, today, showApproved = f
         right={editing ? <Count done={done} total={mgrKeys.length} /> : undefined}>
         {opened(id, dflt) && (
           <div className="flex flex-col gap-4">
-            {mgr.questions.map(q => <QuestionField key={q.key} label={q.label} hint={q.hint} initial={p.answers[q.key]?.body ?? ''} editable={editing} save={answerApi(q.key, p.no)} onSaved={onSaved} onError={onError} />)}
+            {mgr.questions.map(q => <QuestionField key={q.key} label={q.label} hint={q.hint} initial={answerOf(q.key, p.answers, p.no)} editable={editing} save={answerApi(q.key, p.no)} onSaved={onSaved} onError={onError} />)}
           </div>
         )}
         {!opened(id, dflt) && <p className="m-0 text-[13px] text-muted">{mgrKeys.length} answers: {mgr.questions.map(q => q.label.toLowerCase()).join(', ')}.</p>}
@@ -260,7 +268,7 @@ export function ReviewPage({ v, api, booking, drawerApi, today, showApproved = f
     )
   }
   const mgrNav = (p: PV): Nav => {
-    const done = answered(mgrKeys, p.answers)
+    const done = answered(mgrKeys, p.answers, p.no)
     const editing = writesReview && p.mine
     return { id: two ? `mgr-${p.no}` : 'mgr', label: two ? `Review by ${p.reviewer.name.split(' ')[0]}` : "Manager's Feedback", state: !seesPart(p) ? 'locked' : editing ? (done === mgrKeys.length ? 'done' : 'progress') : 'info', count: editing ? `${done}/${mgrKeys.length}` : undefined }
   }
@@ -398,7 +406,7 @@ export function ReviewPage({ v, api, booking, drawerApi, today, showApproved = f
   }
   else if (writesReview && mp) {
     const added = v.goals.filter(g => g.addedByReviewer).length, changed = v.goals.filter(g => !g.addedByReviewer && g.changedByName).length
-    const mgrDone = answered(mgrKeys, mp.answers)
+    const mgrDone = answered(mgrKeys, mp.answers, mp.no)
     bar = {
       text: `${two ? 'Your review' : "Manager's Feedback"}: ${mgrDone} of ${mgrKeys.length} answered${added || changed ? ` · ${[added && `${added} goal${added === 1 ? '' : 's'} added`, changed && `${changed} changed`].filter(Boolean).join(', ')}` : ''}`,
       sub: `Saved as you type. Next, book the meeting with ${first}.`,

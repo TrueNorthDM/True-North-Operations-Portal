@@ -61,6 +61,7 @@ export const Count = ({ done, total, words = 'answered' }: { done: number; total
 export function useAutosave(initial: string, save: (v: string) => Promise<Res>, onSaved: Saved, onError: (e: string) => void) {
   const [value, setValue] = useState(initial)
   const last = useRef(initial)
+  const current = useRef(initial)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const flush = async (v: string) => {
     if (timer.current) { clearTimeout(timer.current); timer.current = null }
@@ -76,10 +77,12 @@ export function useAutosave(initial: string, save: (v: string) => Promise<Res>, 
   }
   const change = (v: string) => {
     setValue(v)
+    current.current = v
     if (timer.current) clearTimeout(timer.current)
     timer.current = setTimeout(() => void flush(v), 900)
   }
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
+  // Leaving with a save still waiting (a section hidden, another page): it is saved, not dropped.
+  useEffect(() => () => { if (timer.current) void flush(current.current) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return { value, change, blur: () => void flush(value) }
 }
 
