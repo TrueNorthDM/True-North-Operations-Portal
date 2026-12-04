@@ -32,6 +32,7 @@ export async function loadProgress(cycle: Cycle, roster: Roster, settings: HrSet
       company: priorities.filter(p => !p.team_id && (p.kind ?? 'company') === 'company' && p.title.trim()).length,
       vp: priorities.filter(p => !p.team_id && p.kind === 'vp' && p.title.trim()).length,
     },
+    roles: { vp: nameIn(roster, settings.vpId) || null, ciso: nameIn(roster, settings.cisoId) || null },
     fmt: d => fmtDay(d).replace(/^\w+, /, ''),
   })
 }

@@ -95,7 +95,11 @@ export default async function ReviewsRoute({ searchParams }: { searchParams: Pro
       return w ? nameIn(roster, w) : ''
     }).filter(Boolean).filter((w, i, all) => all.indexOf(w) === i).join(', ')
     const late = !!due && today > due && r.step !== 'approved'
+    // "Waiting on me" (owner, 4 December 2026): the viewer's own self-review, or a part waiting on them.
+    const me = viewer.personId
+    const waitsMe = !!me && (r.step === 'self' ? r.person_id === me : r.step !== 'approved' && open.some(x => partWaitsFor(x, r.person_id, now) === me))
     return {
+      waitsMe,
       id: r.id, personId: r.person_id, name: p?.name ?? 'Someone', sub: role ?? p?.title ?? '', team: r.team_id ? roster.teams.get(r.team_id)?.name ?? '' : 'No team',
       leader: parts.map(x => nameIn(roster, x.reviewerId)).filter(Boolean).join(', ') || null,
       step, sentBack: !!r.sent_back_at && r.step === 'self', booked: low?.meetingStartsAt ?? null,

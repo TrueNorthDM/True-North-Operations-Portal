@@ -126,7 +126,8 @@ export function AnnualReviewGuide() {
       </Step>
 
       <Step n={17} title="Follow the year" picture={<Picture caption="The progress block and the year's list." height={760}><ReviewListPicture /></Picture>}>
-        <p className="m-0">On top of Reviews, the progress block lists each step: who does it, how many have done it, its date and its state. <strong>Who</strong> opens the people behind the number, late first, with <strong>Remind</strong>. The VP and HR can <strong>Change the dates</strong>.</p>
+        <p className="m-0">On top of Reviews, the progress block lists each step: who does it, how many have done it, <strong>Waiting on</strong> (who is left, or who did it and when), its date and its state. Click a step to open it in place: <strong>Not done</strong>, late first, with <strong>Remind</strong> and <strong>Remind all late</strong> (by reviewer in the reviewers&apos; steps), and <strong>Done</strong>. <strong>All steps</strong>, <strong>Not finished</strong> and <strong>Late</strong> choose which steps show. The VP and HR can <strong>Change the dates</strong>.</p>
+        <p className="m-0">Under it, <strong>People in the review</strong> lists each person&apos;s review. Filter it by step, by <strong>Waiting on me</strong> or <strong>Late</strong>, or find a person by name.</p>
         <p className="m-0">When a step is done before its date, the block offers <strong>Move the later dates up</strong> by the days saved. A late step never pushes the dates after it. From 2 days late, the VP sees the people in Needs you.</p>
       </Step>
 

@@ -8,7 +8,7 @@
  * block on top shows each step, who did it, and its date.
  */
 
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { BTN, BTN_ICON } from '@/lib/ui/buttons'
@@ -28,7 +28,7 @@ import type { DateKey } from '@/lib/review/schedule'
 export interface ListRow {
   id: number; personId: string; name: string; sub: string; team: string; leader: string | null
   step: 'waiting' | 'self' | 'review' | 'meeting' | 'approval' | 'approved'; sentBack: boolean; booked: string | null
-  waits: string; due: string | null; dueText: string; late: boolean; approvedOn: string | null; drive: 'waiting' | 'saved' | 'failed' | null
+  waits: string; waitsMe?: boolean; due: string | null; dueText: string; late: boolean; approvedOn: string | null; drive: 'waiting' | 'saved' | 'failed' | null
 }
 export interface ImportListRow { id: number; name: string; file: string; when: string | null }
 export interface StartCheck { key: string; label: string; text: string; ok: boolean | 'warn'; href: string; action: string }
@@ -77,7 +77,8 @@ export function ReviewList({ year, years, intro, rows, imports, canPriorities, k
   const [toast, setToast] = useState<ToastState | null>(null)
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState(openStart && !!kickoff?.canStart)
-  const [who, setWho] = useState<ProgressRow | null>(null)
+  const [query, setQuery] = useState('')
+  const [mine, setMine] = useState<'any' | 'me' | 'late'>('any')
   const [approveOpen, setApproveOpen] = useState(false)
   const [datesOpen, setDatesOpen] = useState(false)
   const [askCheckin, setAskCheckin] = useState(openCheckin && !!checkin?.canStart)
@@ -90,7 +91,17 @@ export function ReviewList({ year, years, intro, rows, imports, canPriorities, k
     { key: 'meeting', label: 'Meeting', value: n(r => r.step === 'meeting'), sub: `${n(r => r.step === 'meeting' && !r.booked)} to book` },
     { key: 'approved', label: 'Approved', value: n(r => r.step === 'approved'), sub: driveSub(n(r => r.step === 'approved' && r.drive === 'failed'), n(r => r.step === 'approved' && r.drive === 'waiting')) },
   ]
-  const shown = useMemo(() => rows.filter(r => filter === 'all' || (filter === 'self' ? r.step === 'self' || r.step === 'waiting' : filter === 'meeting' ? r.step === 'meeting' : filter === 'review' ? r.step === 'review' || r.step === 'approval' : r.step === filter)), [rows, filter])
+  const q = query.trim().toLowerCase()
+  const shown = useMemo(() => rows.filter(r => (filter === 'all' || (filter === 'self' ? r.step === 'self' || r.step === 'waiting' : filter === 'meeting' ? r.step === 'meeting' : filter === 'review' ? r.step === 'review' || r.step === 'approval' : r.step === filter))
+    && (mine === 'any' || (mine === 'me' ? !!r.waitsMe : r.late))
+    && (!q || `${r.name} ${r.team} ${r.leader ?? ''} ${r.waits}`.toLowerCase().includes(q))), [rows, filter, mine, q])
+  // Remind from the steps: one at a time, or every late one with one toast (owner, 4 December 2026).
+  const remind = (x: ProgressRow['items'][number]) => void go(() => api!.remindNow({ reviewId: x.reviewId!, part: x.part }))
+  const remindAll = (xs: ProgressRow['items'][number][]) => void go(async () => {
+    let sent = 0
+    for (const x of xs) { const r = await api!.remindNow({ reviewId: x.reviewId!, part: x.part }); if (r.ok) sent++ }
+    return sent ? { ok: true, toast: `${sent} ${sent === 1 ? 'reminder' : 'reminders'} sent${sent < xs.length ? `; ${xs.length - sent} had one today already` : ''}.` } : { ok: false, error: 'Everyone late was reminded today already.' }
+  })
 
   const say = (r: Res) => setToast(r.ok ? { text: r.toast ?? 'Done.' } : { text: r.error, error: true })
   const go = async (f: () => Promise<Res>) => {
@@ -209,10 +220,9 @@ export function ReviewList({ year, years, intro, rows, imports, canPriorities, k
           </div>
         </Modal>
       )}
-      {checkin?.progress && <ProgressBlock year={year} p={checkin.progress} title={`${year} reviews: 6-month check-in`} canDates={false} busy={busy} onWho={setWho} onMoveUp={() => {}} onDates={() => {}} />}
+      {checkin?.progress && <ProgressBlock year={year} p={checkin.progress} title={`${year} reviews: 6-month check-in`} canDates={false} canRemind={!!api} busy={busy} onMoveUp={() => {}} onDates={() => {}} onRemind={remind} onRemindAll={remindAll} />}
 
-      {progress && <ProgressBlock year={year} p={progress} canDates={!!dates} busy={busy} onWho={setWho} onMoveUp={key => void go(() => api!.moveDatesUp({ year, key }))} onDates={() => setDatesOpen(true)} />}
-      {who && <WhoWindow row={who} canRemind={!!api} busy={busy} onClose={() => setWho(null)} onRemind={(id, part) => void go(() => api!.remindNow({ reviewId: id, part }))} />}
+      {progress && <ProgressBlock year={year} p={progress} canDates={!!dates} canRemind={!!api} busy={busy} onMoveUp={key => void go(() => api!.moveDatesUp({ year, key }))} onDates={() => setDatesOpen(true)} onRemind={remind} onRemindAll={remindAll} />}
       {datesOpen && dates && <DatesWindow dates={dates} busy={busy} onClose={() => setDatesOpen(false)} onSave={patch => { setDatesOpen(false); void go(() => api!.saveReviewDates({ year, dates: patch })) }} />}
 
       {imports ? (
@@ -234,17 +244,19 @@ export function ReviewList({ year, years, intro, rows, imports, canPriorities, k
         </div>
       ) : rows.length > 0 && (
         <>
-          <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(170px,1fr))]">
-            {tiles.map(t => (
-              <button key={t.key} type="button" onClick={() => setFilter(t.key)} aria-pressed={filter === t.key}
-                className={`${CARD} text-left px-4 py-3.5 flex flex-col gap-[7px] cursor-pointer ${filter === t.key ? 'border-tn-teal shadow-[0_0_0_3px_rgba(30,125,127,.12)]' : 'hover:border-tn-teal'}`}>
-                <span className={FIELD_LABEL}>{t.label}</span>
-                <span className="font-(family-name:--font-display) font-black text-[28px] text-tn-ink leading-none tabular-nums">{t.value}</span>
-                <span className={`text-[12px] ${t.red ? 'text-[var(--bdg-red-fg)]' : 'text-[#8593a4]'}`}>{t.sub}</span>
-              </button>
-            ))}
-          </div>
-          <div className={`${CARD} overflow-x-auto`}>
+          <div className={`${CARD} overflow-hidden`}>
+            <div className="px-[22px] pt-4 pb-3 flex flex-wrap items-center gap-3 border-b border-[var(--row-rule)]">
+              <div className="flex-1 min-w-[220px] flex flex-col gap-0.5">
+                <h2 className="m-0 font-(family-name:--font-display) font-extrabold text-[17px] text-tn-ink">People in the {year} review</h2>
+                <span className="text-[12.5px] text-muted">Each person&apos;s review, where it is and who it waits for</span>
+              </div>
+              <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Find a person" aria-label="Find a person" className={`${INPUT} w-full sm:w-[220px]`} />
+              <div className="basis-full flex flex-wrap gap-2.5">
+                <Segmented label="Step" value={filter} options={tiles.map(t => ({ key: t.key, label: `${t.label} ${t.value}` }))} onChange={setFilter} />
+                <Segmented label="Waiting on" value={mine} options={[{ key: 'any', label: 'Anyone' }, { key: 'me', label: `Waiting on me ${n(r => !!r.waitsMe)}` }, { key: 'late', label: `Late ${n(r => r.late)}` }]} onChange={setMine} />
+              </div>
+            </div>
+            <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] border-collapse">
               <thead><tr className="bg-[#f4f2ec] border-b border-[#e4e7ec]"><th className={TH}>Employee</th><th className={TH}>Team</th><th className={TH}>Team Leader</th><th className={TH}>Step</th><th className={TH}>Waits for</th><th className={TH}>Due</th><th className={TH}>Drive</th></tr></thead>
               <tbody>
@@ -267,8 +279,10 @@ export function ReviewList({ year, years, intro, rows, imports, canPriorities, k
                     </tr>
                   )
                 })}
+                {!shown.length && <tr><td colSpan={7} className="px-4 py-5 text-[13px] text-muted">Nobody here.</td></tr>}
               </tbody>
             </table>
+            </div>
           </div>
           <p className="m-0 text-[12.5px] text-[#8593a4]">{rows.length} {rows.length === 1 ? 'employee' : 'employees'} in the review. Every employee has one; anyone else is added in Company settings › Human Resources.</p>
         </>
@@ -280,16 +294,32 @@ export function ReviewList({ year, years, intro, rows, imports, canPriorities, k
 
 const STATE_PILL: Record<ProgressRow['state'], [string, PillToneName]> = { done: ['Done', 'green'], now: ['In progress', 'amber'], late: ['Late', 'red'], later: ['Later', 'gray'] }
 
-/** The year's steps on top of Reviews (owner, 10 November 2026). */
-function ProgressBlock({ year, p, title, canDates, busy, onWho, onMoveUp, onDates }: { year: number; p: Progress; title?: string; canDates: boolean; busy: boolean; onWho: (r: ProgressRow) => void; onMoveUp: (k: DateKey) => void; onDates: () => void }) {
+/**
+ * The year's steps on top of Reviews (owner, 10 November 2026), and who is
+ * behind each one (owner, 4 December 2026): "Waiting on" names who is left,
+ * and a click opens the step in place, with who has not done it (by reviewer
+ * in the reviewers' steps, with Remind) and who has.
+ */
+type StepFilter = 'all' | 'open' | 'late'
+type Item = ProgressRow['items'][number]
+
+function ProgressBlock({ year, p, title, canDates, canRemind, busy, onMoveUp, onDates, onRemind, onRemindAll }: {
+  year: number; p: Progress; title?: string; canDates: boolean; canRemind: boolean; busy: boolean
+  onMoveUp: (k: DateKey) => void; onDates: () => void; onRemind: (x: Item) => void; onRemindAll: (xs: Item[]) => void
+}) {
+  const [f, setF] = useState<StepFilter>('all')
+  const [open, setOpen] = useState<Set<string>>(new Set())
+  const toggle = (k: string) => setOpen(s => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n })
+  const rows = p.rows.filter(r => f === 'all' || (f === 'open' ? r.state !== 'done' : r.state === 'late'))
   return (
     <div className={`${CARD} overflow-hidden`}>
       <div className="px-[22px] py-4 flex flex-wrap items-center gap-4 border-b border-[var(--row-rule)]">
-        <div className="flex-1 min-w-[240px] flex flex-col gap-0.5">
+        <div className="flex-1 min-w-[220px] flex flex-col gap-0.5">
           <h2 className="m-0 font-(family-name:--font-display) font-extrabold text-[17px] text-tn-ink">{title ?? `${year} reviews`}</h2>
           <span className="text-[12.5px] text-muted">{p.weeks ? `Week ${p.week} of ${p.weeks}` : 'Four steps'}{p.lateCount ? ` · ${p.lateCount} ${p.lateCount === 1 ? 'person' : 'people'} late` : ' · on time'}</span>
         </div>
-        <div className="min-w-[220px] flex flex-col gap-1.5">
+        <Segmented label="Show the steps" value={f} options={[{ key: 'all', label: 'All steps' }, { key: 'open', label: 'Not finished' }, { key: 'late', label: 'Late' }]} onChange={setF} />
+        <div className="min-w-[200px] flex flex-col gap-1.5">
           <span className="flex items-baseline gap-2"><b className="font-(family-name:--font-display) font-extrabold text-[22px] text-tn-ink tabular-nums">{p.pct}%</b><span className="text-[13px] text-muted">of the steps done</span></span>
           <span className="block h-2 rounded-full bg-[var(--row-rule)] overflow-hidden"><span className="block h-full rounded-full bg-tn-primary" style={{ width: `${p.pct}%` }} /></span>
         </div>
@@ -297,25 +327,43 @@ function ProgressBlock({ year, p, title, canDates, busy, onWho, onMoveUp, onDate
       </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[760px] border-collapse">
-          <thead><tr className="bg-[#f4f2ec] border-b border-[#e4e7ec]"><th className={TH}>Step</th><th className={TH}>Who</th><th className={TH}>Done</th><th className={TH}>Due</th><th className={TH}>State</th><th className={TH} /></tr></thead>
+          <thead><tr className="bg-[#f4f2ec] border-b border-[#e4e7ec]"><th className={TH}>Step</th><th className={TH}>Done</th><th className={TH}>Waiting on</th><th className={TH}>Due</th><th className={TH}>State</th></tr></thead>
           <tbody>
-            {p.rows.map(r => {
+            {rows.map(r => {
               const [label, tone] = STATE_PILL[r.state]
               const pct = r.total ? Math.round((r.done / r.total) * 100) : 0
+              const isOpen = open.has(r.key)
+              const left = r.items.filter(x => !x.done)
+              const canOpen = r.items.length > 0 || !!r.owner
               return (
-                <tr key={r.key} className="border-t border-[#f1f3f6]">
-                  <td className="px-4 py-2.5 text-[13.5px] font-bold text-tn-ink">{r.label}{r.note && <span className="block text-[12px] font-normal text-muted">{r.note}</span>}</td>
-                  <td className="px-4 py-2.5 text-[13px] text-[#435066]">{r.who}</td>
-                  <td className="px-4 py-2.5 min-w-[140px]">{r.items.length ? <><span className="block h-1.5 max-w-[140px] rounded-full bg-[var(--row-rule)] overflow-hidden mb-1"><span className="block h-full rounded-full bg-tn-primary" style={{ width: `${pct}%` }} /></span><span className="text-[12.5px] text-[#435066] tabular-nums">{r.done} of {r.total}</span></> : <span className="text-[12.5px] text-[#435066]">{r.done ? 'Done' : 'Not yet'}</span>}</td>
-                  <td className="px-4 py-2.5 text-[13px] text-tn-ink whitespace-nowrap">{r.due ? fmtDay(r.due) : ''}</td>
-                  <td className="px-4 py-2.5"><Pill tone={tone} text={r.state === 'late' ? `${r.items.filter(x => x.late).length || ''} late`.trim() : label} /></td>
-                  <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                    {r.moveUp && canDates ? <button type="button" disabled={busy} className={`${BTN.link} mr-3`} onClick={() => onMoveUp(r.dateKey!)}>Move the later dates up {r.moveUp} {r.moveUp === 1 ? 'day' : 'days'}</button> : null}
-                    {r.items.length > 0 && <button type="button" className={BTN.link} onClick={() => onWho(r)}>Who</button>}
-                  </td>
-                </tr>
+                <Fragment key={r.key}>
+                  <tr onClick={canOpen ? () => toggle(r.key) : undefined} aria-expanded={canOpen ? isOpen : undefined}
+                    className={`border-t border-[#f1f3f6] ${canOpen ? 'cursor-pointer hover:bg-[#fbfaf6]' : ''} ${isOpen ? 'bg-[#fbfaf6]' : ''}`}>
+                    <td className="px-4 py-2.5">
+                      <span className="flex items-start gap-2.5">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`mt-[3px] flex-none transition-transform ${isOpen ? 'rotate-90 text-tn-ink' : 'text-[#8593a4]'} ${canOpen ? '' : 'invisible'}`}><path d="M9 6l6 6-6 6" /></svg>
+                        <span className="flex flex-col"><span className="text-[13.5px] font-bold text-tn-ink">{r.label}</span><span className="text-[12px] text-muted">{[r.who, r.items.length ? null : r.note].filter(Boolean).join(' · ')}</span></span>
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5 min-w-[130px]">{r.items.length ? <><span className="block h-1.5 max-w-[140px] rounded-full bg-[var(--row-rule)] overflow-hidden mb-1"><span className="block h-full rounded-full bg-tn-primary" style={{ width: `${pct}%` }} /></span><span className="text-[12.5px] text-[#435066] tabular-nums">{r.done} of {r.total}</span></> : <span className="text-[12.5px] text-[#435066]">{r.done ? 'Done' : 'Not yet'}</span>}</td>
+                    <td className="px-4 py-2.5 text-[12.5px]"><WaitingOn r={r} left={left} /></td>
+                    <td className="px-4 py-2.5 text-[13px] text-tn-ink whitespace-nowrap">{r.due ? fmtDay(r.due) : ''}</td>
+                    <td className="px-4 py-2.5 whitespace-nowrap">
+                      <Pill tone={tone} text={r.state === 'late' ? `${r.items.filter(x => x.late).length || ''} late`.trim() : label} />
+                      {r.moveUp && canDates ? <button type="button" disabled={busy} className={`${BTN.link} ml-3`} onClick={e => { e.stopPropagation(); onMoveUp(r.dateKey!) }}>Move the later dates up {r.moveUp} {r.moveUp === 1 ? 'day' : 'days'}</button> : null}
+                    </td>
+                  </tr>
+                  {isOpen && (
+                    <tr className="bg-[#fbfaf6] border-b border-[var(--row-rule)]">
+                      <td colSpan={5} className="px-4 pb-4 pt-0.5 md:pl-11">
+                        <StepPeople r={r} left={left} canRemind={canRemind} busy={busy} onRemind={onRemind} onRemindAll={onRemindAll} />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               )
             })}
+            {!rows.length && <tr><td colSpan={5} className="px-4 py-5 text-[13px] text-muted">{f === 'late' ? 'No step is late.' : 'Every step is finished.'}</td></tr>}
           </tbody>
         </table>
       </div>
@@ -323,39 +371,76 @@ function ProgressBlock({ year, p, title, canDates, busy, onWho, onMoveUp, onDate
   )
 }
 
-type WhoFilter = 'all' | 'open' | 'late' | 'done'
+const firstName = (n: string) => n.split(' ')[0]
 
-/** Who finished a step and who did not, late first, with Remind. */
-function WhoWindow({ row, canRemind, busy, onClose, onRemind }: { row: ProgressRow; canRemind: boolean; busy: boolean; onClose: () => void; onRemind: (reviewId: number, part: 0 | 1 | null) => void }) {
-  const [f, setF] = useState<WhoFilter>('all')
-  const items = row.items.filter(x => f === 'all' || (f === 'open' ? !x.done : f === 'late' ? x.late : x.done))
-  const count = (g: (x: ProgressRow['items'][number]) => boolean) => row.items.filter(g).length
+/** The row's "Waiting on": who is left by first name, or who did it and when. */
+function WaitingOn({ r, left }: { r: ProgressRow; left: Item[] }) {
+  if (r.owner) return r.done ? <span className="text-[var(--bdg-green-fg)] font-semibold">{r.owner.name}{r.owner.when ? ` · ${r.owner.when}` : ''}</span> : <span className="text-[#435066]">{r.owner.name}</span>
+  if (!r.items.length) return null
+  if (!left.length) return <span className="text-[var(--bdg-green-fg)] font-semibold">Everyone</span>
+  const names = [...new Set(left.map(x => x.name))]
+  return <span className="text-[#435066]">{names.slice(0, 3).map(firstName).join(', ')}{names.length > 3 && <span className="text-muted"> +{names.length - 3} more</span>}</span>
+}
+
+const AV = 'rounded-full flex items-center justify-center font-(family-name:--font-display) font-extrabold flex-none'
+
+function PersonName({ x }: { x: Item }) {
+  return x.reviewId
+    ? <Link href={`/human-resources/reviews/${x.reviewId}`} className="text-[13px] font-bold text-tn-ink no-underline hover:underline" onClick={e => e.stopPropagation()}>{x.name}</Link>
+    : <span className="text-[13px] font-bold text-tn-ink">{x.name}</span>
+}
+
+/** The step opened: who has not done it (late first, with Remind) and who has. */
+function StepPeople({ r, left, canRemind, busy, onRemind, onRemindAll }: { r: ProgressRow; left: Item[]; canRemind: boolean; busy: boolean; onRemind: (x: Item) => void; onRemindAll: (xs: Item[]) => void }) {
+  const BOX = 'bg-white border border-[var(--panel-border)] rounded-[12px] overflow-hidden min-w-0'
+  const HEAD = 'flex items-center justify-between gap-3 px-3.5 py-2.5 bg-[#f4f2ec] border-b border-[var(--panel-border)] font-(family-name:--font-display) font-extrabold text-[10.5px] tracking-[.08em] uppercase text-muted'
+  if (r.owner || !r.items.length) {
+    return (
+      <div className={`${BOX} max-w-[440px]`}>
+        <div className="flex items-center gap-2.5 px-3.5 py-2.5">
+          <span className={`${AV} w-7 h-7 text-[10px] ${r.done ? 'bg-[#e6f6ee] text-[#0d7a4f]' : 'bg-tn-primary text-[#ffffff]'}`}>{initials(r.owner?.name ?? '')}</span>
+          <span className="flex flex-col"><span className="text-[13px] font-bold text-tn-ink">{r.owner?.name ?? 'Nobody picked'}</span><span className="text-[12px] text-muted">{r.done ? [r.owner?.when, r.note].filter(Boolean).join(' · ') : `Not done yet${r.due ? `, due ${fmtDay(r.due)}` : ''}`}</span></span>
+        </div>
+      </div>
+    )
+  }
+  const doneItems = r.items.filter(x => x.done)
+  const late = left.filter(x => x.late && x.reviewId)
+  const groups: [string | null, Item[]][] = r.byReviewer
+    ? [...left.reduce((m, x) => m.set(x.reviewer ?? 'No reviewer', [...(m.get(x.reviewer ?? 'No reviewer') ?? []), x]), new Map<string, Item[]>())]
+    : [[null, left]]
   return (
-    <Modal label={row.label} width={780} gap={14} onClose={onClose}>
-      <div className="flex flex-col gap-0.5">
-        <h2 className="m-0 font-(family-name:--font-display) font-extrabold text-[18px] text-tn-ink">{row.label}</h2>
-        <span className="text-[12.5px] text-muted">{row.done} of {row.total} done{row.due ? ` · due ${fmtDay(row.due)}` : ''}</span>
-      </div>
-      <Segmented label="Show" value={f} options={[{ key: 'all', label: `All ${row.items.length}` }, { key: 'open', label: `Not done ${count(x => !x.done)}` }, { key: 'late', label: `Late ${count(x => x.late)}` }, { key: 'done', label: `Done ${count(x => x.done)}` }]} onChange={setF} />
-      <div className="rounded-[12px] border border-[var(--panel-border)] overflow-x-auto">
-        <table className="w-full min-w-[620px] border-collapse">
-          <thead><tr className="bg-[#f4f2ec] border-b border-[#e4e7ec]"><th className={TH}>Person</th><th className={TH}>Reviewer</th><th className={TH}>Where it is</th><th className={TH}>State</th><th className={TH} /></tr></thead>
-          <tbody>
-            {items.map(x => (
-              <tr key={x.key} className="border-t border-[#f1f3f6]">
-                <td className="px-4 py-2.5"><span className="flex items-center gap-2.5"><span className="w-7 h-7 rounded-full bg-tn-primary text-[#ffffff] flex items-center justify-center font-(family-name:--font-display) font-extrabold text-[10.5px] flex-none">{initials(x.name)}</span>{x.reviewId ? <Link href={`/human-resources/reviews/${x.reviewId}`} className="text-[13.5px] font-bold text-tn-ink no-underline hover:underline">{x.name}</Link> : <span className="text-[13.5px] font-bold text-tn-ink">{x.name}</span>}</span></td>
-                <td className="px-4 py-2.5 text-[13px] text-[#435066]">{x.reviewer ?? ''}{x.area ? <span className="text-muted"> · {x.area}</span> : null}</td>
-                <td className="px-4 py-2.5 text-[13px] text-[#435066]">{x.where}</td>
-                <td className="px-4 py-2.5"><Pill tone={x.done ? 'green' : x.late ? 'red' : 'amber'} text={x.done ? 'Done' : x.late ? 'Late' : 'Open'} /></td>
-                <td className="px-4 py-2.5 text-right">{!x.done && canRemind && x.reviewId && <button type="button" disabled={busy} className={BTN.smallWhite} onClick={() => onRemind(x.reviewId!, x.part)}>Remind</button>}</td>
-              </tr>
+    <div className="grid gap-3.5 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] items-start">
+      <div className={BOX}>
+        <div className={HEAD}><span>Not done · {left.length}</span>{canRemind && late.length > 1 && <button type="button" disabled={busy} className={`${BTN.link} normal-case tracking-normal`} onClick={() => onRemindAll(late)}>Remind all late</button>}</div>
+        {!left.length && <p className="m-0 px-3.5 py-3 text-[13px] text-muted">Everyone has done it.</p>}
+        {groups.map(([g, list]) => (
+          <div key={g ?? 'all'}>
+            {g && <div className="px-3.5 py-1.5 bg-[#fbfaf7] border-t border-[var(--row-rule)] first:border-t-0 font-(family-name:--font-display) font-extrabold text-[12px] text-tn-ink">{g} · {list.length} to do</div>}
+            {list.map(x => (
+              <div key={x.key} className="flex items-center gap-2.5 px-3.5 py-2 border-t border-[var(--row-rule)]">
+                <span className={`${AV} w-7 h-7 text-[10px] bg-tn-primary text-[#ffffff]`}>{initials(x.name)}</span>
+                <span className="flex-1 min-w-0 flex flex-col"><PersonName x={x} /><span className="text-[12px] text-muted">{[r.byReviewer ? null : x.reviewer && r.key !== 'team' ? `Reviewer: ${x.reviewer}` : x.area, x.where].filter(Boolean).join(' · ')}</span></span>
+                <Pill tone={x.late ? 'red' : 'amber'} text={x.late ? 'Late' : 'Open'} />
+                {canRemind && x.reviewId && <button type="button" disabled={busy} className={BTN.smallWhite} onClick={() => onRemind(x)}>Remind</button>}
+              </div>
             ))}
-            {!items.length && <tr><td colSpan={5} className="px-4 py-5 text-[13px] text-muted">Nobody here.</td></tr>}
-          </tbody>
-        </table>
+          </div>
+        ))}
       </div>
-      <p className="m-0 text-[12.5px] text-muted">Someone with two reviewers is listed once for each reviewer in the reviewers&apos; steps.</p>
-    </Modal>
+      <div className={BOX}>
+        <div className={HEAD}><span>Done · {doneItems.length}</span></div>
+        {!doneItems.length && <p className="m-0 px-3.5 py-3 text-[13px] text-muted">Nobody yet.</p>}
+        <div className="grid [grid-template-columns:repeat(auto-fill,minmax(190px,1fr))]">
+          {doneItems.map(x => (
+            <div key={x.key} className="flex items-center gap-2 px-3.5 py-2 border-b border-[var(--row-rule)]">
+              <span className={`${AV} w-6 h-6 text-[9px] bg-[#e6f6ee] text-[#0d7a4f]`}>{initials(x.name)}</span>
+              <span className="min-w-0 flex flex-col"><PersonName x={x} /><span className="text-[12px] text-muted truncate">{[r.byReviewer ? x.reviewer : r.key === 'team' ? x.area : null, x.where].filter(Boolean).join(' · ')}</span></span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
   )
 }
 

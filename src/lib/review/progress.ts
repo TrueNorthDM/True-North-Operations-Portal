@@ -23,6 +23,10 @@ export interface ProgressRow {
   done: number; total: number; state: RowState; note: string | null; items: ProgressItem[]
   /** Finished before its date: the dates after it may come this many days earlier. */
   moveUp: number | null
+  /** A step one person does (the start, the priorities): who, and when it was done (owner, 4 December 2026). */
+  owner?: { name: string; when: string | null } | null
+  /** The reviewers' steps list who is left by reviewer. */
+  byReviewer?: boolean
 }
 
 export interface Progress { rows: ProgressRow[]; pct: number; week: number; weeks: number; lateCount: number }
@@ -40,6 +44,8 @@ export interface ProgressInput {
   /** The Team Leaders in the review and the teams they lead. */
   leaders: { personId: string; name: string; reviewId: number | null; teams: { id: string; name: string; written: number }[] }[]
   priorities: { company: number; vp: number }
+  /** The VP of Operations' and the CISO's names, for the steps that are theirs alone. */
+  roles?: { vp: string | null; ciso: string | null }
   fmt: (day: string) => string
 }
 
@@ -61,17 +67,22 @@ export function computeProgress(i: ProgressInput): Progress {
   const late = (due: string | null | undefined, done: boolean) => !done && !!due && today > due
   const rows: Omit<ProgressRow, 'state' | 'moveUp'>[] = []
 
+  const vp = i.roles?.vp ?? null, ciso = i.roles?.ciso ?? null
+  const at = (iso: string | null | undefined, word: string) => (iso ? `${word} ${fmt(iso.slice(0, 10))}` : null)
   rows.push({
     key: 'start', label: 'Start the reviews', who: 'VP of Operations', due: c.leaders_open_on, dateKey: null,
     done: c.started_at ? 1 : 0, total: 1, note: c.started_at ? `Started ${fmt(c.started_at.slice(0, 10))}` : null, items: [],
+    owner: vp ? { name: vp, when: at(c.started_at, 'Started') } : null,
   })
   rows.push({
     key: 'company', label: `Company Priorities for ${c.year + 1}`, who: 'CISO', due: c.company_due ?? null, dateKey: 'company_due',
     done: c.company_done_at ? 1 : 0, total: 1, note: `${i.priorities.company} written${c.company_done_at ? ', ready' : ''}`, items: [],
+    owner: ciso ? { name: ciso, when: at(c.company_done_at, 'Ready') } : null,
   })
   rows.push({
     key: 'vp', label: `VP of Operations' priorities for ${c.year + 1}`, who: 'VP of Operations', due: c.vp_due ?? null, dateKey: 'vp_due',
     done: c.vp_done_at ? 1 : 0, total: 1, note: `${i.priorities.vp} written${c.vp_done_at ? ', ready' : ''}`, items: [],
+    owner: vp ? { name: vp, when: at(c.vp_done_at, 'Ready') } : null,
   })
 
   const teamItems: ProgressItem[] = i.leaders.map(l => {
@@ -109,15 +120,15 @@ export function computeProgress(i: ProgressInput): Progress {
   const lane = (n: 1 | 2) => (p: Part) => p.lane === n
 
   const review = partItems(any, booked, () => c.review_due, 'review')
-  rows.push({ key: 'review', label: 'Review written and meeting booked', who: 'VP for the Team Leaders, Team Leaders for their members', due: c.review_due, dateKey: 'review_due', done: review.filter(x => x.done).length, total: review.length, note: null, items: review })
+  rows.push({ key: 'review', label: 'Review written and meeting booked', who: 'VP for the Team Leaders, Team Leaders for their members', due: c.review_due, dateKey: 'review_due', done: review.filter(x => x.done).length, total: review.length, note: null, items: review, byReviewer: true })
   const meet1 = partItems(lane(1), agreed, () => c.leaders_meeting_due ?? c.meeting_due, 'meet1')
-  rows.push({ key: 'meet1', label: 'Leaders: meeting, read and agreed', who: 'VP and each Team Leader', due: c.leaders_meeting_due ?? c.meeting_due, dateKey: 'leaders_meeting_due', done: meet1.filter(x => x.done).length, total: meet1.length, note: null, items: meet1 })
+  rows.push({ key: 'meet1', label: 'Leaders: meeting, read and agreed', who: 'VP and each Team Leader', due: c.leaders_meeting_due ?? c.meeting_due, dateKey: 'leaders_meeting_due', done: meet1.filter(x => x.done).length, total: meet1.length, note: null, items: meet1, byReviewer: true })
   const meet2 = partItems(lane(2), agreed, () => c.meeting_due, 'meet2')
-  rows.push({ key: 'meet2', label: 'Teams: meeting, read and agreed', who: 'Each Team Leader and their members', due: c.meeting_due, dateKey: 'meeting_due', done: meet2.filter(x => x.done).length, total: meet2.length, note: null, items: meet2 })
+  rows.push({ key: 'meet2', label: 'Teams: meeting, read and agreed', who: 'Each Team Leader and their members', due: c.meeting_due, dateKey: 'meeting_due', done: meet2.filter(x => x.done).length, total: meet2.length, note: null, items: meet2, byReviewer: true })
   const appr1 = partItems(lane(1), approved, () => c.leaders_approval_due ?? c.approval_due, 'appr1')
-  rows.push({ key: 'appr1', label: 'Leaders: final remarks and approval', who: 'VP of Operations', due: c.leaders_approval_due ?? c.approval_due, dateKey: 'leaders_approval_due', done: appr1.filter(x => x.done).length, total: appr1.length, note: null, items: appr1 })
+  rows.push({ key: 'appr1', label: 'Leaders: final remarks and approval', who: 'VP of Operations', due: c.leaders_approval_due ?? c.approval_due, dateKey: 'leaders_approval_due', done: appr1.filter(x => x.done).length, total: appr1.length, note: null, items: appr1, byReviewer: true })
   const appr2 = partItems(lane(2), approved, () => c.approval_due, 'appr2')
-  rows.push({ key: 'appr2', label: 'Teams: final remarks and approval', who: 'Team Leaders', due: c.approval_due, dateKey: 'approval_due', done: appr2.filter(x => x.done).length, total: appr2.length, note: null, items: appr2 })
+  rows.push({ key: 'appr2', label: 'Teams: final remarks and approval', who: 'Team Leaders', due: c.approval_due, dateKey: 'approval_due', done: appr2.filter(x => x.done).length, total: appr2.length, note: null, items: appr2, byReviewer: true })
 
   // Late first, then the order of the step, then the name.
   for (const r of rows) r.items.sort((a, b) => Number(a.done) - Number(b.done) || Number(b.late) - Number(a.late) || a.name.localeCompare(b.name))
@@ -162,9 +173,9 @@ export function computeCheckinProgress(i: CheckinInput): Progress {
     key: `${key}:${x.reviewId}:${x.part}`, personId: x.personId, name: x.name, reviewer: x.reviewer, area: x.area, where, done, late: late(due, done), reviewId: x.reviewId, part: x.part,
   })
   const book = i.items.map(x => item(x, !!x.booked || !!x.finished, x.finished ? 'Done' : x.booked ? `Booked for ${fmt(x.booked.slice(0, 10))}` : 'Meeting to book', c.ck_book_due, 'ck-book'))
-  rows.push({ key: 'ck-book', label: 'Book the meetings', who: 'VP with Team Leaders, Team Leaders with members', due: c.ck_book_due ?? null, dateKey: null, done: book.filter(x => x.done).length, total: book.length, note: null, items: book })
+  rows.push({ key: 'ck-book', label: 'Book the meetings', who: 'VP with Team Leaders, Team Leaders with members', due: c.ck_book_due ?? null, dateKey: null, done: book.filter(x => x.done).length, total: book.length, note: null, items: book, byReviewer: true })
   const done = i.items.map(x => item(x, !!x.finished, x.finished ? `Finished ${fmt(x.finished.slice(0, 10))}` : x.booked ? `Booked for ${fmt(x.booked.slice(0, 10))}` : 'Not booked yet', c.ck_done_due, 'ck-done'))
-  rows.push({ key: 'ck-done', label: 'Fill in the check-in', who: 'Each person and their reviewer', due: c.ck_done_due ?? null, dateKey: null, done: done.filter(x => x.done).length, total: done.length, note: null, items: done })
+  rows.push({ key: 'ck-done', label: 'Fill in the check-in', who: 'Each person and their reviewer', due: c.ck_done_due ?? null, dateKey: null, done: done.filter(x => x.done).length, total: done.length, note: null, items: done, byReviewer: true })
   for (const r of rows) r.items.sort((a, b) => Number(a.done) - Number(b.done) || Number(b.late) - Number(a.late) || a.name.localeCompare(b.name))
   const open = rows.filter(r => r.total > 0 && r.done < r.total)
   const firstDue = open.map(r => r.due).filter((d): d is string => !!d).sort()[0] ?? null

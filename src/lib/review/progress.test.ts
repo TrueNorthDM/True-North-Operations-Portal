@@ -53,6 +53,17 @@ describe('the progress block', () => {
   })
 })
 
+describe('who is behind each step (owner, 4 December 2026)', () => {
+  it('names the person of a one-person step, and groups the reviewers\' steps by reviewer', () => {
+    const p = computeProgress(base('2026-11-20', { roles: { vp: 'Arnaldo Oliveira', ciso: 'David Sharpe' } }))
+    const row = (k: string) => p.rows.find(r => r.key === k)!
+    expect(row('start').owner?.name).toBe('Arnaldo Oliveira')
+    expect(row('company').owner?.name).toBe('David Sharpe')
+    expect(row('review').byReviewer).toBe(true)
+    expect(row('self').byReviewer).toBeUndefined()
+  })
+})
+
 describe('the 6-month check-in block', () => {
   const items = [
     { reviewId: 1, personId: 'a', name: 'Amy', reviewer: 'Lead', area: '', part: 0 as const, booked: '2027-05-18T15:00:00Z', finished: null },
