@@ -54,7 +54,7 @@ const STEPS: { n: string; who: string; what: string; locks: string }[] = [
 ]
 
 const SEES: Block[] = [
-  { t: 'Human Resources, Reviews', d: 'The progress block (each step, its date, how many are done, who is late, with Remind) for the VP of Operations, the CISO, HR and Super Admins; and the year’s list: the step, who it waits for, the due date and the Drive copy. A reviewer sees the people who report to them; everyone else opens only their own review.' },
+  { t: 'Human Resources, Reviews', d: 'The progress block (each step, its date, how many are done, who is late; click a step for who has and has not done it, with Remind: one email a person a day, with everything waiting on them) for the VP of Operations, the CISO, HR and Super Admins; and the year’s list: the step, who it waits for, the due date and the Drive copy. A reviewer sees the people who report to them; everyone else opens only their own review.' },
   { t: 'The review card', d: 'At the top of Human Resources and on Home, from the day the self-review opens until 30 days after approval. Its button follows the step.' },
   { t: 'Needs you', d: 'Every step that needs someone is a row on their Home, on their turn: start the reviews, write the priorities, write your self-review, review and book, read and agree, approve, the approved review, the check-in. The row goes away when the step is done.' },
   { t: 'History', d: 'Human Resources, My reviews, and the person’s page in the Directory: every year with its PDF, and last year’s imported file. The person, the ones who review them now and HR see them; a former manager stops seeing them.' },
