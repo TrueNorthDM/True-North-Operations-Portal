@@ -410,10 +410,9 @@ function StepPeople({ r, left, canRemind, busy, onRemind, onRemindAll }: { r: Pr
     ? [...left.reduce((m, x) => m.set(x.reviewer ?? 'No reviewer', [...(m.get(x.reviewer ?? 'No reviewer') ?? []), x]), new Map<string, Item[]>())]
     : [[null, left]]
   return (
-    <div className="grid gap-3.5 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] items-start">
-      <div className={BOX}>
+    <div className={`grid gap-3.5 grid-cols-[minmax(0,1fr)] items-start ${left.length ? 'lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]' : ''}`}>
+      {left.length > 0 && <div className={BOX}>
         <div className={HEAD}><span>Not done · {left.length}</span>{canRemind && late.length > 1 && <button type="button" disabled={busy} className={`${BTN.link} normal-case tracking-normal`} onClick={() => onRemindAll(late)}>Remind all late</button>}</div>
-        {!left.length && <p className="m-0 px-3.5 py-3 text-[13px] text-muted">Everyone has done it.</p>}
         {groups.map(([g, list]) => (
           <div key={g ?? 'all'}>
             {g && <div className="px-3.5 py-1.5 bg-[#fbfaf7] border-t border-[var(--row-rule)] first:border-t-0 font-(family-name:--font-display) font-extrabold text-[12px] text-tn-ink">{g} · {list.length} to do</div>}
@@ -427,7 +426,7 @@ function StepPeople({ r, left, canRemind, busy, onRemind, onRemindAll }: { r: Pr
             ))}
           </div>
         ))}
-      </div>
+      </div>}
       <div className={BOX}>
         <div className={HEAD}><span>Done · {doneItems.length}</span></div>
         {!doneItems.length && <p className="m-0 px-3.5 py-3 text-[13px] text-muted">Nobody yet.</p>}
@@ -435,7 +434,7 @@ function StepPeople({ r, left, canRemind, busy, onRemind, onRemindAll }: { r: Pr
           {doneItems.map(x => (
             <div key={x.key} className="flex items-center gap-2 px-3.5 py-2 border-b border-[var(--row-rule)]">
               <span className={`${AV} w-6 h-6 text-[9px] bg-[#e6f6ee] text-[#0d7a4f]`}>{initials(x.name)}</span>
-              <span className="min-w-0 flex flex-col"><PersonName x={x} /><span className="text-[12px] text-muted truncate">{[r.byReviewer ? x.reviewer : r.key === 'team' ? x.area : null, x.where].filter(Boolean).join(' · ')}</span></span>
+              <span className="min-w-0 flex flex-col"><PersonName x={x} /><span className="text-[12px] text-muted leading-[1.4]">{[r.byReviewer ? x.reviewer : r.key === 'team' ? x.area : null, x.where].filter(Boolean).join(' · ')}</span></span>
             </div>
           ))}
         </div>
