@@ -312,6 +312,9 @@ function ProgressBlock({ year, p, title, canDates, canRemind, me, busy, onMoveUp
   const [open, setOpen] = useState<Set<string>>(new Set())
   const toggle = (k: string) => setOpen(s => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n })
   const rows = p.rows.filter(r => f === 'all' || (f === 'open' ? r.state !== 'done' : r.state === 'late'))
+  // Remind everyone late (owner, 4 December 2026): every late item in every step, one email a person.
+  const allLate = p.rows.flatMap(r => r.items.filter(x => !x.done && x.late && !!x.to && x.to !== me))
+  const lateTo = new Set(allLate.map(x => x.to)).size
   return (
     <div className={`${CARD} overflow-hidden`}>
       <div className="px-[22px] py-4 flex flex-wrap items-center gap-4 border-b border-[var(--row-rule)]">
@@ -324,6 +327,11 @@ function ProgressBlock({ year, p, title, canDates, canRemind, me, busy, onMoveUp
           <span className="flex items-baseline gap-2"><b className="font-(family-name:--font-display) font-extrabold text-[22px] text-tn-ink tabular-nums">{p.pct}%</b><span className="text-[13px] text-muted">of the steps done</span></span>
           <span className="block h-2 rounded-full bg-[var(--row-rule)] overflow-hidden"><span className="block h-full rounded-full bg-tn-primary" style={{ width: `${p.pct}%` }} /></span>
         </div>
+        {canRemind && lateTo > 0 && (
+          <button type="button" disabled={busy} className={`${BTN.smallWhite} disabled:opacity-50`} onClick={() => onRemindAll(allLate)} title="One email to each person late in any step, with everything waiting on them. Anyone reminded today already is skipped.">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={BTN_ICON.white} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>Remind everyone late ({lateTo} {lateTo === 1 ? 'person' : 'people'})
+          </button>
+        )}
         {canDates && <button type="button" className={BTN.smallWhite} onClick={onDates}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={BTN_ICON.white} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5h16v16H4zM4 10h16M9 3v4M15 3v4" /></svg>Change the dates</button>}
       </div>
       <div className="overflow-x-auto">
