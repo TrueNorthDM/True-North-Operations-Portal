@@ -447,7 +447,7 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
     sub: `You and ${first} each write your own meeting notes. After the meeting, add your final remarks to yours, change what the meeting changed, and send the review to ${first} to read and agree.`,
     actions: <>
       <button type="button" disabled={busy} className={BTN.white} onClick={() => setBackOpen(true)}>Send back to the review</button>
-      <button type="button" disabled={busy || !mp.meeting.held} title={mp.meeting.held ? undefined : 'After the meeting'} className={`${BTN.navy} disabled:opacity-50`} onClick={() => setSending(true)}><Send />Send to {first} to read and agree</button>
+      <button type="button" disabled={busy || !mp.meeting.startsAt} title={mp.meeting.startsAt ? undefined : 'Book the meeting first'} className={`${BTN.navy} disabled:opacity-50`} onClick={() => setSending(true)}><Send />Send to {first} to read and agree</button>
     </>,
   }
   else if (isReviewer && mp?.step === 'approval') bar = {

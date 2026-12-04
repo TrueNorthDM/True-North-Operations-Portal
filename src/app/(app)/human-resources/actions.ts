@@ -450,7 +450,8 @@ export async function sendToAgree(input: { reviewId: number; part?: PartNo }): P
   if ('error' in x) return no(x.error!)
   if (!x.isReviewer || x.p.step !== 'meeting') return no('This review is not at your meeting step.')
   const first = firstName(nameIn(x.a.roster, x.r.person_id))
-  if (!meetingHeld(x.p, new Date())) return no(x.p.meetingStartsAt ? `You send it to ${first} after the meeting.` : `Book and hold the meeting with ${first} first.`)
+  // Owner, 4 December 2026: the review can be sent as soon as the meeting is booked (it may be held before its booked time).
+  if (!x.p.meetingStartsAt) return no(`Book the meeting with ${first} first.`)
   if (!(await setPart(x, 'meeting', { step: 'approval', final_sent_at: stamp(), agreed_at: null }))) return no(NOT_SAVED)
   const by = nameIn(x.a.roster, x.a.me)
   await addLog({ cycle_id: x.cycle.id, review_id: x.r.id, actor_id: x.a.me, kind: 'final_sent', text: `${by} sent the finished review to ${nameIn(x.a.roster, x.r.person_id)} to read and agree${x.parts.length > 1 ? ` (${x.p.area || 'their part'})` : ''}.` })
