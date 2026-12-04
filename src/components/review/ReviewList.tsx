@@ -46,9 +46,11 @@ const STEP_PILL: Record<ListRow['step'], [string, PillToneName]> = {
 type Filter = 'all' | 'self' | 'review' | 'meeting' | 'approved'
 type Res = { ok: true; toast?: string } | { ok: false; error: string }
 
-export function ReviewList({ year, years, intro, rows, imports, canPriorities, kickoff, progress, dates, approvals, openStart = false, checkin = null, openCheckin = false, api, tabs }: {
+export function ReviewList({ me = null, year, years, intro, rows, imports, canPriorities, kickoff, progress, dates, approvals, openStart = false, checkin = null, openCheckin = false, api, tabs }: {
   /** Human Resources' tabs: the list is its Reviews tab. */
   tabs?: React.ReactNode
+  /** The viewer: never reminded by their own click. */
+  me?: string | null
   year: number; years: number[]; intro: string; rows: ListRow[]; imports: ImportListRow[] | null
   canPriorities: boolean
   kickoff: KickoffInfo | null
@@ -69,6 +71,7 @@ export function ReviewList({ year, years, intro, rows, imports, canPriorities, k
     saveReviewDates(i: { year: number; dates: Partial<Record<DateKey, string | null>> }): Promise<Res>
     approveAll(i: { reviewIds: number[] }): Promise<Res>
     remindNow(i: { reviewId: number; part?: 0 | 1 | null }): Promise<Res>
+    remindPeople?(i: { year: number; personIds: string[] }): Promise<Res>
     startCheckin?(i: { cycleId: number }): Promise<Res>
   }
 }) {
@@ -96,12 +99,10 @@ export function ReviewList({ year, years, intro, rows, imports, canPriorities, k
     && (mine === 'any' || (mine === 'me' ? !!r.waitsMe : r.late))
     && (!q || `${r.name} ${r.team} ${r.leader ?? ''} ${r.waits}`.toLowerCase().includes(q))), [rows, filter, mine, q])
   // Remind from the steps: one at a time, or every late one with one toast (owner, 4 December 2026).
-  const remind = (x: ProgressRow['items'][number]) => void go(() => api!.remindNow({ reviewId: x.reviewId!, part: x.part }))
-  const remindAll = (xs: ProgressRow['items'][number][]) => void go(async () => {
-    let sent = 0
-    for (const x of xs) { const r = await api!.remindNow({ reviewId: x.reviewId!, part: x.part }); if (r.ok) sent++ }
-    return sent ? { ok: true, toast: `${sent} ${sent === 1 ? 'reminder' : 'reminders'} sent${sent < xs.length ? `; ${xs.length - sent} had one today already` : ''}.` } : { ok: false, error: 'Everyone late was reminded today already.' }
-  })
+  // One email a person a day, whatever the step (owner, 4 December 2026): the server lists everything waiting on them.
+  const remindTo = (ids: (string | null | undefined)[]) => void go(() => api!.remindPeople!({ year, personIds: [...new Set(ids.filter((x): x is string => !!x && x !== me))] }))
+  const remind = (x: ProgressRow['items'][number]) => remindTo([x.to])
+  const remindAll = (xs: ProgressRow['items'][number][]) => remindTo(xs.map(x => x.to))
 
   const say = (r: Res) => setToast(r.ok ? { text: r.toast ?? 'Done.' } : { text: r.error, error: true })
   const go = async (f: () => Promise<Res>) => {
@@ -220,9 +221,9 @@ export function ReviewList({ year, years, intro, rows, imports, canPriorities, k
           </div>
         </Modal>
       )}
-      {checkin?.progress && <ProgressBlock year={year} p={checkin.progress} title={`${year} reviews: 6-month check-in`} canDates={false} canRemind={!!api} busy={busy} onMoveUp={() => {}} onDates={() => {}} onRemind={remind} onRemindAll={remindAll} />}
+      {checkin?.progress && <ProgressBlock year={year} p={checkin.progress} title={`${year} reviews: 6-month check-in`} canDates={false} canRemind={!!api?.remindPeople} me={me} busy={busy} onMoveUp={() => {}} onDates={() => {}} onRemind={remind} onRemindAll={remindAll} />}
 
-      {progress && <ProgressBlock year={year} p={progress} canDates={!!dates} canRemind={!!api} busy={busy} onMoveUp={key => void go(() => api!.moveDatesUp({ year, key }))} onDates={() => setDatesOpen(true)} onRemind={remind} onRemindAll={remindAll} />}
+      {progress && <ProgressBlock year={year} p={progress} canDates={!!dates} canRemind={!!api?.remindPeople} me={me} busy={busy} onMoveUp={key => void go(() => api!.moveDatesUp({ year, key }))} onDates={() => setDatesOpen(true)} onRemind={remind} onRemindAll={remindAll} />}
       {datesOpen && dates && <DatesWindow dates={dates} busy={busy} onClose={() => setDatesOpen(false)} onSave={patch => { setDatesOpen(false); void go(() => api!.saveReviewDates({ year, dates: patch })) }} />}
 
       {imports ? (
@@ -303,8 +304,8 @@ const STATE_PILL: Record<ProgressRow['state'], [string, PillToneName]> = { done:
 type StepFilter = 'all' | 'open' | 'late'
 type Item = ProgressRow['items'][number]
 
-function ProgressBlock({ year, p, title, canDates, canRemind, busy, onMoveUp, onDates, onRemind, onRemindAll }: {
-  year: number; p: Progress; title?: string; canDates: boolean; canRemind: boolean; busy: boolean
+function ProgressBlock({ year, p, title, canDates, canRemind, me, busy, onMoveUp, onDates, onRemind, onRemindAll }: {
+  year: number; p: Progress; title?: string; canDates: boolean; canRemind: boolean; me: string | null; busy: boolean
   onMoveUp: (k: DateKey) => void; onDates: () => void; onRemind: (x: Item) => void; onRemindAll: (xs: Item[]) => void
 }) {
   const [f, setF] = useState<StepFilter>('all')
@@ -356,7 +357,7 @@ function ProgressBlock({ year, p, title, canDates, canRemind, busy, onMoveUp, on
                   {isOpen && (
                     <tr className="bg-[#fbfaf6] border-b border-[var(--row-rule)]">
                       <td colSpan={5} className="px-4 pb-4 pt-0.5 md:pl-11">
-                        <StepPeople r={r} left={left} canRemind={canRemind} busy={busy} onRemind={onRemind} onRemindAll={onRemindAll} />
+                        <StepPeople r={r} left={left} canRemind={canRemind} me={me} busy={busy} onRemind={onRemind} onRemindAll={onRemindAll} />
                       </td>
                     </tr>
                   )}
@@ -391,7 +392,7 @@ function PersonName({ x }: { x: Item }) {
 }
 
 /** The step opened: who has not done it (late first, with Remind) and who has. */
-function StepPeople({ r, left, canRemind, busy, onRemind, onRemindAll }: { r: ProgressRow; left: Item[]; canRemind: boolean; busy: boolean; onRemind: (x: Item) => void; onRemindAll: (xs: Item[]) => void }) {
+function StepPeople({ r, left, canRemind, me, busy, onRemind, onRemindAll }: { r: ProgressRow; left: Item[]; canRemind: boolean; me: string | null; busy: boolean; onRemind: (x: Item) => void; onRemindAll: (xs: Item[]) => void }) {
   const BOX = 'bg-white border border-[var(--panel-border)] rounded-[12px] overflow-hidden min-w-0'
   const HEAD = 'flex items-center justify-between gap-3 px-3.5 py-2.5 bg-[#f4f2ec] border-b border-[var(--panel-border)] font-(family-name:--font-display) font-extrabold text-[10.5px] tracking-[.08em] uppercase text-muted'
   if (r.owner || !r.items.length) {
@@ -405,14 +406,17 @@ function StepPeople({ r, left, canRemind, busy, onRemind, onRemindAll }: { r: Pr
     )
   }
   const doneItems = r.items.filter(x => x.done)
-  const late = left.filter(x => x.late && x.reviewId)
+  // A reminder goes to whoever the item waits on, never to the viewer; one each, however many rows.
+  const remindable = (x: Item) => !!x.to && x.to !== me
+  const late = left.filter(x => x.late && remindable(x))
+  const lateTo = new Set(late.map(x => x.to))
   const groups: [string | null, Item[]][] = r.byReviewer
     ? [...left.reduce((m, x) => m.set(x.reviewer ?? 'No reviewer', [...(m.get(x.reviewer ?? 'No reviewer') ?? []), x]), new Map<string, Item[]>())]
     : [[null, left]]
   return (
     <div className={`grid gap-3.5 grid-cols-[minmax(0,1fr)] items-start ${left.length ? 'lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]' : ''}`}>
       {left.length > 0 && <div className={BOX}>
-        <div className={HEAD}><span>Not done · {left.length}</span>{canRemind && late.length > 1 && <button type="button" disabled={busy} className={`${BTN.link} normal-case tracking-normal`} onClick={() => onRemindAll(late)}>Remind all late</button>}</div>
+        <div className={HEAD}><span>Not done · {left.length}</span>{canRemind && lateTo.size > 1 && <button type="button" disabled={busy} className={`${BTN.link} normal-case tracking-normal`} onClick={() => onRemindAll(late)}>Remind all late ({lateTo.size} {lateTo.size === 1 ? 'person' : 'people'})</button>}</div>
         {groups.map(([g, list]) => (
           <div key={g ?? 'all'}>
             {g && <div className="px-3.5 py-1.5 bg-[#fbfaf7] border-t border-[var(--row-rule)] first:border-t-0 font-(family-name:--font-display) font-extrabold text-[12px] text-tn-ink">{g} · {list.length} to do</div>}
@@ -421,7 +425,7 @@ function StepPeople({ r, left, canRemind, busy, onRemind, onRemindAll }: { r: Pr
                 <span className={`${AV} w-7 h-7 text-[10px] bg-tn-primary text-[#ffffff]`}>{initials(x.name)}</span>
                 <span className="flex-1 min-w-0 flex flex-col"><PersonName x={x} /><span className="text-[12px] text-muted">{[r.byReviewer ? null : x.reviewer && r.key !== 'team' ? `Reviewer: ${x.reviewer}` : x.area, x.where].filter(Boolean).join(' · ')}</span></span>
                 <Pill tone={x.late ? 'red' : 'amber'} text={x.late ? 'Late' : 'Open'} />
-                {canRemind && x.reviewId && <button type="button" disabled={busy} className={BTN.smallWhite} onClick={() => onRemind(x)}>Remind</button>}
+                {canRemind && remindable(x) && <button type="button" disabled={busy} className={BTN.smallWhite} onClick={() => onRemind(x)} title={x.to === x.personId ? `Email ${x.name} a reminder` : `Email ${x.reviewer ?? 'the reviewer'} a reminder about ${x.name}`}>{x.to === x.personId || !x.reviewer ? 'Remind' : `Remind ${firstName(x.reviewer)}`}</button>}
               </div>
             ))}
           </div>

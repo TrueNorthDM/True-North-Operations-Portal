@@ -21,12 +21,12 @@
 import { revalidatePath } from 'next/cache'
 import { allowedTo, writerAccess } from '@/lib/access/resolve'
 import {
-  addLog, cleanOverrides, defaultYear, ensureYearCycle, loadCycle, loadHrSettings, loadImports, loadParts, loadPriorities, loadReview, loadRoster, nameIn,
+  addLog, cleanOverrides, defaultYear, ensureYearCycle, loadCycle, loadHrSettings, loadImports, loadParts, loadPriorities, loadReview, loadReviews, loadRoster, nameIn,
   currentReviewerOf, rdb, reviewToday, rosterParticipants, syncCycle, viewerOf, type Cycle, type Goal, type ReviewRow,
 } from '@/lib/review/data'
 import { ownKeys, managerKeys, templateFor, JOB_KEYS } from '@/lib/review/template'
 import { isLeadPositionName, type GoalResult, type GoalStatus } from '@/lib/review/rules'
-import { everyPartApproved, partBack, partsOf, type PartNo, type PartStep } from '@/lib/review/parts'
+import { everyPartApproved, partBack, partsOf, partWaitsFor, type PartNo, type PartStep } from '@/lib/review/parts'
 import { checkinPlanFrom, goalsOpen, moveUp, orderProblems, planFrom, sixMonthsAfter, type DateKey } from '@/lib/review/schedule'
 import { fmtDay } from '@/lib/review/format'
 import { firstName, noticeOnce } from '@/lib/review/notify'
@@ -507,6 +507,61 @@ export async function remindNow(input: { reviewId: number; part?: PartNo | null 
     ? await noticeOnce(`nudge:${x.r.id}:${x.part}:agree:${today}`, x.a.roster, w, o => reviewMails.agree({ year: x.cycle.year, manager: nameIn(x.a.roster, x.p.reviewerId), url: url(o) }))
     : await noticeOnce(`nudge:${x.r.id}:${x.part}:${x.p.step}:${today}`, x.a.roster, w, o => reviewMails.toReviewer({ year: x.cycle.year, who, what, due: null, days: null, url: url(o) }))
   return sent ? { ok: true, toast: `Reminder sent to ${nameIn(x.a.roster, w)}.` } : no(`${nameIn(x.a.roster, w)} was reminded today already.`)
+}
+
+/**
+ * Remind people from the progress block (owner, 4 December 2026): one email
+ * a person a day, listing everything waiting on them in the year (their
+ * self-review and team priorities, the reviews they write, the meetings to
+ * book, what to read and agree, what to approve), whichever button sent it.
+ * Never to the one who clicks.
+ */
+export async function remindPeople(input: { year: number; personIds: string[] }): Promise<Done> {
+  const a = await actor()
+  if (!a) return no('Sign in again to do this.')
+  if (!a.viewer.isVp && !a.viewer.isCiso && !a.viewer.seesAll) return no('Only the VP of Operations, the CISO and HR send reminders from here.')
+  const cycle = await loadCycle(Number(input?.year))
+  if (!cycle) return no('That review year is not there any more. Reload the page.')
+  const ids = [...new Set((input?.personIds ?? []).map(String))].filter(id => id && id !== a.me)
+  if (!ids.length) return no('Nobody else to remind.')
+  const [reviews, priorities] = await Promise.all([loadReviews(cycle.id), loadPriorities(cycle.id)])
+  const extra = await loadParts(reviews.map(r => r.id))
+  const now = new Date()
+  const today = reviewToday(now)
+  const written = new Set(priorities.filter(p => p.team_id && p.title.trim()).map(p => p.team_id))
+  const owed = new Map<string, string[]>()
+  const add = (id: string, what: string) => owed.set(id, [...(owed.get(id) ?? []), what])
+  for (const r of reviews) {
+    if (r.step === 'self') {
+      const lead = a.parts.find(p => p.personId === r.person_id)?.leads ?? []
+      const empty = lead.filter(t => !written.has(t)).map(t => a.roster.teams.get(t)?.name ?? 'your team')
+      if (empty.length) add(r.person_id, `Write the ${cycle.year + 1} priorities for ${empty.join(' and ')}, at the start of your self-review`)
+      add(r.person_id, `Finish and send your ${cycle.year} self-review`)
+      continue
+    }
+    if (r.step === 'approved' || r.step === 'waiting') continue
+    const who = nameIn(a.roster, r.person_id)
+    for (const p of partsOf(r, extra)) {
+      const w = partWaitsFor(p, r.person_id, now)
+      if (!w) continue
+      if (w === r.person_id) add(w, `Read and agree your ${cycle.year} review`)
+      else if (p.step === 'review') add(w, `Write the review of ${who}`)
+      else if (p.step === 'meeting') add(w, p.meetingStartsAt ? `Hold the meeting with ${who}` : `Book the meeting with ${who}`)
+      else if (p.step === 'approval') add(w, `Add your final remarks and approve ${who}'s review`)
+    }
+  }
+  const from = nameIn(a.roster, a.me) || 'HR'
+  const sent: string[] = [], already: string[] = [], nothing: string[] = []
+  for (const id of ids) {
+    const items = owed.get(id)
+    const name = nameIn(a.roster, id) || 'Someone'
+    if (!items?.length) { nothing.push(name); continue }
+    const ok = await noticeOnce(`nudge:${cycle.id}:${id}:${today}`, a.roster, id, o => reviewMails.waiting({ year: cycle.year, items, from, url: `${o}/human-resources/reviews` }))
+    if (ok) sent.push(firstName(name)); else already.push(firstName(name))
+  }
+  if (!sent.length) return no(already.length ? `${already.join(', ')} ${already.length === 1 ? 'was' : 'were'} reminded today already.` : 'Nothing is waiting on them now.')
+  const tail = already.length ? ` ${already.join(', ')} had one today already.` : ''
+  return { ok: true, toast: `${sent.length === 1 ? 'Reminder' : `${sent.length} reminders`} sent: ${sent.join(', ')}. One email each, with everything waiting on them.${tail}` }
 }
 
 /** Try again on a Drive copy that failed. */

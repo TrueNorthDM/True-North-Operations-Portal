@@ -83,6 +83,16 @@ export const reviewMails = {
       button: 'Open the review', url: v.url, footer: FOOT_MGR(v.year),
     }
   },
+  /** One reminder a person a day, with everything waiting on them (owner, 4 December 2026). */
+  waiting: (v: { year: number; items: string[]; from: string; url: string }): ReviewMail => {
+    const one = v.items.length === 1
+    return {
+      subject: one ? v.items[0] : `${v.items.length} things are waiting on you in the ${v.year} reviews`,
+      pre: `A reminder from ${v.from}.`, title: one ? v.items[0] : `${v.items.length} things are waiting on you`,
+      body: [`${v.from} sent you a reminder about the ${v.year} reviews. ${one ? 'This is' : 'These are'} waiting on you:`, ...v.items.map(x => `• ${x}`)],
+      button: 'Open Reviews', url: v.url, footer: FOOT(v.year),
+    }
+  },
   agree: (v: { year: number; manager: string; url: string }): ReviewMail => ({
     subject: 'Read and agree your review', pre: 'The meeting is done.', title: 'Read and agree your review',
     body: [`Your meeting with ${v.manager} is done. Read the meeting notes, the goals and the feedback, then click "I have read and agree".`],

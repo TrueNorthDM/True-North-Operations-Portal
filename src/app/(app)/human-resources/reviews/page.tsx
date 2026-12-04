@@ -18,7 +18,7 @@ import { partsOf, partWaitsFor } from '@/lib/review/parts'
 import { PLAN, planFrom, type DateKey } from '@/lib/review/schedule'
 import { loadCheckinProgress, loadProgress } from '@/lib/review/progress-data'
 import { fmtDay } from '@/lib/review/format'
-import { approveAll, moveDatesUp, remindNow, saveReviewDates, startCheckin, startCycle } from '../actions'
+import { approveAll, moveDatesUp, remindNow, remindPeople, saveReviewDates, startCheckin, startCycle } from '../actions'
 import { Tabs } from '@/components/ui/Tabs'
 import { hrTabs } from '@/lib/review/hr-tabs'
 import { loadHistory, loadTeamGoals } from '@/lib/review/mine'
@@ -152,7 +152,7 @@ export default async function ReviewsRoute({ searchParams }: { searchParams: Pro
       {crumbs}
       <ReviewList year={year} years={years} intro={intro} rows={cycle.started_at ? rows : []} imports={null} canPriorities={viewer.leads || viewer.seesAll}
         kickoff={kickoff} progress={progress} dates={dates} approvals={approvals} openStart={sp.start === '1'} checkin={checkin} openCheckin={sp.checkin === '1'}
-        api={{ startCycle, moveDatesUp, saveReviewDates, approveAll, remindNow, startCheckin }} tabs={tabs} />
+        me={viewer.personId} api={{ startCycle, moveDatesUp, saveReviewDates, approveAll, remindNow, remindPeople, startCheckin }} tabs={tabs} />
     </div>
   )
 }

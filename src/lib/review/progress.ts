@@ -9,13 +9,15 @@
 
 import { dayDiff } from './rules'
 import type { DateKey } from './schedule'
-import type { Part, PartNo } from './parts'
+import { partWaitsFor, type Part, type PartNo } from './parts'
 
 export type RowState = 'done' | 'now' | 'late' | 'later'
 
 export interface ProgressItem {
   key: string; personId: string; name: string; reviewer: string | null; area: string
   where: string; done: boolean; late: boolean; reviewId: number | null; part: PartNo | null
+  /** Who it waits on now, the one a reminder goes to; null when done or waiting on an earlier step. */
+  to?: string | null
 }
 
 export interface ProgressRow {
@@ -91,7 +93,7 @@ export function computeProgress(i: ProgressInput): Progress {
     return {
       key: `team:${l.personId}`, personId: l.personId, name: l.name, reviewer: null, area: l.teams.map(t => t.name).join(', '),
       where: done ? `${l.teams.reduce((n, t) => n + t.written, 0)} written` : `None yet for ${empty.map(t => t.name).join(', ')}`,
-      done, late: late(c.self_due, done), reviewId: l.reviewId, part: null,
+      done, late: late(c.self_due, done), reviewId: l.reviewId, part: null, to: done ? null : l.personId,
     }
   })
   rows.push({ key: 'team', label: 'Team priorities', who: 'Team Leaders, first in their self-review', due: c.self_due, dateKey: null, done: teamItems.filter(x => x.done).length, total: teamItems.length, note: null, items: teamItems })
@@ -100,7 +102,7 @@ export function computeProgress(i: ProgressInput): Progress {
     const done = r.step !== 'self' && r.step !== 'waiting'
     return {
       key: `self:${r.id}`, personId: r.personId, name: r.name, reviewer: r.parts.map(p => p.reviewerName).filter(Boolean).join(' and ') || null, area: '',
-      where: done ? `Sent ${r.selfSentAt ? fmt(r.selfSentAt.slice(0, 10)) : ''}`.trim() : 'Writing', done, late: late(c.self_due, done), reviewId: r.id, part: null,
+      where: done ? `Sent ${r.selfSentAt ? fmt(r.selfSentAt.slice(0, 10)) : ''}`.trim() : 'Writing', done, late: late(c.self_due, done), reviewId: r.id, part: null, to: done ? null : r.personId,
     }
   })
   rows.push({ key: 'self', label: 'Self-review', who: 'Everyone', due: c.self_due, dateKey: 'self_due', done: selfItems.filter(x => x.done).length, total: selfItems.length, note: null, items: selfItems })
@@ -110,7 +112,7 @@ export function computeProgress(i: ProgressInput): Progress {
       const d = done(p)
       return {
         key: `${key}:${r.id}:${p.no}`, personId: r.personId, name: r.name, reviewer: p.reviewerName || null, area: p.area,
-        where: partWhere(p, fmt, i.now), done: d, late: late(due(p), d), reviewId: r.id, part: p.no,
+        where: partWhere(p, fmt, i.now), done: d, late: late(due(p), d), reviewId: r.id, part: p.no, to: d ? null : partWaitsFor(p, r.personId, i.now),
       }
     }))
   const booked = (p: Part) => (p.step === 'meeting' && !!p.meetingStartsAt) || p.step === 'approval' || p.step === 'approved'

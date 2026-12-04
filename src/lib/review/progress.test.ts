@@ -61,6 +61,10 @@ describe('who is behind each step (owner, 4 December 2026)', () => {
     expect(row('company').owner?.name).toBe('David Sharpe')
     expect(row('review').byReviewer).toBe(true)
     expect(row('self').byReviewer).toBeUndefined()
+    // A reminder goes to who it waits on: the person for their self-review, the reviewer for the review.
+    expect(row('self').items.find(x => x.personId === 'amy')?.to).toBe('amy')
+    expect(row('review').items.find(x => x.personId === 'kathleen' && x.part === 1)?.to).toBe('Jeannette')
+    expect(row('review').items.find(x => x.personId === 'amy')?.to).toBeNull()
   })
 })
 
