@@ -76,7 +76,11 @@ export const PAGES: readonly ManualPage[] = [
   g('People', 'organization', 'Organization', 2),
   g('People', 'history', 'History', 2),
   g('People', 'human-resources', 'Human Resources', 4),
-  g('People', 'annual-review', 'Annual review', 10),
+  g('People', 'annual-review', 'Annual review', 10, { videos: [
+    { vimeo: '1253065286/b559e14660', label: 'For everyone' },
+    { vimeo: '1253065285/d9ca70a7b1', label: 'For reviewers' },
+    { vimeo: '1253065284', label: 'The 6-month check-in' },
+  ] }),
   g('Admin', 'company-settings', 'Company settings', 7, { adminOnly: true }),
   g('Admin', 'access-levels', 'Access levels and View Stage', 7, { adminOnly: true }),
   g('Admin', 'notification-rules', 'Notification rules', 3, { adminOnly: true }),
