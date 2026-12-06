@@ -13,7 +13,7 @@
  */
 
 /** One entry of the index: a page's slug, the heading it sits under ('' for the text before the first one) and its text. */
-export interface IndexChunk { slug: string; h: string; t: string }
+export interface IndexChunk { slug: string; h: string; t: string; /** The step's picture: its place among the page's pictures (1 is the first), for the thumbnail (public/manual/thumbs/<slug>-<p>.jpg). */ p?: number }
 
 /** A page as the search shows it. */
 export interface IndexPage { slug: string; tab: 'guides' | 'behind'; group: string; title: string; href: string }
@@ -26,6 +26,8 @@ export interface SearchResult {
   heading: string
   /** The heading to scroll to on the page ('' for the top). */
   at: string
+  /** The step's picture, as a small image: public/manual/thumbs/<slug>-<p>.jpg; null when the step has none. */
+  thumb: string | null
   snippet: Segment[]
   score: number
 }
@@ -63,10 +65,13 @@ export function search(index: SearchIndex, query: string, limit = 60): SearchRes
     if (!terms.every(w => all.includes(w))) return
     let score = 0
     for (const w of terms) score += (title.includes(w) ? 6 : 0) + (head.includes(w) ? 4 : 0) + Math.min(count(body, w), 5)
-    out.push({ page: pg.p, heading: c.h || pg.p.title, at: c.h, snippet: snippetOf(c.t || c.h, terms), score, order: pg.i * 10000 + ci })
+    out.push({ page: pg.p, heading: c.h || pg.p.title, at: c.h, thumb: c.p ? thumbOf(c.slug, c.p) : null, snippet: snippetOf(c.t || c.h, terms), score, order: pg.i * 10000 + ci })
   })
-  return out.sort((a, b) => b.score - a.score || a.order - b.order).slice(0, limit).map(r => ({ page: r.page, heading: r.heading, at: r.at, snippet: r.snippet, score: r.score }))
+  return out.sort((a, b) => b.score - a.score || a.order - b.order).slice(0, limit).map(r => ({ page: r.page, heading: r.heading, at: r.at, thumb: r.thumb, snippet: r.snippet, score: r.score }))
 }
+
+/** Where a step's picture is kept as a small image (made by scripts/manual-thumbs.sh from the pages). */
+export const thumbOf = (slug: string, p: number) => `/manual/thumbs/${slug}-${p}.jpg`
 
 /** How many entries match on each page, for the drawer's numbers. */
 export function countsBySlug(results: readonly SearchResult[]): Map<string, number> {
@@ -125,13 +130,21 @@ export function chunksOf(root: Element, slug: string): IndexChunk[] {
     }
     return false
   }
-  const chunks: { h: string; parts: string[] }[] = [{ h: '', parts: [] }]
+  const chunks: { h: string; parts: string[]; p?: number }[] = [{ h: '', parts: [] }]
+  let pictures = 0
   const doc = root.ownerDocument
   const walker = doc.createTreeWalker(root, 0x1 | 0x4) // elements and text
   let heading: Element | null = null
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     if (n.nodeType === 1) {
       const el = n as Element
+      // A picture (a figure holding an inert screen): the step it sits in keeps its place for the thumbnail.
+      if (el.tagName === 'FIGURE' && el.querySelector('[inert]')) {
+        pictures++
+        const cur = chunks[chunks.length - 1]
+        if (cur.p == null) cur.p = pictures
+        continue
+      }
       if ((el.tagName === 'H2' || el.tagName === 'H3') && !skip(el)) {
         heading = el
         const h = textOf(el, skip)
@@ -145,7 +158,7 @@ export function chunksOf(root: Element, slug: string): IndexChunk[] {
     if (t) chunks[chunks.length - 1].parts.push(t)
   }
   return chunks
-    .map(c => ({ slug, h: c.h, t: c.parts.join(' ').replace(/\s+/g, ' ').replace(/ ([,.;:!?)])/g, '$1').trim() }))
+    .map(c => ({ slug, h: c.h, t: c.parts.join(' ').replace(/\s+/g, ' ').replace(/ ([,.;:!?)])/g, '$1').trim(), ...(c.p ? { p: c.p } : {}) }))
     // The line above a guide's title ("Requests · 4 minutes") says nothing to search.
     .filter(c => c.h ? true : c.t.length > 60)
 }

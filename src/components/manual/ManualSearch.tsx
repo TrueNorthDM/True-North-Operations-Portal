@@ -87,28 +87,30 @@ export function ManualFrame({ tabs, tab, drawer, page, children }: {
     router.push(withViewAs(`${href}?q=${encodeURIComponent(q.trim())}${at ? `&at=${encodeURIComponent(at)}` : ''}`))
   }
 
+  // Grows with what is typed (owner, 6 December 2026): from 15 characters wide up to the row.
+  const width = `min(100%, ${Math.min(Math.max(q.length + 7, 24), 60)}ch)`
   const box = (i: number) => (
-    <label className="relative block">
+    <label className="relative block flex-none max-w-full transition-[width] duration-150" style={{ width }}>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" className="absolute left-3 top-3 text-muted pointer-events-none" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
       <input ref={el => { if (el) inputs.current[i] = el }} type="search" value={q} onChange={e => type(e.target.value)} onFocus={() => { void loadIndex().then(x => { if (x) setIndex(x) }); if (want && mode === 'find') setMode('results') }}
         onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); clear() } if (e.key === 'Enter' && results[0]) { e.preventDefault(); open(results[0].page.href, results[0].at) } }}
-        placeholder="Search the manual" aria-label="Search the manual" className={`${INPUT} w-full pl-9 pr-10`} />
-      {!q && <span className="absolute right-2.5 top-2.5 text-[11px] text-muted border border-[var(--panel-border)] rounded-md px-1.5 bg-subtle pointer-events-none" aria-hidden="true">{'/'}</span>}
+        placeholder="Search the manual" aria-label="Search the manual" className={`${INPUT} w-full pl-9 pr-3`} />
     </label>
   )
 
-  const total = results.length
   return (
     <>
-      <nav aria-label="System manual" className={TAB_LIST}>
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 shadow-[inset_0_-1px_0_var(--panel-border)]">
+      <nav aria-label="System manual" className={TAB_LIST.replace(/shadow-\[[^\]]+\]\s*/, '')}>
         {tabs.map(t => (
           <Link key={t.key} href={t.href} aria-current={t.on ? 'page' : undefined} className={tabClass(t.on)}>
             {t.label}{active && <span className={`ml-1.5 inline-flex min-w-5 h-5 px-1.5 rounded-full items-center justify-center text-[11px] font-bold tabular-nums ${t.on ? 'bg-tn-teal text-[#ffffff]' : 'bg-subtle text-muted'}`}>{byTab.get(t.key) ?? 0}</span>}
           </Link>
         ))}
       </nav>
+      <div className="pb-2 w-full sm:w-auto flex justify-end">{box(0)}</div>
+      </div>
       <div className="lg:hidden flex flex-col gap-3">
-        {box(0)}
         <details className="rounded-[12px] border border-[var(--panel-border)] bg-white">
           <summary className="cursor-pointer list-none flex items-center justify-between px-4 py-3 min-h-[48px]">
             <span className="flex flex-col"><span className="text-[11px] text-muted">{page.group}</span><span className="font-(family-name:--font-display) font-extrabold text-[14.5px] text-tn-ink">{page.title}</span></span>
@@ -118,9 +120,7 @@ export function ManualFrame({ tabs, tab, drawer, page, children }: {
         </details>
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-[230px_minmax(0,1fr)] gap-10 items-start">
-        <div className="hidden lg:flex flex-col gap-3 lg:sticky lg:top-[81px] lg:max-h-[calc(100vh-97px)] lg:overflow-y-auto pb-2">
-          {box(1)}
-          {active && index && <p className="m-0 px-1 text-[12px] text-muted leading-snug">{total ? `${total} ${total === 1 ? 'place' : 'places'} in ${counts.size} ${counts.size === 1 ? 'page' : 'pages'}. The pages with a match are lit; the number is how many.` : 'Nothing found. Try another word.'}</p>}
+        <div className="hidden lg:block lg:sticky lg:top-[81px] lg:max-h-[calc(100vh-97px)] lg:overflow-y-auto">
           <Drawer drawer={drawer} current={page.slug} counts={active ? counts : null} />
         </div>
         <article className="min-w-0 flex flex-col gap-6">
@@ -179,12 +179,13 @@ function Results({ q, index, results, group, setGroup, open }: {
 }) {
   if (!index) return <p className="m-0 text-[14px] text-muted">Searching…</p>
   const groups = [...new Map(results.map(r => [r.page.group, 0])).keys()]
+  const pagesHit = new Set(results.map(r => r.page.slug)).size
   const shown = group === 'all' ? results : results.filter(r => r.page.group === group)
   return (
     <section aria-label="Search results" className="flex flex-col gap-3">
       <div className="flex items-baseline gap-2.5 flex-wrap">
         <h2 className="m-0 font-(family-name:--font-display) font-extrabold text-[19px] text-tn-ink">{results.length ? `${results.length} ${results.length === 1 ? 'result' : 'results'} for "${q.trim()}"` : `Nothing for "${q.trim()}"`}</h2>
-        {results.length > 0 && <span className="text-[12.5px] text-muted">Enter opens the first · Esc clears</span>}
+        {results.length > 0 && <span className="text-[12.5px] text-muted">in {pagesHit} {pagesHit === 1 ? 'page' : 'pages'}, lit in the list on the left · Enter opens the first · Esc clears</span>}
       </div>
       {groups.length > 1 && (
         <Segmented label="Show" value={group} onChange={setGroup}
@@ -195,6 +196,12 @@ function Results({ q, index, results, group, setGroup, open }: {
         {shown.map((r, i) => (
           <button key={`${r.page.slug}:${r.at}:${i}`} type="button" onClick={() => open(r.page.href, r.at)}
             className="text-left bg-white border border-[var(--panel-border)] rounded-[14px] px-[18px] py-3.5 flex gap-4 items-start cursor-pointer transition-shadow hover:border-tn-teal hover:shadow-[0_0_0_3px_rgba(30,125,127,.10)]">
+            {r.thumb && (
+              // The step's picture, small (public/manual/thumbs, made by scripts/manual-thumbs.sh); hidden when it is missing.
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={r.thumb} alt="" width={128} height={77} loading="lazy" onError={e => { e.currentTarget.style.display = 'none' }}
+                className="hidden sm:block flex-none w-32 h-[77px] object-cover object-top rounded-[9px] border border-[var(--panel-border)] bg-subtle" />
+            )}
             <span className="flex-1 min-w-0 flex flex-col gap-1">
               <span className="font-(family-name:--font-display) font-extrabold text-[10.5px] uppercase tracking-[.08em] text-tn-teal">{[r.page.group, r.page.title, r.at && r.at !== r.page.title ? r.at : null].filter(Boolean).join(' › ')}</span>
               <span className="font-(family-name:--font-display) font-extrabold text-[15.5px] text-tn-ink"><Marked parts={markWords(r.heading, q)} /></span>
