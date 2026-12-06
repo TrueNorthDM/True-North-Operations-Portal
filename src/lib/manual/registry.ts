@@ -79,7 +79,7 @@ export const PAGES: readonly ManualPage[] = [
   g('People', 'annual-review', 'Annual review', 10, { videos: [
     { vimeo: '1253065286/b559e14660', section: 'Your self-review' },
     { vimeo: '1253065285/d9ca70a7b1', section: 'For reviewers' },
-    { vimeo: '1253065284', section: 'The 6-month check-in' },
+    { vimeo: '1253065284/ac662194e7', section: 'The 6-month check-in' },
   ] }),
   g('Admin', 'company-settings', 'Company settings', 7, { adminOnly: true }),
   g('Admin', 'access-levels', 'Access levels and View Stage', 7, { adminOnly: true }),
