@@ -222,7 +222,7 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
   }
 
   const prioritiesSection = (
-    <PriorityBlock key="pri" id="pri" label={`Priorities for ${v.year + 1}`} items={v.priorities} showGoals open={opened('pri', true)} onToggle={() => toggle('pri', true)} />
+    <PriorityBlock key="pri" id="pri" label={`Priorities for ${v.year + 1}`} items={v.priorities} showGoals owners={owners} open={opened('pri', true)} onToggle={() => toggle('pri', true)} />
   )
 
   const teamSections = isPerson ? v.teamBlocks.map(t => <TeamPriorities key={t.teamId} t={t} cycleId={v.cycle.id} year={v.year} editable={writesSelf} api={api} busy={busy} run={run} onSaved={onSaved} onError={onError} titleOf={priTitle} onTitle={onPriTitle} />) : []

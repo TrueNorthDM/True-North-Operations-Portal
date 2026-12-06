@@ -111,40 +111,124 @@ export function QuestionField({ label, hint, initial, editable, copied, save, on
 
 // ── Priorities ─────────────────────────────────────────────────────────────
 
-export function PriorityGrid({ items, showGoals }: { items: PriorityView[]; showGoals: boolean }) {
+/**
+ * The priorities in three groups (owner, 6 December 2026): Whole company (the
+ * CISO's), Operations (the VP of Operations') and Team (the teams of the
+ * person reviewed). Each card shows two lines of its title and of its text,
+ * with More and Less, and the goals of this review that serve it; a goal
+ * clicked scrolls to it and flashes it. `open` and `setOpen` are the block's,
+ * for its Expand all.
+ */
+export function PriorityGrid({ items, showGoals, owners, open, setOpen }: {
+  items: PriorityView[]; showGoals: boolean; owners?: GoalOwner[]
+  open?: ReadonlySet<number>; setOpen?: (f: (s: Set<number>) => Set<number>) => void
+}) {
+  const [own, setOwn] = useState<Set<number>>(new Set())
+  const opened = open ?? own
+  const change = setOpen ?? ((f: (s: Set<number>) => Set<number>) => setOwn(f))
   if (!items.length) return <p className="m-0 text-[13px] text-muted">No priorities yet. The VP of Operations and the CISO write them before the cycle starts.</p>
+  const by = (kind: PriorityView['kind']) => items.find(p => p.kind === kind && p.by)?.by ?? null
+  const teams = [...new Map(items.filter(p => p.kind === 'team').map(p => [p.scope, p.by])).entries()]
+  const groups: { key: PriorityView['kind']; title: string; sub: string }[] = [
+    { key: 'company', title: 'Whole company', sub: `Written by the CISO${by('company') ? `, ${by('company')}` : ''} · the same in every review` },
+    { key: 'vp', title: 'Operations', sub: `Written by the VP of Operations${by('vp') ? `, ${by('vp')}` : ''} · the same in every review` },
+    { key: 'team', title: 'Team', sub: teams.map(([t, w]) => (w ? `${t} (written by ${w})` : t)).join(', ') },
+  ]
   return (
-    <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]">
-      {items.map(p => (
-        <div key={p.id} className="rounded-[12px] bg-[#f8f7f3] px-4 py-3.5 flex flex-col gap-1.5 min-w-0">
-          <span className="font-(family-name:--font-display) font-extrabold text-[10px] tracking-[.08em] uppercase text-[#1E7D7F]">{p.scope}</span>
-          <span className="font-(family-name:--font-display) font-extrabold text-[14px] text-tn-ink leading-[1.3]">{p.n}. {p.title || 'Untitled'}</span>
-          {p.body && <span className="text-[13px] text-[#5b6b82] leading-[1.5]">{p.body}</span>}
-          {showGoals && <span className={`text-[12px] font-bold ${p.goals ? 'text-[#0d7a4f]' : 'text-[#9a5a00]'}`}>{p.goals ? `Served by ${p.goals} ${p.goals === 1 ? 'goal' : 'goals'}` : 'No goal yet'}</span>}
+    <div className="flex flex-col gap-5">
+      {groups.map(g => {
+        const list = items.filter(p => p.kind === g.key)
+        if (!list.length) return null
+        return (
+          <div key={g.key} className="flex flex-col gap-2.5">
+            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 pb-1.5 border-b border-[var(--row-rule)]">
+              <h3 className="m-0 font-(family-name:--font-display) font-extrabold text-[15px] text-tn-ink">{g.title}</h3>
+              <span className="text-[12.5px] text-muted">{list.length}{g.sub ? ` · ${g.sub}` : ''}</span>
+            </div>
+            <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]">
+              {list.map(p => <PriorityCard key={p.id} p={p} showGoals={showGoals} owners={owners} isOpen={opened.has(p.id)}
+                toggle={() => change(s => { const n = new Set(s); if (n.has(p.id)) n.delete(p.id); else n.add(p.id); return n })} />)}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function PriorityCard({ p, showGoals, owners, isOpen, toggle }: { p: PriorityView; showGoals: boolean; owners?: GoalOwner[]; isOpen: boolean; toggle: () => void }) {
+  const title = useRef<HTMLSpanElement>(null)
+  const body = useRef<HTMLSpanElement>(null)
+  const [long, setLong] = useState(false)
+  // More only where two lines do not hold the title or the text.
+  useEffect(() => {
+    const over = (el: HTMLElement | null) => !!el && el.scrollHeight > el.clientHeight + 1
+    const check = () => setLong(over(title.current) || over(body.current))
+    check()
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(check) : null
+    if (ro && title.current) ro.observe(title.current)
+    return () => ro?.disconnect()
+  }, [p.title, p.body])
+  const served = p.served ?? []
+  const go = (id: number) => {
+    const el = document.getElementById(`goal-${id}`)
+    if (!el) return
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    el.animate?.([{ backgroundColor: '#fffbeb', boxShadow: '0 0 0 3px rgba(242,196,10,.95)' }, { backgroundColor: 'transparent', boxShadow: '0 0 0 3px rgba(242,196,10,0)' }], { duration: 2200, easing: 'ease-out' })
+  }
+  const clamp = isOpen ? '' : 'line-clamp-2'
+  return (
+    <div className="rounded-[12px] bg-[#f8f7f3] px-4 py-3.5 flex flex-col gap-1.5 min-w-0">
+      <span className="font-(family-name:--font-display) font-extrabold text-[10px] tracking-[.08em] uppercase text-[#1E7D7F]">{p.scope}</span>
+      <span ref={title} className={`font-(family-name:--font-display) font-extrabold text-[14px] text-tn-ink leading-[1.3] ${clamp}`}>{p.n}. {p.title || 'Untitled'}</span>
+      {p.body && <span ref={body} className={`text-[13px] text-[#5b6b82] leading-[1.5] whitespace-pre-line ${clamp}`}>{p.body}</span>}
+      {(long || isOpen) && <button type="button" onClick={toggle} aria-expanded={isOpen} className={`${BTN.link} self-start`}>{isOpen ? 'Less' : 'More'}</button>}
+      {showGoals && (
+        <div className="mt-auto pt-2 border-t border-[#ece9df] flex flex-col gap-1.5">
+          {served.length ? (
+            <>
+              <span className="text-[11.5px] font-bold text-[#0d7a4f]">Served by {served.length === 1 ? '1 goal' : `${served.length} goals`}</span>
+              {served.map(g => (
+                <button key={g.id} type="button" onClick={() => go(g.id)} className="flex gap-2 items-start text-left bg-white border border-[var(--panel-border)] rounded-[8px] px-2 py-1.5 cursor-pointer hover:border-tn-teal">
+                  <span className="flex-none w-[18px] h-[18px] rounded-full bg-[#eaf4f4] text-tn-teal font-(family-name:--font-display) font-extrabold text-[10.5px] flex items-center justify-center">{g.n}</span>
+                  <span className="min-w-0 flex flex-col">
+                    <span className="text-[12.5px] font-semibold text-tn-ink leading-[1.35]">{g.what || 'Untitled goal'}</span>
+                    {owners && owners.length > 1 && <span className="text-[11px] text-muted">For {owners.find(o => o.no === (g.part ?? 0))?.label}</span>}
+                  </span>
+                </button>
+              ))}
+            </>
+          ) : <span className="text-[12px] font-bold text-[#9a5a00]">No goal yet</span>}
         </div>
-      ))}
+      )}
     </div>
   )
 }
 
 /**
  * The priorities inside a review (design handoff, C3 and A4): a quiet block,
- * a flag and a small capital label, folded to one line of titles when hidden.
+ * a flag and a small capital label, folded to one line of titles when hidden;
+ * Expand all and Collapse all open every card (owner, 6 December 2026).
  */
-export function PriorityBlock({ id, label, items, showGoals, open, onToggle }: {
-  id: string; label: string; items: PriorityView[]; showGoals: boolean; open: boolean; onToggle: () => void
+export function PriorityBlock({ id, label, items, showGoals, open, onToggle, owners }: {
+  id: string; label: string; items: PriorityView[]; showGoals: boolean; open: boolean; onToggle: () => void; owners?: GoalOwner[]
 }) {
+  const [cards, setCards] = useState<Set<number>>(new Set())
+  const all = items.length > 0 && items.every(p => cards.has(p.id))
   return (
     <section id={id} data-section={id} className={`${CARD} scroll-mt-[150px] px-[18px] py-3.5 flex flex-col gap-3.5`}>
-      <button type="button" onClick={onToggle} aria-expanded={open} className="flex items-center gap-3.5 text-left bg-transparent border-0 p-0 cursor-pointer">
-        <span className="w-[34px] h-[34px] rounded-[9px] bg-[#eaf4f4] text-[#1E7D7F] flex items-center justify-center flex-none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={FLAG} /></svg></span>
-        <span className="flex-1 min-w-0 flex flex-col gap-[3px]">
-          <span className="font-(family-name:--font-display) font-extrabold text-[10.5px] tracking-[.08em] uppercase text-muted">{label}</span>
-          {!open && <span className="text-[13.5px] font-bold text-tn-ink truncate">{items.length ? items.map(p => p.title || 'Untitled').join(' · ') : 'None yet'}</span>}
-        </span>
-        <span className="flex items-center gap-[5px] font-(family-name:--font-display) font-extrabold text-[12.5px] text-[#1E7D7F]">{open ? 'Hide' : 'Show'}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={open ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'} /></svg></span>
-      </button>
-      {open && <PriorityGrid items={items} showGoals={showGoals} />}
+      <div className="flex items-center gap-3.5">
+        <button type="button" onClick={onToggle} aria-expanded={open} className="flex-1 min-w-0 flex items-center gap-3.5 text-left bg-transparent border-0 p-0 cursor-pointer">
+          <span className="w-[34px] h-[34px] rounded-[9px] bg-[#eaf4f4] text-[#1E7D7F] flex items-center justify-center flex-none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={FLAG} /></svg></span>
+          <span className="flex-1 min-w-0 flex flex-col gap-[3px]">
+            <span className="font-(family-name:--font-display) font-extrabold text-[10.5px] tracking-[.08em] uppercase text-muted">{label}</span>
+            {!open && <span className="text-[13.5px] font-bold text-tn-ink truncate">{items.length ? items.map(p => p.title || 'Untitled').join(' · ') : 'None yet'}</span>}
+          </span>
+        </button>
+        {open && items.length > 0 && <button type="button" className={BTN.link} onClick={() => setCards(all ? new Set() : new Set(items.map(p => p.id)))}>{all ? 'Collapse all' : 'Expand all'}</button>}
+        <button type="button" onClick={onToggle} aria-expanded={open} className="flex items-center gap-[5px] bg-transparent border-0 p-0 cursor-pointer font-(family-name:--font-display) font-extrabold text-[12.5px] text-[#1E7D7F]">{open ? 'Hide' : 'Show'}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={open ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'} /></svg></button>
+      </div>
+      {open && <PriorityGrid items={items} showGoals={showGoals} owners={owners} open={cards} setOpen={setCards} />}
     </section>
   )
 }
@@ -168,7 +252,7 @@ function GoalRead({ g, who, onEdit, owners }: { g: GoalView; who: string; onEdit
     if (was.term !== undefined && was.term !== g.term) changes.push(was.term ? TERM_LABEL[was.term as '6m' | '1y'] : 'no term')
   }
   return (
-    <div className="flex gap-3 py-3 border-t border-[var(--row-rule)] first:border-t-0">
+    <div className="flex gap-3 py-3">
       <span className="flex-none w-6 h-6 rounded-full bg-[#eaf4f4] text-tn-teal font-(family-name:--font-display) font-extrabold text-[11px] flex items-center justify-center">{g.n}</span>
       <div className="flex-1 min-w-0 flex flex-col gap-1.5">
         <span className="font-(family-name:--font-display) font-extrabold text-[15px] text-tn-ink">{g.what || 'Untitled goal'}</span>
@@ -261,10 +345,15 @@ export function GoalList({ goals, priorities, api, editable, mode, who, onSaved,
   const mayEdit = (g: GoalView) => editable && (mode !== 'reviewer' || !two || g.part === null || g.part === myPart)
   return (
     <div className="flex flex-col">
-      {goals.map(g => (mode === 'person' && editable) || (mayEdit(g) && editingId === g.id)
-        ? <GoalEdit key={g.id} g={g} priorities={priorities} api={api} onSaved={onSaved} onError={onError} onRemoved={onChanged}
-            tag={g.addedByReviewer ? `Added by ${g.addedByName}` : undefined} owners={owners} pickOwner={mode === 'person'} />
-        : <GoalRead key={g.id} g={g} who={who} owners={owners} onEdit={mayEdit(g) ? () => setEditingId(g.id) : undefined} />)}
+      {/* Each goal has its place, for the priority cards' links (owner, 6 December 2026). */}
+      {goals.map(g => (
+        <div key={g.id} id={`goal-${g.id}`} className="scroll-mt-[150px] rounded-[10px] border-t border-[var(--row-rule)] first:border-t-0">
+          {(mode === 'person' && editable) || (mayEdit(g) && editingId === g.id)
+            ? <GoalEdit g={g} priorities={priorities} api={api} onSaved={onSaved} onError={onError} onRemoved={onChanged}
+                tag={g.addedByReviewer ? `Added by ${g.addedByName}` : undefined} owners={owners} pickOwner={mode === 'person'} />
+            : <GoalRead g={g} who={who} owners={owners} onEdit={mayEdit(g) ? () => setEditingId(g.id) : undefined} />}
+        </div>
+      ))}
       {!goals.length && <p className="m-0 text-[13px] text-muted">No goals yet. Add the first one: what, how it is measured, and by when (month and year).</p>}
     </div>
   )

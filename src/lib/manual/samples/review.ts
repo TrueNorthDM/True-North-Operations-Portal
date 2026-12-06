@@ -27,10 +27,10 @@ export const CYCLE: Cycle = {
 }
 
 const PRIORITIES: PriorityView[] = [
-  { id: 1, n: 1, scope: 'Whole company', teamId: null, kind: 'company', title: 'Grow organic reach', body: 'More readers find the client sites through search.', goals: 2, mid: null },
-  { id: 2, n: 2, scope: 'Whole company', teamId: null, kind: 'company', title: 'Ship on time', body: 'Every promised date is met or moved before it is missed.', goals: 1, mid: null },
-  { id: 4, n: 3, scope: 'VP of Operations', teamId: null, kind: 'vp', title: 'One shared client calendar', body: 'Every launch and deadline in one place the whole team reads.', goals: 0, mid: null },
-  { id: 3, n: 4, scope: 'Writers', teamId: 't-Writers', kind: 'team', title: 'One editorial voice', body: 'Every article reads like the same careful writer wrote it.', goals: 1, mid: null },
+  { id: 1, n: 1, scope: 'Whole company', teamId: null, kind: 'company', title: 'Grow organic reach', body: 'More readers find the client sites through search.', goals: 1, by: 'Priya Nair', served: [{ id: 21, n: 1, what: 'Write 10 search-led articles a month', part: 0 }], mid: null },
+  { id: 2, n: 2, scope: 'Whole company', teamId: null, kind: 'company', title: 'Ship on time', body: 'Every promised date is met or moved before it is missed.', goals: 1, by: 'Priya Nair', served: [{ id: 22, n: 2, what: 'Hand every article in by its due date', part: 0 }], mid: null },
+  { id: 4, n: 3, scope: 'Operations', teamId: null, kind: 'vp', title: 'One shared client calendar', body: 'Every launch and deadline in one place the whole team reads.', goals: 0, by: 'Chris Taylor', mid: null },
+  { id: 3, n: 4, scope: 'Writers', teamId: 't-Writers', kind: 'team', title: 'One editorial voice', body: 'Every article reads like the same careful writer wrote it.', goals: 0, by: 'Jordan Lee', served: [], mid: null },
 ]
 
 const goal = (g: Partial<GoalView> & Pick<GoalView, 'id' | 'n' | 'what'>): GoalView => ({

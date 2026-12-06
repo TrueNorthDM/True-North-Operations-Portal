@@ -17,6 +17,10 @@ import { partsOf, partWaitsFor, type PartNo, type PartStep } from './parts'
 import { goalsOpen } from './schedule'
 
 export interface PriorityView { id: number; n: number; scope: string; teamId: string | null; kind: 'company' | 'vp' | 'team'; title: string; body: string; goals: number
+  /** Who wrote it, by name (owner, 6 December 2026: each group says where its priorities come from). */
+  by?: string | null
+  /** The goals of this review that serve it, to name on the card and jump to. */
+  served?: { id: number; n: number; what: string; part: PartNo | null }[]
   /** At the 6-month check-in. */
   mid: { status: 'same' | 'changed' | 'added'; note: string } | null }
 export interface GoalView {
@@ -147,8 +151,9 @@ export async function loadReviewView(id: number, viewer: ReviewViewer | 'server'
   const pastGoals = pastGoalsAll.filter(g => g.review_id === null ? g.marked_in === r.id || g.marked_in === null : true).map((g, i) => tidy(g, i + 1, priTitle, roster, g.review_id !== null))
   const served = (pid: number) => goals.filter(g => g.priorityId === pid).length
   const prioritiesView: PriorityView[] = visible.map((x, i) => ({
-    id: x.id, n: i + 1, scope: x.team_id ? roster.teams.get(x.team_id)?.name ?? 'Team' : x.kind === 'vp' ? 'VP of Operations' : 'Whole company', teamId: x.team_id, kind: x.kind ?? (x.team_id ? 'team' : 'company'),
-    title: x.title, body: x.body, goals: served(x.id), mid: x.mid_status ? { status: x.mid_status, note: x.mid_note ?? '' } : null,
+    id: x.id, n: i + 1, scope: x.team_id ? roster.teams.get(x.team_id)?.name ?? 'Team' : x.kind === 'vp' ? 'Operations' : 'Whole company', teamId: x.team_id, kind: x.kind ?? (x.team_id ? 'team' : 'company'),
+    title: x.title, body: x.body, goals: served(x.id), by: nameIn(roster, x.created_by) || null,
+    served: goals.filter(g => g.priorityId === x.id).map(g => ({ id: g.id, n: g.n, what: g.what, part: g.part })), mid: x.mid_status ? { status: x.mid_status, note: x.mid_note ?? '' } : null,
   }))
 
   const leads = roster.members.filter(m => m.personId === r.person_id && isLeadPositionName(m.position)).map(m => m.teamId)
