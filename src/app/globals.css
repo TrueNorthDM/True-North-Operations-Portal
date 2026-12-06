@@ -335,3 +335,7 @@ html.staging { --banner-h: 30px; }
 .ts-editor li { margin: .15em 0; }
 .ts-editor blockquote { margin: 0 0 .8em; padding: .1em 0 .1em 1em; border-left: 3px solid var(--panel-border); color: var(--foreground); }
 .ts-editor a { color: var(--color-tn-teal); text-decoration: underline; }
+
+/* System manual search (owner, 6 December 2026): every match on the page, and the one the bar is on. */
+::highlight(manual-find) { background-color: #fbe58a; color: inherit; }
+::highlight(manual-find-now) { background-color: #F2C40A; color: #012358; }
