@@ -18,8 +18,18 @@ export function GuideVideosProvider({ videos, title, children }: { videos: reado
   return <Videos value={{ videos, title }}>{children}</Videos>
 }
 
-export function GuideHeaderFrame({ children }: { children: ReactNode }) {
+/** A video that belongs to one part of the guide, at the start of that part (owner, 6 December 2026). */
+export function SectionVideo({ section }: { section: string }) {
   const { videos, title } = useContext(Videos)
+  const v = videos.find(x => x.section === section)
+  if (!v) return null
+  return <div className="mt-3 max-w-[640px]"><VimeoPlayer video={v} title={`${title}, ${section}`} /></div>
+}
+
+export function GuideHeaderFrame({ children }: { children: ReactNode }) {
+  const all = useContext(Videos)
+  const { title } = all
+  const videos = all.videos.filter(v => !v.section)
   if (!videos.length) return <header className="flex flex-col gap-2">{children}</header>
   if (videos.length > 1) return (
     <header className="flex flex-col gap-2">

@@ -34,6 +34,8 @@ import { loadInvoiceCheck, type InvoiceCheck } from './invoice-check-data'
 import { loadInvoiceRecord, RECORD_ZONE, type InvoiceRecordView } from './invoice-record'
 import { recordPages } from '@/lib/pdf/invoice-pages'
 import { LONG_ENTRY_SECONDS } from './entry-rules'
+import { holidaysBetween } from './time-off'
+import { weeklyEquivalent } from './allowance'
 
 export type ReviewTone = 'ok' | 'warn' | 'bad' | 'neu' | 'teal'
 export type StepState = 'done' | 'now' | 'bad' | 'later'
@@ -84,10 +86,10 @@ export interface TimesheetReview {
   cadenceLine: string
   isContractor: boolean
   // Summary
-  stats: { label: string; val: string; tone: 'ink' | 'warn' | 'ok'; size: 22 | 16 | 14 }[]
+  stats: { label: string; val: string; tone: 'ink' | 'warn' | 'ok'; size: 22 | 16 | 14; /** A line under the figure: what it is made of. */ sub?: string }[]
   allowance: { line: string; w1: number; w2: number; w3: number; cap: string; pre: string; over: string } | null
   clients: { label: string; val: string; billable: boolean }[]
-  calendar: { iso: string | null; n: string; v: string; kind: 'work' | 'pto' | 'skip' | 'empty' | 'none'; tip: string }[]
+  calendar: { iso: string | null; n: string; v: string; kind: 'work' | 'pto' | 'skip' | 'empty' | 'none' | 'holiday'; tip: string }[]
   attention: { text: string; dot: string }[]
   // Time entries and Combined
   days: { iso: string; day: string; total: string; rows: ReviewEntry[] }[]
@@ -104,7 +106,7 @@ export interface TimesheetReview {
   invoice: InvoiceDocView | null
   previous: { title: string; rows: { per: string; hrs: string; amt: string; st: string; stTone: ReviewTone; current: boolean }[]; diff: string } | null
   history: { text: string; when: string; dot: string }[]
-  payroll: { rows: { day: string; w: string; o: string; pto: boolean; worked: boolean }[]; total: string; worked: string; off: string; period: string; st: { label: string; tone: ReviewTone }; rip: { text: string; tone: ReviewTone; icon: 'check' | 'alert' | 'send' }; line: string; /** Advance deductions this pay period (December 2026): money, so only for who sees it. */ deductions?: PayrollDeductions | null; /** Bonuses on this pay (December 2026), the same. */ bonuses?: PayrollBonuses | null } | null
+  payroll: { rows: { day: string; w: string; o: string; pto: boolean; worked: boolean; h: string }[]; total: string; worked: string; off: string; holiday: string; sum: string; period: string; st: { label: string; tone: ReviewTone }; rip: { text: string; tone: ReviewTone; icon: 'check' | 'alert' | 'send' }; line: string; /** Advance deductions this pay period (December 2026): money, so only for who sees it. */ deductions?: PayrollDeductions | null; /** Bonuses on this pay (December 2026), the same. */ bonuses?: PayrollBonuses | null } | null
   // What this viewer may do
   act: {
     kind: 'hours' | 'invoice' | 'both' | 'payroll' | null
@@ -152,7 +154,7 @@ export interface ReviewSource {
   rmb: number
   settings: RouteSettings & { finance: readonly string[] }
   terms: Pick<PayTerms, 'paysAs' | 'hourlyRate' | 'fixedAmount' | 'allowance'> & { route: RoutePerson }
-  person: { name: string; teamId: string | null; team: { name: string; color: string | null } | null; zone: string }
+  person: { name: string; teamId: string | null; team: { name: string; color: string | null } | null; zone: string; /** An employee's paid day, for the company holidays: their week / 5, at most 8h. */ dailySeconds?: number }
   /** Names by person id, for the approvers and deciders. */
   names: Readonly<Record<string, string>>
   views: ReviewView[]
@@ -204,6 +206,10 @@ export async function gatherReview(v: Viewer, kind: 'timesheet' | 'invoice', id:
   if (!t) return null
   const p = dir.people.get(personId)
   const team = p?.teamId ? dir.teams.get(p.teamId) : undefined
+  // An employee's paid day for the company holidays (owner, 6 December 2026): their week / 5, at most 8h.
+  const week = t.route.isContractor ? null : oneOf(await c.from('people').select('weekly_hours, hours_limit_per').eq('id', personId).maybeSingle(), 'The person could not be read') as { weekly_hours: number | null; hours_limit_per: string | null } | null
+  const weekly = week ? weeklyEquivalent(week.weekly_hours, week.hours_limit_per) : null
+  const dailySeconds = Math.round(((weekly && weekly > 0 && weekly < 40 ? weekly : 40) / 5) * 3600)
   const [views, extra, invLines, prevData] = await Promise.all([
     // An invoice alone still shows the period's time entries beside it (owner, 1 December 2026).
     loadPeriodViews(v, personId, start, end, now),
@@ -235,7 +241,7 @@ export async function gatherReview(v: Viewer, kind: 'timesheet' | 'invoice', id:
     })),
     rmb: invLines.filter(l => l.kind === 'reimbursement').reduce((n, l) => n + Number(l.amount), 0),
     settings, terms: t,
-    person: { name: dir.nameOf(personId), teamId: p?.teamId ?? null, team: team ? { name: team.name, color: team.color } : null, zone: dir.zoneOf(personId) },
+    person: { name: dir.nameOf(personId), teamId: p?.teamId ?? null, team: team ? { name: team.name, color: team.color } : null, zone: dir.zoneOf(personId), dailySeconds },
     names: Object.fromEntries([...new Set(ids)].map(x => [x, dir.nameOf(x)])),
     views, extraHours: extra(personId, start, end), now, check, sendInfo, record,
     // An employee's advance installments this pay period (December 2026); shown only to who sees their money (buildReview).
@@ -287,7 +293,25 @@ export function payLineOf(paysAs: PayTerms['paysAs']): string {
  * behind it, whose hours are shown beside it all the same (owner, 1 December
  * 2026: the invoice is always compared with the time entries).
  */
-function hoursOf(views: readonly ReviewView[], extraHours: number, allowance: PayTerms['allowance'], start: string, end: string, zone: string, now: Date) {
+/**
+ * Company holidays are paid to US employees (owner, 6 December 2026): each
+ * weekday holiday in the period is credited with the person's daily hours,
+ * unless a Holiday time off entry is already on that day. Employees do not
+ * work on company holidays, so time recorded on one is flagged.
+ */
+function holidayCredit(views: readonly ReviewView[], start: string, end: string, daily: number | null): Map<string, { name: string; seconds: number }> {
+  const out = new Map<string, { name: string; seconds: number }>()
+  if (!daily) return out
+  for (const [d, name] of holidaysBetween(start, end)) {
+    const w = dow(d)
+    if (w === 0 || w === 6) continue
+    if (views.some(e => e.kind === 'absence' && e.date === d && /holiday/i.test(e.short ?? ''))) continue
+    out.set(d, { name, seconds: daily })
+  }
+  return out
+}
+
+function hoursOf(views: readonly ReviewView[], extraHours: number, allowance: PayTerms['allowance'], start: string, end: string, zone: string, now: Date, daily: number | null = null) {
   const work = views.filter(e => e.kind !== 'absence')
   const off = views.filter(e => e.kind === 'absence')
   const tot = work.reduce((n, e) => n + e.seconds, 0)
@@ -302,6 +326,8 @@ function hoursOf(views: readonly ReviewView[], extraHours: number, allowance: Pa
   for (const e of work) byDay.set(e.date, (byDay.get(e.date) ?? 0) + e.seconds)
   const ptoDay = new Map<string, { type: string; seconds: number }>()
   for (const e of off) ptoDay.set(e.date, { type: e.short || 'Time off', seconds: (ptoDay.get(e.date)?.seconds ?? 0) + e.seconds })
+  const holDay = holidayCredit(views, start, end, daily)
+  const holTotal = [...holDay.values()].reduce((n, h) => n + h.seconds, 0)
   const today = localDate(now, zone)
   const skip: string[] = []
   const calendar: TimesheetReview['calendar'] = []
@@ -317,6 +343,8 @@ function hoursOf(views: readonly ReviewView[], extraHours: number, allowance: Pa
     const p = ptoDay.get(d)
     if (p) { calendar.push({ iso: d, n, v: `${p.type} ${hmShort(p.seconds)}`, kind: 'pto', tip: `${dayLabel(d)}: ${p.type}, ${hm(p.seconds)}` }); continue }
     const sec = byDay.get(d)
+    const hol = holDay.get(d)
+    if (hol) { calendar.push({ iso: d, n, v: `${hol.name.replace(/ Day$/, '')} ${hmShort(hol.seconds)}`, kind: 'holiday', tip: `${dayLabel(d)}: ${hol.name}, company holiday, ${hm(hol.seconds)} paid${sec ? `; ${hm(sec)} recorded` : ''}` }); continue }
     if (sec) { calendar.push({ iso: d, n, v: hm(sec), kind: 'work', tip: `${dayLabel(d)}: ${hm(sec)}` }); continue }
     if (w > 0 && w < 6 && d <= today) { skip.push(d); calendar.push({ iso: d, n, v: 'No time', kind: 'skip', tip: `${dayLabel(d)}: weekday with no time` }); continue }
     calendar.push({ iso: d, n, v: '-', kind: 'none', tip: '' })
@@ -336,6 +364,10 @@ function hoursOf(views: readonly ReviewView[], extraHours: number, allowance: Pa
   // Needs attention: over the allowance, and every clock Clocky stopped.
   const attention: TimesheetReview['attention'] = []
   if (over > 0) attention.push({ text: `${hm(over)} over the allowance without advance approval.`, dot: '#c8323d' })
+  for (const [d, h] of holDay) {
+    const sec = byDay.get(d)
+    if (sec) attention.push({ text: `${dayLabel(d)}: ${hm(sec)} recorded on ${h.name}. Employees do not work on company holidays.`, dot: '#d4a017' })
+  }
   for (const e of work.filter(x => x.autoOut)) {
     attention.push(e.autoOut!.confirmed
       ? { text: `${dayLabel(e.date)}: the clock stopped by itself. End time confirmed, ${e.end ? timeLabel(e.end, zone) : ''}.`, dot: '#a3aebb' }
@@ -360,7 +392,7 @@ function hoursOf(views: readonly ReviewView[], extraHours: number, allowance: Pa
     days.push({ iso: date, day: dayLabel(date), total: hm(list.reduce((n, e) => n + e.seconds, 0)), rows })
   }
   const entryClients = [...cl.keys()].map(client => ({ client, color: clientColor(client), count: work.filter(e => billedClient(e) === client).length }))
-  return { work, off, tot, bill, pre, capHours, over, ptoDay, byDay, skip, calendar, clients, attention, days, entryClients }
+  return { work, off, tot, bill, pre, capHours, over, ptoDay, byDay, skip, calendar, clients, attention, days, entryClients, holDay, holTotal }
 }
 
 /** Builds the page from its source: pure. */
@@ -445,7 +477,7 @@ export function buildReview(src: ReviewSource): TimesheetReview | null {
 
   // ── A timesheet ───────────────────────────────────────────────────────────
   const s = sub
-  const { work, off, tot, bill, pre, capHours, over, ptoDay, byDay, skip, calendar, clients, attention, days, entryClients } = hoursOf(src.views, src.extraHours, t.allowance, start, end, zone, now)
+  const { work, off, tot, bill, pre, capHours, over, ptoDay, byDay, skip, calendar, clients, attention, days, entryClients, holDay, holTotal } = hoursOf(src.views, src.extraHours, t.allowance, start, end, zone, now, route.isContractor ? null : src.person.dailySeconds ?? 8 * 3600)
 
   // The step, the state and what this viewer may do.
   const one = oneStep(route, settings)
@@ -474,7 +506,9 @@ export function buildReview(src: ReviewSource): TimesheetReview | null {
   // What goes to payroll for an employee's pay period (Finance takes it there, from a report).
   const offTotal = off.reduce((n, e) => n + e.seconds, 0)
   const offType = off[0]?.short || 'Time off'
-  const ripWhat = `${hm(tot)} regular${offTotal ? ` and ${hm(offTotal)} ${offType}` : ''}`
+  const ripParts = [`${hm(tot)} regular`, offTotal ? `${hm(offTotal)} ${offType}` : '', holTotal ? `${hm(holTotal)} Holiday` : ''].filter(Boolean)
+  const ripWhat = ripParts.length > 1 ? `${ripParts.slice(0, -1).join(', ')} and ${ripParts[ripParts.length - 1]}` : ripParts[0]
+  const holNames = [...new Set([...holDay.values()].map(h => h.name))]
 
   let result: TimesheetReview['result'] = null
   if (ret) result = { text: `Sent back, ${at(s.approved_at)}: "${s.note ?? ''}". The timesheet is open again${route.isContractor ? ` and ${money && inv ? inv.number : 'the rest'} is back to Draft` : ' and nothing goes to payroll yet'}.`, tone: 'bad', icon: 'undo' }
@@ -505,13 +539,15 @@ export function buildReview(src: ReviewSource): TimesheetReview | null {
       if (w === 0 || w === 6) continue
       const p = ptoDay.get(d)
       const sec = byDay.get(d)
-      rows.push({ day: dayLabel(d), w: sec ? hm(sec) : '-', worked: !!sec, o: p ? `${hm(p.seconds)} ${p.type}` : '-', pto: !!p })
+      const h = holDay.get(d)
+      rows.push({ day: dayLabel(d), w: sec ? hm(sec) : '-', worked: !!sec, o: p ? `${hm(p.seconds)} ${p.type}` : '-', pto: !!p, h: h ? `${hm(h.seconds)} ${h.name}` : '-' })
     }
     const rip: NonNullable<TimesheetReview['payroll']>['rip'] = s.state !== 'approved'
       ? { text: `For payroll when approved: ${ripWhat}, by day.`, tone: 'neu', icon: 'send' }
       : { text: `Approved for payroll: ${ripWhat}. Finance enters it in Rippling.`, tone: 'ok', icon: 'check' }
     return {
-      rows, total: `Total, ${hm(tot + offTotal)}`, worked: hm(tot), off: offTotal ? `${hm(offTotal)} ${offType}` : '-', period: rangeLabel(start, end) + `, ${end.slice(0, 4)}`,
+      rows, total: 'Total', worked: hm(tot), off: offTotal ? `${hm(offTotal)} ${offType}` : '-', holiday: holTotal ? hm(holTotal) : '-',
+      sum: `${[`${hm(tot)} worked`, offTotal ? `${hm(offTotal)} ${offType}` : '', holTotal ? `${hm(holTotal)} Holiday` : ''].filter(Boolean).join(' + ')} = ${hm(tot + offTotal + holTotal)} to pay`, period: rangeLabel(start, end) + `, ${end.slice(0, 4)}`,
       st: s.state === 'approved' ? { label: 'Approved', tone: 'ok' } : ret ? { label: 'Returned', tone: 'bad' } : { label: 'Waiting for approval', tone: 'warn' },
       rip,
       line: `${team?.name ?? 'No team'} · US Employee · paid through Rippling payroll`,
@@ -533,10 +569,17 @@ export function buildReview(src: ReviewSource): TimesheetReview | null {
       ? `Contractor · submits ${period.label.includes(' to ') ? 'every 2 weeks' : 'monthly'}${ratePart} · reports to ${nameOf(route.reportsTo)}`
       : `US Employee · submits every 2 weeks · reports to ${nameOf(route.reportsTo)}`,
     isContractor: route.isContractor,
-    stats: [
+    // An employee's hours by kind, and what is paid (owner, 6 December 2026): worked, time off, holidays, to pay.
+    stats: route.isContractor ? [
       { label: 'Total', val: hm(tot), tone: 'ink', size: 22 },
       { label: 'Billable', val: `${hm(bill)} (${tot ? Math.round((bill / tot) * 100) : 0}%)`, tone: 'ink', size: 16 },
       { label: 'Weekdays with no time', val: skip.length ? skip.map(dayLabel).join(', ') : 'None', tone: skip.length ? 'warn' : 'ok', size: 14 },
+    ] : [
+      { label: 'Worked', val: hm(tot), tone: 'ink', size: 16, sub: `${hm(bill)} billable` },
+      { label: 'Time off', val: offTotal ? hm(offTotal) : '-', tone: 'ink', size: 16, sub: offTotal ? [...new Set(off.map(e => e.short || 'Time off'))].join(', ') : 'None' },
+      { label: 'Holidays', val: holTotal ? hm(holTotal) : '-', tone: 'ink', size: 16, sub: holNames.length ? holNames.join(', ') : 'None' },
+      { label: 'To pay', val: hm(tot + offTotal + holTotal), tone: 'ink', size: 22, sub: 'Worked, time off and holidays' },
+      ...(skip.length ? [{ label: 'Weekdays with no time', val: skip.map(dayLabel).join(', '), tone: 'warn' as const, size: 14 as const }] : []),
     ],
     allowance: capHours != null && tot > capHours * 3600 ? (() => {
       const cap = capHours * 3600

@@ -10,6 +10,7 @@
 
 import Link from 'next/link'
 import { GuideHeader, Picture, Step, Tip } from '../GuideParts'
+import { SectionVideo } from '../GuideVideos'
 import {
   GoalsPicture, PastGoalsPicture, PrioritiesPicture, ReviewCardPicture, ReviewListPicture, ReviewPagePicture, StartCyclePicture,
 } from './ReviewPictures'
@@ -21,6 +22,7 @@ function Part({ title, children }: { title: string; children: React.ReactNode })
     <div className="flex flex-col gap-1.5 pt-2 border-t border-[var(--panel-border)]">
       <h2 className={`m-0 pt-4 ${DISPLAY} font-black text-[21px] text-tn-ink`}>{title}</h2>
       <p className="m-0 text-[14.5px] leading-[1.6] text-foreground">{children}</p>
+      <SectionVideo section={title} />
     </div>
   )
 }

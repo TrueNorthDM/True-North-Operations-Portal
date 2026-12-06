@@ -15,7 +15,7 @@ import { teamColour } from '@/lib/directory/team-colour'
 import { localDate } from './format'
 import { loadRouteSettings, seesAllMoney } from './pay-terms'
 import { loadSubmissions } from './clocky-store'
-import { buildPayroll, expectedHours, payrollBonusesOf, payrollDeductionsOf, payrollPeriod, type PayrollBonuses, type PayrollDeductions, type PayrollEntry, type PayrollLine, type PayrollQuery } from './payroll-summary'
+import { buildPayroll, expectedHours, holidayEntries, payrollBonusesOf, payrollDeductionsOf, payrollPeriod, type PayrollBonuses, type PayrollDeductions, type PayrollEntry, type PayrollLine, type PayrollQuery } from './payroll-summary'
 import { loadDeductions } from './advances-data'
 import { loadPayrollBonuses } from './bonuses-data'
 export type { PayrollQuery }
@@ -109,7 +109,7 @@ export async function loadPayroll(query: PayrollQuery, now = new Date()): Promis
   return {
     looks,
     query: { ...query, from, to }, from, to, label, prev, next, expected,
-    lines: buildPayroll(pool, rows, expected),
+    lines: buildPayroll(pool, [...rows, ...holidayEntries(pool, rows, from, to)], expected),
     file: `payroll-summary-${from}-to-${to}`,
     deductions,
     bonuses,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPayroll, expectedFor, expectedHours, gapText, parsePayrollQuery, payrollCsv, payrollPeriod, payrollSearch, splitName, type PayrollEntry } from './payroll-summary'
+import { buildPayroll, expectedFor, holidayEntries, expectedHours, gapText, parsePayrollQuery, payrollCsv, payrollPeriod, payrollSearch, splitName, type PayrollEntry } from './payroll-summary'
 
 const H = 3600
 const e = (personId: string, hours: number, sort: PayrollEntry['sort'] = 'work', approved = true, ptoType?: string): PayrollEntry =>
@@ -137,5 +137,15 @@ describe('advance deductions on the payroll summary (December 2026)', () => {
       amount: 125, total: '-$125.00', items: ['ADV-2026-003 (1 of 4)', 'ADV-2026-004 (1 of 1)'],
     })
     expect(payrollDeductionsOf([])).toBeNull()
+  })
+})
+
+describe('company holidays on the payroll summary (owner, 6 December 2026)', () => {
+  it('credits each weekday holiday with the daily hours, unless a Holiday entry is there', () => {
+    const people = [{ id: 'a', fullName: 'Ann Lee', lastName: 'Lee', weeklyHours: null }, { id: 'b', fullName: 'Bo Ray', lastName: 'Ray', weeklyHours: 30 }]
+    const had: PayrollEntry[] = [{ personId: 'a', date: '2026-11-26', seconds: 8 * 3600, sort: 'pto', ptoType: 'Holiday', approved: true }]
+    const out = holidayEntries(people, had, '2026-11-22', '2026-12-05')
+    expect(out.map(e => [e.personId, e.date, e.seconds / 3600])).toEqual([['a', '2026-11-27', 8], ['b', '2026-11-26', 6], ['b', '2026-11-27', 6]])
+    expect(holidayEntries(people, [], '2026-12-07', '2026-12-18')).toEqual([])
   })
 })

@@ -36,7 +36,7 @@ export interface ManualPage {
  * unlisted video, its code after the slash ("1247981310/791d71cdbe"), and an
  * optional label above it when a page has videos for different people.
  */
-export interface ManualVideoRef { vimeo: string; label?: string }
+export interface ManualVideoRef { vimeo: string; label?: string; /** Plays at the start of the guide's part with this title, not beside the header (owner, 6 December 2026). */ section?: string }
 
 /** Who reads the manual: what their level lets them see of it. */
 export interface ManualViewer { admin: boolean; superAdmin: boolean }
@@ -77,9 +77,9 @@ export const PAGES: readonly ManualPage[] = [
   g('People', 'history', 'History', 2),
   g('People', 'human-resources', 'Human Resources', 4),
   g('People', 'annual-review', 'Annual review', 10, { videos: [
-    { vimeo: '1253065286/b559e14660', label: 'For everyone' },
-    { vimeo: '1253065285/d9ca70a7b1', label: 'For reviewers' },
-    { vimeo: '1253065284', label: 'The 6-month check-in' },
+    { vimeo: '1253065286/b559e14660', section: 'Your self-review' },
+    { vimeo: '1253065285/d9ca70a7b1', section: 'For reviewers' },
+    { vimeo: '1253065284', section: 'The 6-month check-in' },
   ] }),
   g('Admin', 'company-settings', 'Company settings', 7, { adminOnly: true }),
   g('Admin', 'access-levels', 'Access levels and View Stage', 7, { adminOnly: true }),

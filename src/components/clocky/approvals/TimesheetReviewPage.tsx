@@ -53,6 +53,8 @@ const DAY = {
   work: { bg: '#ffffff', bd: '#e4e7ec', fg: '#012358', nfg: '#8593a4' },
   pto: { bg: '#eef1fb', bd: '#d9def5', fg: '#3b4fa8', nfg: '#3b4fa8' },
   skip: { bg: '#fdf8e7', bd: '#f0e2a8', fg: '#8a6d1a', nfg: '#8a6d1a' },
+  // A company holiday, paid (owner, 6 December 2026): teal, never the amber of a day with no time.
+  holiday: { bg: '#eaf4f4', bd: '#cfe5e5', fg: '#1E7D7F', nfg: '#1E7D7F' },
   none: { bg: '#f8f7f3', bd: '#f1efe8', fg: '#cbd2da', nfg: '#a3aebb' },
   empty: { bg: 'transparent', bd: 'transparent', fg: '#cbd2da', nfg: '#cbd2da' },
 } as const
@@ -247,11 +249,12 @@ export function TimesheetReviewPage({ review: r, api, initial }: {
                   {r.payLine && <span className="text-[12px] text-tn-teal font-semibold">{r.payLine}</span>}
                 </div>
               )}
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className={`grid gap-2.5 ${r.stats.length > 3 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'}`}>
                 {r.stats.map(c => (
-                  <div key={c.label} className="bg-subtle rounded-[12px] px-[13px] py-[11px] flex flex-col gap-1 min-w-0">
+                  <div key={c.label} className={`bg-subtle rounded-[12px] px-[13px] py-[11px] flex flex-col gap-1 min-w-0 ${r.stats.length > 3 && c.label === 'Weekdays with no time' ? 'col-span-2 sm:col-span-4' : ''}`}>
                     <span className="font-(family-name:--font-display) font-extrabold text-[10px] tracking-[.08em] uppercase text-muted">{c.label}</span>
                     <span className="font-(family-name:--font-display) font-black leading-[1.2] tabular-nums lining-nums" style={{ fontSize: c.size, color: c.tone === 'warn' ? '#8a6d1a' : c.tone === 'ok' ? '#0d7a4f' : '#012358' }}>{c.val}</span>
+                    {c.sub && <span className="text-[11.5px] text-muted leading-[1.35]">{c.sub}</span>}
                   </div>
                 ))}
               </div>
@@ -335,16 +338,18 @@ export function TimesheetReviewPage({ review: r, api, initial }: {
                   <div className="text-right text-[12.5px] leading-[1.6]"><div className="text-muted">Pay period</div><div className="text-tn-ink font-bold">{r.payroll.period}</div></div>
                 </div>
                 <div className="flex flex-col">
-                  <div className="grid grid-cols-[minmax(0,1fr)_90px_130px] gap-2 py-2 border-b border-[var(--panel-border)] font-(family-name:--font-display) font-extrabold text-[10px] tracking-[.08em] uppercase text-muted"><span>Day</span><span className="text-right">Worked</span><span className="text-right">Time off</span></div>
+                  <div className="grid grid-cols-[minmax(0,1fr)_76px_minmax(0,120px)_minmax(0,150px)] gap-2 py-2 border-b border-[var(--panel-border)] font-(family-name:--font-display) font-extrabold text-[10px] tracking-[.08em] uppercase text-muted"><span>Day</span><span className="text-right">Worked</span><span className="text-right">Time off</span><span className="text-right">Holiday</span></div>
                   {r.payroll.rows.map(x => (
-                    <div key={x.day} className="grid grid-cols-[minmax(0,1fr)_90px_130px] gap-2 py-[7px] border-b border-[var(--row-rule)] text-[12.5px] tabular-nums lining-nums">
+                    <div key={x.day} className="grid grid-cols-[minmax(0,1fr)_76px_minmax(0,120px)_minmax(0,150px)] gap-2 py-[7px] border-b border-[var(--row-rule)] text-[12.5px] tabular-nums lining-nums">
                       <span className="text-tn-ink font-semibold">{x.day}</span><span className="text-right" style={{ color: x.worked ? '#435066' : '#cbd2da' }}>{x.w}</span>
                       <span className="text-right" style={{ color: x.pto ? '#3b4fa8' : '#cbd2da', fontWeight: x.pto ? 700 : 400 }}>{x.o}</span>
+                      <span className="text-right" style={{ color: x.h !== '-' ? '#1E7D7F' : '#cbd2da', fontWeight: x.h !== '-' ? 700 : 400 }}>{x.h}</span>
                     </div>
                   ))}
-                  <div className="grid grid-cols-[minmax(0,1fr)_90px_130px] gap-2 pt-[11px] font-(family-name:--font-display) font-extrabold text-[13px] text-tn-ink tabular-nums lining-nums">
-                    <span>{r.payroll.total}</span><span className="text-right">{r.payroll.worked}</span><span className="text-right">{r.payroll.off}</span>
+                  <div className="grid grid-cols-[minmax(0,1fr)_76px_minmax(0,120px)_minmax(0,150px)] gap-2 pt-[11px] font-(family-name:--font-display) font-extrabold text-[13px] text-tn-ink tabular-nums lining-nums">
+                    <span>{r.payroll.total}</span><span className="text-right">{r.payroll.worked}</span><span className="text-right">{r.payroll.off}</span><span className="text-right">{r.payroll.holiday}</span>
                   </div>
+                  <div className="pt-2.5 text-right font-(family-name:--font-display) font-extrabold text-[13.5px] text-tn-ink tabular-nums lining-nums">{r.payroll.sum}</div>
                 </div>
                 <div className="flex gap-2.5 items-start rounded-[11px] px-[13px] py-[11px] text-[12.5px] leading-normal font-semibold" style={{ background: TONE[r.payroll.rip.tone].bg, color: TONE[r.payroll.rip.tone].fg }}>
                   <Svg d={ICONS[r.payroll.rip.icon]} size={16} stroke="currentColor" /><span>{r.payroll.rip.text}</span>

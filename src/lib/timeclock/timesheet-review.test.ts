@@ -171,3 +171,23 @@ describe('the 6C page (buildReview)', () => {
     expect(r.invoice).toBeNull()
   })
 })
+
+// Company holidays are paid to employees (owner, 6 December 2026).
+describe('an employee pay period with Thanksgiving', () => {
+  const sub = (s: Src) => ({ ...s.sub!, tc_periods: { start_date: '2026-11-22', end_date: '2026-12-05', kind: 'pay_period' } })
+  const vac = { ...view('2026-11-25', 8, '1 - True North'), kind: 'absence' as const, short: 'Vacation', start: null, end: null }
+  it('credits the holidays, counts each kind and adds them up to what is paid', () => {
+    const s = src({ contractor: false, now: new Date('2026-12-06T14:00:00Z') })
+    const r = buildReview({ ...s, sub: sub(s), views: [...['23', '24', '30'].map(d => view(`2026-11-${d}`, 8)), vac] })!
+    expect(r.stats.map(x => [x.label, x.val])).toEqual([['Worked', '24h 00m'], ['Time off', '8h 00m'], ['Holidays', '16h 00m'], ['To pay', '48h 00m'], ['Weekdays with no time', 'Tue, Dec 1, Wed, Dec 2, Thu, Dec 3, Fri, Dec 4']])
+    expect(r.calendar.filter(c => c.kind === 'holiday').map(c => c.iso)).toEqual(['2026-11-26', '2026-11-27'])
+    expect(r.payroll!.sum).toBe('24h 00m worked + 8h 00m Vacation + 16h 00m Holiday = 48h 00m to pay')
+    expect(r.payroll!.rip.text).toBe('For payroll when approved: 24h 00m regular, 8h 00m Vacation and 16h 00m Holiday, by day.')
+  })
+  it('a shorter week is paid its share; time on a holiday is flagged', () => {
+    const s = src({ contractor: false, now: new Date('2026-12-06T14:00:00Z') })
+    const r = buildReview({ ...s, sub: sub(s), person: { ...s.person, dailySeconds: 6 * 3600 }, views: [view('2026-11-26', 2)] })!
+    expect(r.stats.find(x => x.label === 'Holidays')?.val).toBe('12h 00m')
+    expect(r.attention.some(a => /recorded on Thanksgiving Day\. Employees do not work on company holidays/.test(a.text))).toBe(true)
+  })
+})

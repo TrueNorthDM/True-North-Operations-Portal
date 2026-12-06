@@ -17,6 +17,7 @@
 
 import { addDays, payPeriodStart, PAY_PERIOD_DAYS } from './periods'
 import { rangeText, type PeriodKind } from './reports'
+import { holidaysBetween } from './time-off'
 
 /**
  * The period on screen (owner, 12 November 2026): the one holding `at`, the
@@ -156,6 +157,25 @@ export function splitName(fullName: string, lastName: string | null): { fname: s
   }
   const cut = full.lastIndexOf(' ')
   return cut < 0 ? { fname: full, lname: last } : { fname: full.slice(0, cut), lname: last || full.slice(cut + 1) }
+}
+
+/**
+ * Company holidays are paid to every US employee (owner, 6 December 2026):
+ * each weekday holiday in the range is a Holiday PTO entry of the person's
+ * daily hours (their week / 5, 8h when not set), unless a Holiday entry is
+ * already on that day. Employees do not work on company holidays. Pure.
+ */
+export function holidayEntries(people: readonly PayrollPerson[], entries: readonly PayrollEntry[], from: string, to: string): PayrollEntry[] {
+  const days = [...holidaysBetween(from, to).keys()].filter(d => { const w = new Date(`${d}T00:00:00Z`).getUTCDay(); return w !== 0 && w !== 6 })
+  if (!days.length) return []
+  const had = new Set(entries.filter(e => e.sort === 'pto' && (e.ptoType ?? '').trim().toLowerCase() === 'holiday').map(e => `${e.personId}:${e.date}`))
+  const out: PayrollEntry[] = []
+  for (const p of people) {
+    const w = Number(p.weeklyHours)
+    const daily = Math.round(((w > 0 && w < FULL_WEEK ? w : FULL_WEEK) / 5) * 3600)
+    for (const d of days) if (!had.has(`${p.id}:${d}`)) out.push({ personId: p.id, date: d, seconds: daily, sort: 'pto', ptoType: 'Holiday', approved: true })
+  }
+  return out
 }
 
 /** One line per person, by first name then last name, everyone shown even with no hours. */
