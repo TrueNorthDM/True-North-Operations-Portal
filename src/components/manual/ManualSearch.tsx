@@ -87,8 +87,8 @@ export function ManualFrame({ tabs, tab, drawer, page, children }: {
     router.push(withViewAs(`${href}?q=${encodeURIComponent(q.trim())}${at ? `&at=${encodeURIComponent(at)}` : ''}`))
   }
 
-  // Grows with what is typed (owner, 6 December 2026): from 15 characters wide up to the row.
-  const width = `min(100%, ${Math.min(Math.max(q.length + 7, 24), 60)}ch)`
+  // Grows with what is typed (owner, 6 December 2026): 280px empty, about 8px a letter, up to 560px.
+  const width = `${Math.round(Math.min(Math.max(q.length * 8 + 80, 280), 560))}px`
   const box = (i: number) => (
     <label className="relative block flex-none max-w-full transition-[width] duration-150" style={{ width }}>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" className="absolute left-3 top-3 text-muted pointer-events-none" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
