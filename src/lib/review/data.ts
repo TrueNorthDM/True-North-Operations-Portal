@@ -286,9 +286,10 @@ export function prioritiesFor(all: Priority[], teamIds: (string | null)[]): Prio
  * reviews it just opened (for the "is open" email). Safe to run any number of
  * times: the page, the actions and the daily job all call it.
  */
-export async function syncCycle(cycle: Cycle, now = new Date()): Promise<{ opened: number[] }> {
+/** `fresh`: the settings just saved, when this request read the old ones already (loadHrSettings is cached per request). */
+export async function syncCycle(cycle: Cycle, now = new Date(), fresh?: HrSettings): Promise<{ opened: number[] }> {
   if (!cycle.started_at) return { opened: [] }
-  const [settings, roster, reviews] = await Promise.all([loadHrSettings(), loadRoster(), loadReviews(cycle.id)])
+  const [settings, roster, reviews] = await Promise.all([fresh ?? loadHrSettings(), loadRoster(), loadReviews(cycle.id)])
   const parts = rosterParticipants(roster, settings)
   const byPerson = new Map(reviews.map(r => [r.person_id, r]))
   const stamp = now.toISOString()
@@ -336,6 +337,8 @@ export async function syncCycle(cycle: Cycle, now = new Date()): Promise<{ opene
       await c.from('review_parts').update({ reviewer_id: p.secondReviewerId, area: p.secondArea, updated_at: stamp }).eq('id', have.id)
     } else if (have && !p.secondReviewerId && (have.step === 'waiting' || have.step === 'review') && !have.review_sent_at) {
       // No second reviewer any more, and theirs had not started: the part goes, with their notes if any.
+      // The goals the person had given that reviewer stay, with the first reviewer (owner, 6 December 2026).
+      await c.from('review_goals').update({ part: 0, updated_at: stamp }).eq('review_id', r.id).eq('part', 1)
       await c.from('review_answers').delete().eq('review_id', r.id).eq('part', 1)
       await c.from('review_parts').delete().eq('id', have.id)
     }

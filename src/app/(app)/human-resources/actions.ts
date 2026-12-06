@@ -26,7 +26,7 @@
 import { revalidatePath } from 'next/cache'
 import { allowedTo, writerAccess } from '@/lib/access/resolve'
 import {
-  addLog, cleanOverrides, defaultYear, ensureYearCycle, loadCycle, loadHrSettings, loadImports, loadParts, loadPriorities, loadReview, loadReviews, loadRoster, nameIn,
+  addLog, cleanOverrides, defaultYear, ensureYearCycle, loadCurrentCycle, loadCycle, loadHrSettings, loadImports, loadParts, loadPriorities, loadReview, loadReviews, loadRoster, nameIn,
   currentReviewerOf, rdb, reviewToday, rosterParticipants, syncCycle, viewerOf, type Cycle, type Goal, type ReviewRow,
 } from '@/lib/review/data'
 import { ownKeys, managerKeys, templateFor, JOB_KEYS } from '@/lib/review/template'
@@ -827,6 +827,16 @@ export async function saveHrSettings(input: { vpId?: string | null; cisoId?: str
   }
   const r = await rdb().from('hr_settings').update(patch).eq('singleton_id', 1)
   if (r.error) return no(NOT_SAVED)
+  // Who reviews whom changed: the year's reviews follow now, not at the next page or the daily job (owner, 6 December 2026).
+  if (input.second !== undefined) {
+    try {
+      const cycle = await loadCurrentCycle()
+      if (cycle?.started_at) await syncCycle(cycle, new Date(), { ...(await loadHrSettings()), second: cleanOverrides(patch.second_reviewers) })
+    } catch (e) {
+      console.error('[review] second reviewer sync:', e instanceof Error ? e.message : e)
+    }
+    refresh()
+  }
   revalidatePath('/admin/settings')
   return { ok: true, toast: 'Saved.' }
 }
