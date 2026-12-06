@@ -556,8 +556,8 @@ export async function remindNow(input: { reviewId: number; part?: PartNo | null 
  * a person a day, listing everything waiting on them in the year (their
  * self-review and team priorities, the reviews they write, the meetings to
  * book, the finished reviews to send, what to read and agree), whichever
- * button sent it.
- * Never to the one who clicks.
+ * button sent it. The one who clicks gets theirs too, when something waits
+ * on them (owner, 6 December 2026).
  */
 export async function remindPeople(input: { year: number; personIds: string[] }): Promise<Done> {
   const a = await actor()
@@ -565,8 +565,8 @@ export async function remindPeople(input: { year: number; personIds: string[] })
   if (!a.viewer.isVp && !a.viewer.isCiso && !a.viewer.seesAll) return no('Only the VP of Operations, the CISO and HR send reminders from here.')
   const cycle = await loadCycle(Number(input?.year))
   if (!cycle) return no('That review year is not there any more. Reload the page.')
-  const ids = [...new Set((input?.personIds ?? []).map(String))].filter(id => id && id !== a.me)
-  if (!ids.length) return no('Nobody else to remind.')
+  const ids = [...new Set((input?.personIds ?? []).map(String))].filter(Boolean)
+  if (!ids.length) return no('Nobody to remind.')
   const [reviews, priorities] = await Promise.all([loadReviews(cycle.id), loadPriorities(cycle.id)])
   const extra = await loadParts(reviews.map(r => r.id))
   const now = new Date()
@@ -599,7 +599,8 @@ export async function remindPeople(input: { year: number; personIds: string[] })
     const name = nameIn(a.roster, id) || 'Someone'
     if (!items?.length) { nothing.push(name); continue }
     const ok = await noticeOnce(`nudge:${cycle.id}:${id}:${today}`, a.roster, id, o => reviewMails.waiting({ year: cycle.year, items, from, url: `${o}/human-resources/reviews` }))
-    if (ok) sent.push(firstName(name)); else already.push(firstName(name))
+    const label = id === a.me ? 'you' : firstName(name)
+    if (ok) sent.push(label); else already.push(label)
   }
   if (!sent.length) return no(already.length ? `${already.join(', ')} ${already.length === 1 ? 'was' : 'were'} reminded today already.` : 'Nothing is waiting on them now.')
   const tail = already.length ? ` ${already.join(', ')} had one today already.` : ''

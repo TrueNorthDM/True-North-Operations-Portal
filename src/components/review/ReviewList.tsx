@@ -98,7 +98,8 @@ export function ReviewList({ me = null, year, years, intro, rows, imports, canPr
     && (!q || `${r.name} ${r.team} ${r.leader ?? ''} ${r.waits}`.toLowerCase().includes(q))), [rows, filter, mine, q])
   // Remind from the steps: one at a time, or every late one with one toast (owner, 4 December 2026).
   // One email a person a day, whatever the step (owner, 4 December 2026): the server lists everything waiting on them.
-  const remindTo = (ids: (string | null | undefined)[]) => void go(() => api!.remindPeople!({ year, personIds: [...new Set(ids.filter((x): x is string => !!x && x !== me))] }))
+  // The one who clicks is reminded too when something waits on them (owner, 6 December 2026).
+  const remindTo = (ids: (string | null | undefined)[]) => void go(() => api!.remindPeople!({ year, personIds: [...new Set(ids.filter((x): x is string => !!x))] }))
   const remind = (x: ProgressRow['items'][number]) => remindTo([x.to])
   const remindAll = (xs: ProgressRow['items'][number][]) => remindTo(xs.map(x => x.to))
 
@@ -291,7 +292,7 @@ function ProgressBlock({ year, p, title, canDates, canRemind, me, busy, onMoveUp
   const toggle = (k: string) => setOpen(s => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n })
   const rows = p.rows.filter(r => f === 'all' || (f === 'open' ? r.state !== 'done' : r.state === 'late'))
   // Remind everyone late (owner, 4 December 2026): every late item in every step, one email a person.
-  const allLate = p.rows.flatMap(r => r.items.filter(x => !x.done && x.late && !!x.to && x.to !== me))
+  const allLate = p.rows.flatMap(r => r.items.filter(x => !x.done && x.late && !!x.to))
   const lateTo = new Set(allLate.map(x => x.to)).size
   return (
     <div className={`${CARD} overflow-hidden`}>
@@ -392,8 +393,8 @@ function StepPeople({ r, left, canRemind, me, busy, onRemind, onRemindAll }: { r
     )
   }
   const doneItems = r.items.filter(x => x.done)
-  // A reminder goes to whoever the item waits on, never to the viewer; one each, however many rows.
-  const remindable = (x: Item) => !!x.to && x.to !== me
+  // A reminder goes to whoever the item waits on, the viewer included; one each, however many rows.
+  const remindable = (x: Item) => !!x.to
   const late = left.filter(x => x.late && remindable(x))
   const lateTo = new Set(late.map(x => x.to))
   const groups: [string | null, Item[]][] = r.byReviewer
@@ -411,7 +412,7 @@ function StepPeople({ r, left, canRemind, me, busy, onRemind, onRemindAll }: { r
                 <span className={`${AV} w-7 h-7 text-[10px] bg-tn-primary text-[#ffffff]`}>{initials(x.name)}</span>
                 <span className="flex-1 min-w-0 flex flex-col"><PersonName x={x} /><span className="text-[12px] text-muted">{[r.byReviewer ? null : x.reviewer && r.key !== 'team' ? `Reviewer: ${x.reviewer}` : x.area, x.where].filter(Boolean).join(' · ')}</span></span>
                 <Pill tone={x.late ? 'red' : 'amber'} text={x.late ? 'Late' : 'Open'} />
-                {canRemind && remindable(x) && <button type="button" disabled={busy} className={BTN.smallWhite} onClick={() => onRemind(x)} title={x.to === x.personId ? `Email ${x.name} a reminder` : `Email ${x.reviewer ?? 'the reviewer'} a reminder about ${x.name}`}>{x.to === x.personId || !x.reviewer ? 'Remind' : `Remind ${firstName(x.reviewer)}`}</button>}
+                {canRemind && remindable(x) && <button type="button" disabled={busy} className={BTN.smallWhite} onClick={() => onRemind(x)} title={x.to === x.personId ? `Email ${x.name} a reminder` : `Email ${x.reviewer ?? 'the reviewer'} a reminder about ${x.name}`}>{x.to === me ? 'Remind me' : x.to === x.personId || !x.reviewer ? 'Remind' : `Remind ${firstName(x.reviewer)}`}</button>}
               </div>
             ))}
           </div>
