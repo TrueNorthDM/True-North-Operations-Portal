@@ -285,7 +285,7 @@ function FindBar({ q, at, path, onBack, onClear }: { q: string; at: string; path
   }
 
   return (
-    <div ref={bar} className="sticky top-[73px] z-[3] flex flex-wrap items-center gap-2.5 bg-white border border-[var(--panel-border)] rounded-[12px] px-3 py-2 text-[13px] shadow-[0_6px_16px_-10px_rgba(1,35,88,.35)]">
+    <div ref={bar} className="sticky top-[calc(var(--chrome-top,64px)+8px)] z-[3] flex flex-wrap items-center gap-2.5 bg-white border border-[var(--panel-border)] rounded-[12px] px-3 py-2 text-[13px] shadow-[0_6px_16px_-10px_rgba(1,35,88,.35)]">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={BTN_ICON.white} strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
       <span><b className="text-tn-ink">&ldquo;{q}&rdquo;</b> · {ranges.length} on this page</span>
       {ranges.length > 0 && <span className="text-muted tabular-nums">{now + 1} of {ranges.length}</span>}
