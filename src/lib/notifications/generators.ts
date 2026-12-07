@@ -539,6 +539,13 @@ export function clockyTimesheetSubmittedDrafts(ctx: Ctx, x: { submissionId: numb
     }))
 }
 
+/** The annual review moved on (owner, 6 December 2026): the review saved, the meeting or check-in booked; to whoever it concerns. */
+export function reviewProgressDrafts(ctx: Ctx, x: { reviewId: number; at: string; to: readonly string[]; text: string; href: string }): Draft[] {
+  return [...new Set(x.to)].map(id => ctx.aud.byId.get(id)).flatMap(r => draftFor(ctx, 'review-progress', r, {
+    title: x.text, body: '', href: x.href, dedupeKey: `${x.reviewId}:${x.at}`,
+  }))
+}
+
 /** A timesheet approved, returned or reopened: to its person. */
 export function clockyTimesheetDecidedDrafts(ctx: Ctx, x: { submissionId: number; at: string; personId: string; text: string }): Draft[] {
   return draftFor(ctx, 'clocky-timesheet-decided', ctx.aud.byId.get(x.personId), {

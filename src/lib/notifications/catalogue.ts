@@ -279,6 +279,16 @@ export const NOTIFICATION_TYPES: readonly NotificationType[] = [
     who: 'Whoever approves it', audience: { kind: 'everyone' },
     button: { label: 'Review', href: '/clocky-hours/approvals' },
   },
+  // The annual review (owner, 6 December 2026): the bell joins the review's emails.
+  {
+    key: 'review-progress', src: 'Human Resources · annual review', block: 'tools', icon: 'human-resources', defaultTiming: 'instant', available: true,
+    timings: 'instant', section: 'Annual review', stat: 'review updates', statOne: 'review update',
+    example: { title: 'Arnaldo Oliveira finished your 2026 review. Next: your meeting together', body: 'You can read it now.' },
+    title: 'Your annual review moved on',
+    description: 'The person reviewing you finished their part, or booked your meeting or 6-month check-in (with the day and time). A second reviewer hears about a meeting booked for both parts. Also by email.',
+    who: 'You', audience: { kind: 'everyone' },
+    button: { label: 'Open your review', href: '/human-resources' },
+  },
   {
     key: 'clocky-timesheet-decided', src: 'North Time · your timesheet', block: 'tools', icon: 'clocky', defaultTiming: 'instant', available: true,
     timings: 'instant', section: 'Timesheets', stat: 'timesheets decided', statOne: 'timesheet decided',

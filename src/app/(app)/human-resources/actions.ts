@@ -33,9 +33,11 @@ import { ownKeys, managerKeys, templateFor, JOB_KEYS } from '@/lib/review/templa
 import { dayDiff, dueOf, isLeadPositionName, type GoalResult, type GoalStatus } from '@/lib/review/rules'
 import { everyPartApproved, meetingHeld, partBack, partsOf, partWaitsFor, type Part, type PartNo, type PartStep } from '@/lib/review/parts'
 import { checkinPlanFrom, goalsOpen, moveUp, orderProblems, planFrom, sixMonthsAfter, type DateKey } from '@/lib/review/schedule'
-import { fmtDay } from '@/lib/review/format'
+import { fmtDay, fmtWhen } from '@/lib/review/format'
+import { loadDirectory } from '@/lib/timeclock/clocky-context'
+import { notifyReviewProgress } from '@/lib/notifications/run'
 import { firstName, noticeOnce } from '@/lib/review/notify'
-import { reviewMails } from '@/lib/review/emails'
+import { reviewMails, type ReviewMail } from '@/lib/review/emails'
 import { approveReviewWork, copyReviewToDrive, sendOpenedNotices } from '@/lib/review/service'
 
 export type Done = { ok: true; toast?: string; savedAt?: string; id?: number } | { ok: false; error: string }
@@ -374,10 +376,84 @@ export async function finishReview(input: { reviewId: number; part?: PartNo }): 
   const x = await onReview(input?.reviewId, input?.part)
   if ('error' in x) return no(x.error!)
   if (!x.isReviewer || x.p.step !== 'review') return no('This review is not waiting for you.')
-  if (!(await setPart(x, 'review', { step: 'meeting', review_sent_at: stamp() }))) return no(NOT_SAVED)
-  await addLog({ cycle_id: x.cycle.id, review_id: x.r.id, actor_id: x.a.me, kind: 'review_sent', text: `${nameIn(x.a.roster, x.a.me)} finished the review.` })
+  const at = stamp()
+  if (!(await setPart(x, 'review', { step: 'meeting', review_sent_at: at }))) return no(NOT_SAVED)
+  const me = nameIn(x.a.roster, x.a.me)
+  await addLog({ cycle_id: x.cycle.id, review_id: x.r.id, actor_id: x.a.me, kind: 'review_sent', text: `${me} finished the review.` })
+  // The person hears it at once, by email and in the bell, and can read it before the meeting (owner, 6 December 2026).
+  await tellMoved(x, { key: `review-saved:${x.r.id}:${x.part}:${at}`, at, to: [x.r.person_id], text: () => `${me} finished your ${x.cycle.year} review. Next: your meeting together`,
+    mail: o => reviewMails.reviewSaved({ year: x.cycle.year, manager: me, booked: null, url: reviewUrl(o, x.r.id) }) })
   refresh()
-  return { ok: true, toast: 'Saved. Now book the meeting.' }
+  return { ok: true, toast: `Saved. ${firstName(nameIn(x.a.roster, x.r.person_id))} can read it now. Book the meeting when you are ready.` }
+}
+
+/**
+ * The person (and a second reviewer in a joint meeting) hear that the review
+ * moved on, by email and in the bell (owner, 6 December 2026). `text` and the
+ * mail get the recipient, to put the time in their own zone. A failed send is
+ * logged, never in the way of the step.
+ */
+async function tellMoved(x: OnReview, o: { key: string; at: string; to: (string | null)[]; text: (id: string) => string; mail: (origin: string, id: string) => ReviewMail }) {
+  const ids = [...new Set(o.to.filter((id): id is string => !!id && id !== x.a.me))]
+  for (const id of ids) {
+    try {
+      await noticeOnce(`${o.key}:${id}`, x.a.roster, id, origin => o.mail(origin, id))
+      await notifyReviewProgress({ reviewId: x.r.id, at: o.at, to: [id], text: o.text(id), href: `/human-resources/reviews/${x.r.id}` })
+    } catch (e) {
+      console.error('[review] tell:', o.key, e instanceof Error ? e.message : e)
+    }
+  }
+}
+
+/** The meeting or check-in booked, in the Agenda or by hand: the person and a second reviewer in it hear the day and time, each in their own zone. */
+async function tellBooked(x: OnReview, o: { startsAt: string; where: string; joint: string | null; checkin: boolean }) {
+  const me = nameIn(x.a.roster, x.a.me)
+  const who = firstName(nameIn(x.a.roster, x.r.person_id))
+  const to = [x.r.person_id, o.joint].filter((id): id is string => !!id && id !== x.a.me)
+  const whens = new Map(await Promise.all(to.map(async id => [id, await whenFor(o.startsAt, id)] as const)))
+  const what = o.checkin ? '6-month check-in' : 'review meeting'
+  await tellMoved(x, { key: `${o.checkin ? 'checkin' : 'meeting'}:${x.r.id}:${x.part}:${o.startsAt}`, at: stamp(), to,
+    text: id => `${me} booked ${id === x.r.person_id ? `your ${what}` : `the ${what} with ${who}`} for ${whens.get(id)}`,
+    mail: (origin, id) => reviewMails.meetingBooked({ year: x.cycle.year, by: me, when: whens.get(id) ?? '', where: o.where, checkin: o.checkin, url: reviewUrl(origin, x.r.id) }) })
+}
+
+/** "Mon, Dec 8, 10:00 AM (New York time)", in this person's zone. */
+async function whenFor(iso: string, personId: string): Promise<string> {
+  const zone = (await loadDirectory()).zoneOf(personId)
+  return `${fmtWhen(iso, zone)} (${(zone.split('/').pop() ?? zone).replace(/_/g, ' ')} time)`
+}
+
+/**
+ * "I booked it myself" (owner, 6 December 2026): the meeting set up outside
+ * the portal (Zoom, a call, in person) while the Agenda's Google link is not
+ * fully working. The day, time and length make the meeting step go on as a
+ * meeting booked in the Agenda does. With two reviewers, `both` makes it one
+ * meeting for both parts.
+ */
+export async function recordMeeting(input: { reviewId: number; part?: PartNo; startsAt: string; minutes?: number; where?: string; both?: boolean }): Promise<Done> {
+  const x = await onReview(input?.reviewId, input?.part)
+  if ('error' in x) return no(x.error!)
+  if (!x.isReviewer || x.p.step !== 'meeting') return no('Only the reviewer records the meeting, at the meeting step.')
+  const start = new Date(String(input?.startsAt ?? ''))
+  if (Number.isNaN(start.getTime())) return no('Pick the day and the time.')
+  const days = (start.getTime() - Date.now()) / 86_400_000
+  if (days < -60 || days > 180) return no('Pick a day within the next six months, or the last two.')
+  const minutes = Math.min(Math.max(Math.round(Number(input?.minutes) || 60), 15), 240)
+  const where = clean(input?.where, 120).trim()
+  const when = { meeting_event_id: null, meeting_starts_at: start.toISOString(), meeting_ends_at: new Date(start.getTime() + minutes * 60_000).toISOString(), updated_at: stamp() }
+  const u = x.part === 0 ? await rdb().from('reviews').update(when).eq('id', x.r.id) : await rdb().from('review_parts').update(when).eq('id', x.extra!.id)
+  if (u.error) return no(NOT_SAVED)
+  const other = x.parts.find(pt => pt.no !== x.part)
+  let joint: string | null = null
+  if (input?.both && other?.reviewerId && other.step === 'meeting') {
+    const w = other.no === 0 ? await rdb().from('reviews').update(when).eq('id', x.r.id) : await rdb().from('review_parts').update(when).eq('id', x.extra!.id)
+    if (!w.error) joint = other.reviewerId
+  }
+  const me = nameIn(x.a.roster, x.a.me)
+  await addLog({ cycle_id: x.cycle.id, review_id: x.r.id, actor_id: x.a.me, kind: 'meeting_booked', text: `${me} booked the meeting outside the Agenda${where ? `, ${where}` : ''}.` })
+  await tellBooked(x, { startsAt: when.meeting_starts_at, where, joint, checkin: false })
+  refresh()
+  return { ok: true, toast: `Recorded. ${firstName(nameIn(x.a.roster, x.r.person_id))} is told the day and time${joint ? `, and so is ${firstName(nameIn(x.a.roster, joint))}` : ''}.` }
 }
 
 /** An Agenda event the actor made with that person as a guest: the only kind that can be a review meeting or a check-in (audit, 4 November 2026). */
@@ -415,6 +491,7 @@ export async function linkMeeting(input: { reviewId: number; eventId: string; pa
     }
   }
   await addLog({ cycle_id: x.cycle.id, review_id: x.r.id, actor_id: x.a.me, kind: 'meeting_booked', text: `${nameIn(x.a.roster, x.a.me)} booked the meeting.` })
+  await tellBooked(x, { startsAt: ev.starts_at, where: '', joint: joint && other?.reviewerId ? other.reviewerId : null, checkin: false })
   refresh()
   return { ok: true, toast: `Booked. It is on the Agendas and the Google Calendars.${joint}` }
 }
@@ -1201,8 +1278,24 @@ export async function linkCheckin(input: { reviewId?: number; personId?: string;
     const theirs = (await rdb().from('review_checkins').select('starts_at, finished_at').eq('cycle_id', x.cycle.id).eq('person_id', x.r.person_id).eq('part', other.no).maybeSingle()).data as { starts_at: string | null; finished_at: string | null } | null
     if (guest.data?.length && !theirs?.starts_at && !theirs?.finished_at) await rdb().from('review_checkins').upsert(row(other.no, other.reviewerId), { onConflict: 'cycle_id,person_id,part' })
   }
+  await tellBooked(x, { startsAt: ev.starts_at, where: '', joint: null, checkin: true })
   refresh()
   return { ok: true, toast: 'Booked. It is on the Agendas and the Google Calendars.' }
+}
+
+/** "I booked it myself" for the 6-month check-in (owner, 6 December 2026): the day and time, set up outside the portal. */
+export async function recordCheckin(input: { reviewId?: number; personId?: string; part?: PartNo; startsAt: string; where?: string }): Promise<Done> {
+  const reviewId = input?.reviewId ?? (input?.personId ? (await rdb().from('reviews').select('id').eq('person_id', input.personId).eq('step', 'approved').order('approved_at', { ascending: false }).limit(1).maybeSingle()).data?.id : null)
+  const x = await onCheckin(reviewId, input?.part)
+  if ('error' in x) return no(x.error!)
+  if (!x.isReviewer) return no('Only the reviewer books the check-in.')
+  const start = new Date(String(input?.startsAt ?? ''))
+  if (Number.isNaN(start.getTime())) return no('Pick the day and the time.')
+  const r = await rdb().from('review_checkins').upsert({ cycle_id: x.cycle.id, person_id: x.r.person_id, part: x.part, manager_id: x.a.me, event_id: null, starts_at: start.toISOString() }, { onConflict: 'cycle_id,person_id,part' })
+  if (r.error) return no(NOT_SAVED)
+  await tellBooked(x, { startsAt: start.toISOString(), where: clean(input?.where, 120).trim(), joint: null, checkin: true })
+  refresh()
+  return { ok: true, toast: `Recorded. ${firstName(nameIn(x.a.roster, x.r.person_id))} is told the day and time.` }
 }
 
 /** "Finish the check-in": this reviewer's part is done; the person gets the notes by email and in Needs you. */

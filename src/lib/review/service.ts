@@ -9,7 +9,11 @@ import { printSheet } from '@/lib/pdf/sheet-pdf'
 import { printPass, PRINT_HEADER } from '@/lib/drive/print-token'
 import { selfOrigin } from '@/lib/drive/copies'
 import { pdfName, dueOf } from './rules'
-import { loadHrSettings, loadParts, loadReview, loadRoster, nameIn, rdb, type Cycle, type HrSettings, type Roster } from './data'
+import { loadHrSettings, loadParts, loadReview, loadReviews, loadRoster, nameIn, rdb, type Cycle, type HrSettings, type Roster } from './data'
+import { partsOf } from './parts'
+import { notifyReviewProgress } from '@/lib/notifications/run'
+import { fmtWhen } from './format'
+import { loadDirectory } from '@/lib/timeclock/clocky-context'
 import { reviewPdfPath, storePdf, storedPdf, writeApprovedPdf } from './drive'
 import { firstName, noticeOnce } from './notify'
 import { listOf, reviewMails } from './emails'
@@ -92,6 +96,30 @@ export async function copyReviewToDrive(id: number): Promise<{ ok: true } | { ok
 }
 
 /** "Your 2026 review is open", once per review. */
+/**
+ * "Your review is saved" for every part at the meeting step whose person was
+ * not told yet (owner, 6 December 2026): reviews saved before the person was
+ * told on saving hear it once, by email and in the bell. The same key as the
+ * save's own notice, so nobody hears it twice.
+ */
+export async function sendSavedNotices(cycle: Cycle): Promise<void> {
+  const reviews = (await loadReviews(cycle.id)).filter(r => r.step !== 'approved')
+  if (!reviews.length) return
+  const [roster, extra, dir] = await Promise.all([loadRoster(), loadParts(reviews.map(r => r.id)), loadDirectory()])
+  for (const r of reviews) {
+    for (const p of partsOf(r, extra)) {
+      if (p.step !== 'meeting' || !p.reviewSentAt || !p.reviewerId) continue
+      const manager = nameIn(roster, p.reviewerId)
+      const zone = dir.zoneOf(r.person_id)
+      // The key as the save writes it (an ISO instant), so nobody hears it twice.
+      const sent = await noticeOnce(`review-saved:${r.id}:${p.no}:${new Date(p.reviewSentAt).toISOString()}:${r.person_id}`, roster, r.person_id, o => reviewMails.reviewSaved({
+        year: cycle.year, manager, booked: p.meetingStartsAt ? `${fmtWhen(p.meetingStartsAt, zone)} (${(zone.split('/').pop() ?? zone).replace(/_/g, ' ')} time)` : null, url: `${o}/human-resources/reviews/${r.id}`,
+      }))
+      if (sent) await notifyReviewProgress({ reviewId: r.id, at: p.reviewSentAt, to: [r.person_id], text: `${manager} finished your ${cycle.year} review. Next: your meeting together`, href: `/human-resources/reviews/${r.id}` }).catch(e => console.error('[review] saved bell:', e instanceof Error ? e.message : e))
+    }
+  }
+}
+
 export async function sendOpenedNotices(cycle: Cycle, ids: number[]): Promise<void> {
   if (!ids.length) return
   const roster = await loadRoster()

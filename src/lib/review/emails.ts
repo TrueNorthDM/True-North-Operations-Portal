@@ -95,6 +95,18 @@ export const reviewMails = {
     }
   },
   /** The reviewer sent the finished review: the person reads and agrees, or sends it back (owner, 4 December 2026). */
+  /** The reviewer saved their review (owner, 6 December 2026): to the person, who can read it now; the meeting comes next. */
+  reviewSaved: (v: { year: number; manager: string; booked: string | null; url: string }): ReviewMail => ({
+    subject: `${v.manager} finished your ${v.year} review`, pre: 'You can read it now. Next: your meeting together.', title: `${v.manager} finished your review`,
+    body: [`${v.manager} finished their part of your ${v.year} review. You can read it now, before your meeting together.`, v.booked ? `Your meeting is on ${v.booked}.` : `${v.manager.split(' ')[0]} will let you know the day and time of the meeting.`],
+    button: 'Open your review', url: v.url, footer: FOOT(v.year),
+  }),
+  /** The meeting booked, in the Agenda or by hand (owner, 6 December 2026): to the person, and to a second reviewer in it. */
+  meetingBooked: (v: { year: number; by: string; when: string; where: string; checkin: boolean; url: string }): ReviewMail => ({
+    subject: `${v.checkin ? 'Your 6-month check-in' : 'Your review meeting'}: ${v.when}`, pre: `${v.by} booked it.`, title: v.checkin ? 'Your 6-month check-in is booked' : 'Your review meeting is booked',
+    body: [`${v.by} booked ${v.checkin ? `the 6-month check-in of your ${v.year} goals` : `the meeting for your ${v.year} review`} on ${v.when}${v.where ? `, ${v.where}` : ''}.`, v.checkin ? 'Look over your goals before it.' : 'Read the review before it; you can write your own notes in it during or after the meeting.'],
+    button: 'Open your review', url: v.url, footer: FOOT(v.year),
+  }),
   agree: (v: { year: number; manager: string; due?: string | null; days?: number | null; url: string }): ReviewMail => ({
     subject: 'Read and agree your review', pre: `${v.manager} sent you the finished review.`, title: 'Read and agree your review',
     body: [`${v.manager} sent you your finished ${v.year} review. Read the feedback, the goals and the meeting notes: nothing in it changes any more. Then click "I have read and agree", which approves your review, or send it back to ${v.manager.split(' ')[0]} with a reason.${v.due ? (v.days === null || v.days === undefined ? ` It is due ${dayLabel(v.due)}.` : ` It is due ${left(v.days)}, ${dayLabel(v.due)}.`) : ''}`],

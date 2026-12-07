@@ -29,7 +29,7 @@ describe('the catalogue', () => {
       'clocky-correction-requested', 'clocky-extra-decided', 'clocky-extra-requested', 'clocky-invoice-approved', 'clocky-invoice-made', 'clocky-invoice-paid',
       'clocky-late', 'clocky-reimbursement-decided', 'clocky-reimbursement-requested', 'clocky-reminder', 'clocky-rmb-paid', 'clocky-rmb-ready', 'clocky-still-working',
       'clocky-stopped', 'clocky-timeoff-decided', 'clocky-timeoff-requested', 'clocky-timesheet-decided', 'clocky-timesheet-submitted', 'clocky-tsheets-fix', 'clocky-type-change',
-      'integration-failed', 'level-changed', 'step-released',
+      'integration-failed', 'level-changed', 'review-progress', 'step-released',
     ])
   })
 

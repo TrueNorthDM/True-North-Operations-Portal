@@ -31,7 +31,7 @@ import {
   syncDrafts, teamOrderDrafts, unlinkedDrafts, unlinkedSeen, workDrafts, UNLINKED_SEEN, type Ctx,
   clockyAutoStopDrafts, clockyCorrectionDecidedDrafts, clockyCorrectionRequestedDrafts, clockyStillWorkingDrafts, clockyTsheetsFixDrafts,
   clockyStoppedDrafts, clockyTimeOffRequestedDrafts, clockyTimeOffDecidedDrafts, clockyClockedOutForDrafts,
-  clockyTimesheetSubmittedDrafts, clockyTimesheetDecidedDrafts, clockyInvoiceMadeDrafts, clockyInvoiceApprovedDrafts, clockyInvoicePaidDrafts,
+  clockyTimesheetSubmittedDrafts, clockyTimesheetDecidedDrafts, reviewProgressDrafts, clockyInvoiceMadeDrafts, clockyInvoiceApprovedDrafts, clockyInvoicePaidDrafts,
   clockyReimbursementRequestedDrafts, clockyReimbursementDecidedDrafts, clockyRmbReadyDrafts, clockyRmbPaidDrafts, clockyExtraRequestedDrafts, clockyExtraDecidedDrafts,
   clockyAdvanceRequestedDrafts, clockyAdvanceDecidedDrafts, clockyAdvanceReadyDrafts, clockyAdvancePaidDrafts, clockyBonusAddedDrafts,
   clockyTypeChangeDrafts, clockyReminderDrafts, clockyLateDrafts, clockyAllowanceDrafts, clockyAllowanceOverDrafts, agendaBirthdayDrafts, agendaBookingDrafts, CLOCK_PANEL_HREF,
@@ -176,6 +176,9 @@ export const notifyClockyClockedOutFor = (x: { entryId: number; personId: string
 
 export const notifyClockyTimesheetSubmitted = (x: { submissionId: number; sentAt: string; personId: string; to: readonly string[]; text: string; plain?: string; finance?: readonly string[]; href?: string }) =>
   simple('clocky-timesheet-submitted', ctx => clockyTimesheetSubmittedDrafts(ctx, x))
+
+export const notifyReviewProgress = (x: { reviewId: number; at: string; to: readonly string[]; text: string; href: string }) =>
+  simple('review-progress', ctx => reviewProgressDrafts(ctx, x))
 
 export const notifyClockyTimesheetDecided = (x: { submissionId: number; at: string; personId: string; text: string }) =>
   simple('clocky-timesheet-decided', ctx => clockyTimesheetDecidedDrafts(ctx, x))

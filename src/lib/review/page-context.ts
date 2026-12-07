@@ -8,7 +8,7 @@
 import type { Access } from '@/lib/access/resolve'
 import { loadCurrentCycle, loadHrSettings, loadRoster, rosterParticipants, syncCycle, viewerOf, type HrSettings, type Roster, type ReviewViewer } from './data'
 import type { Participant } from './rules'
-import { sendOpenedNotices } from './service'
+import { sendOpenedNotices, sendSavedNotices } from './service'
 
 export interface ReviewContext { access: Access; settings: HrSettings; roster: Roster; parts: Participant[]; viewer: ReviewViewer }
 
@@ -18,7 +18,7 @@ export async function reviewContext(access: Access): Promise<ReviewContext> {
   const parts = rosterParticipants(roster, settings)
   try {
     const c = await loadCurrentCycle()
-    if (c?.started_at) { const { opened } = await syncCycle(c); await sendOpenedNotices(c, opened) }
+    if (c?.started_at) { const { opened } = await syncCycle(c); await sendOpenedNotices(c, opened); await sendSavedNotices(c) }
   } catch (e) {
     console.error('[review] sync:', e instanceof Error ? e.message : e)
   }

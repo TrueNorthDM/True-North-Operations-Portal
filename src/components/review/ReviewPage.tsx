@@ -34,6 +34,7 @@ import { STEP_LABEL, dueWords, type GoalResult } from '@/lib/review/rules'
 import { fmtDay, fmtInstantDay, fmtInstantShort, fmtShort, fmtTime, fmtWhen, hireLabel, initials } from '@/lib/review/format'
 import { Count, GoalList, PastGoal, PriorityBlock, QuestionField, Section, useAutosave, type GoalApi } from './parts'
 import { APR_COLORS } from '@/lib/review/colors'
+import { RecordMeeting } from './RecordMeeting'
 
 type Res = { ok: true; savedAt?: string; toast?: string; id?: number } | { ok: false; error: string }
 type PartNo = 0 | 1
@@ -47,6 +48,7 @@ export interface ReviewApi extends GoalApi {
   sendBack(i: { reviewId: number; reason: string; part?: PartNo }): Promise<Res>
   finishReview(i: { reviewId: number; part?: PartNo }): Promise<Res>
   linkMeeting(i: { reviewId: number; eventId: string; part?: PartNo }): Promise<Res>
+  recordMeeting(i: { reviewId: number; part?: PartNo; startsAt: string; minutes?: number; where?: string; both?: boolean }): Promise<Res>
   saveMeetingNotes(i: { reviewId: number; notes: string; part?: PartNo }): Promise<Res>
   sendToAgree(i: { reviewId: number; part?: PartNo }): Promise<Res>
   agreeReview(i: { reviewId: number; part?: PartNo }): Promise<Res>
@@ -58,6 +60,7 @@ export interface ReviewApi extends GoalApi {
   checkinAddGoal(i: { reviewId: number; part?: PartNo }): Promise<Res>
   saveCheckinNote(i: { reviewId: number; part?: PartNo; note: string }): Promise<Res>
   linkCheckin(i: { reviewId: number; eventId: string; part?: PartNo }): Promise<Res>
+  recordCheckin(i: { reviewId: number; part?: PartNo; startsAt: string; where?: string }): Promise<Res>
   finishCheckin(i: { reviewId: number; part?: PartNo }): Promise<Res>
   savePriority(i: { cycleId: number; id?: number | null; teamId?: string | null; title?: string; body?: string }): Promise<Res>
   removePriority(i: { id: number }): Promise<Res>
@@ -87,6 +90,8 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
   const [sending, setSending] = useState(false)
   const [returning, setReturning] = useState<PV | null>(null)
   const [booking2, setBooking2] = useState(false)
+  // "I booked it myself" (owner, 6 December 2026): the review meeting or the check-in set up outside the portal.
+  const [recording, setRecording] = useState<'meeting' | 'checkin' | null>(null)
   const [pdf, setPdf] = useState<PdfRequest | null>(null)
   const [editingGoal, setEditingGoal] = useState<number | null>(null)
   const [openSec, setOpenSec] = useState<Record<string, boolean>>({})
@@ -313,16 +318,20 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
             </span>
             <div className="flex-1 min-w-[200px] text-[13.5px] text-[#435066]">
               <span className="block font-(family-name:--font-display) font-extrabold text-[14.5px] text-tn-ink">{timeRange(p.meeting.startsAt, p.meeting.endsAt, zone)}{p.meeting.how === 'online' ? ', Google Meet' : p.meeting.how === 'in_person' && p.meeting.place ? `, ${p.meeting.place}` : ''}</span>
-              {who} and {v.person.name}. On the Agenda and on the Google Calendars.
+              {who} and {v.person.name}.{p.meeting.eventId ? ' On the Agenda and on the Google Calendars.' : ''}
             </div>
-            {mineHere && mp!.step === 'meeting' && booking && !p.meeting.held && <button type="button" className={BTN.smallWhite} onClick={() => setBooking2(true)}>Book another time</button>}
+            {mineHere && mp!.step === 'meeting' && !p.meeting.held && <span className="flex gap-2 flex-wrap">
+              {booking && drawerApi && <button type="button" className={BTN.smallWhite} onClick={() => setBooking2(true)}>Book another time</button>}
+              <button type="button" className={BTN.smallWhite} onClick={() => setRecording('meeting')}>{booking && drawerApi ? 'Change it by hand' : 'Change the day or time'}</button>
+            </span>}
           </div>
         ) : p.mine && p.step === 'meeting' ? (
           <div className="flex items-center gap-4 flex-wrap">
-            <p className="m-0 flex-1 min-w-[220px] text-[13.5px] text-[#435066]">Meet with {first}{p.due ? ` before ${fmtDay(p.due)}` : ''} to agree the goals.{two ? ` Invite ${v.parts.find(x => x !== p)?.reviewer.name} too to make it one meeting for both reviews.` : ''} The booking shows the times you are free and puts it on the Google Calendars.</p>
-            {booking && drawerApi
-              ? <button type="button" className={BTN.navy} onClick={() => setBooking2(true)}>Book the meeting</button>
-              : <span className="text-[12.5px] text-muted">The new Agenda is not open yet, so the meeting cannot be booked from here.</span>}
+            <p className="m-0 flex-1 min-w-[220px] text-[13.5px] text-[#435066]">Meet with {first}{p.due ? ` before ${fmtDay(p.due)}` : ''} to agree the goals.{two ? ` Invite ${v.parts.find(x => x !== p)?.reviewer.name} too to make it one meeting for both reviews.` : ''} Book it in the Agenda, or set it up your own way and say when here: {first} is told the day and time.</p>
+            <span className="flex gap-2 flex-wrap">
+              {booking && drawerApi && <button type="button" className={BTN.navy} onClick={() => setBooking2(true)}>Book in the Agenda</button>}
+              <button type="button" className={booking && drawerApi ? BTN.white : BTN.navy} onClick={() => setRecording('meeting')}>I booked it myself</button>
+            </span>
           </div>
         ) : <p className="m-0 text-[13.5px] text-muted">{p.reviewer.name} books it.</p>}
       </Section>
@@ -346,7 +355,7 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
       const mine = v.checkin.parts.find(p => p.no === mp?.no) ?? (isPerson ? null : v.checkin.parts[0])
       const allDone = v.checkin.parts.every(p => p.finishedAt)
       nav.push({ id: 'checkin', label: '6-month check-in', state: allDone ? 'done' : (isPerson || (mine && !mine.finishedAt)) ? 'turn' : 'progress' })
-      blocks.push(<CheckinSection key="checkin" v={v} api={api} isPerson={isPerson} myPart={mp?.no ?? null} busy={busy} run={run} onSaved={onSaved} onError={onError} zone={zone} onChanged={() => router.refresh()} canBook={!!checkinBooking && !!drawerApi} onBook={() => setBookingCk(true)} editingId={editingGoal} setEditingId={setEditingGoal} owners={owners} />)
+      blocks.push(<CheckinSection key="checkin" v={v} api={api} isPerson={isPerson} myPart={mp?.no ?? null} busy={busy} run={run} onSaved={onSaved} onError={onError} zone={zone} onChanged={() => router.refresh()} canBook={!!checkinBooking && !!drawerApi} onBook={() => setBookingCk(true)} onRecord={() => setRecording('checkin')} editingId={editingGoal} setEditingId={setEditingGoal} owners={owners} />)
     }
     if (v.step === 'approved') {
       nav.push({ id: 'pdf', label: 'The PDF', state: 'done' })
@@ -436,10 +445,10 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
     const mgrDone = answered(mgrKeys, mp.answers, mp.no)
     bar = {
       text: `${two ? 'Your review' : "Manager's Feedback"}: ${mgrDone} of ${mgrKeys.length} answered${added || changed ? ` · ${[added && `${added} goal${added === 1 ? '' : 's'} added`, changed && `${changed} changed`].filter(Boolean).join(', ')}` : ''}`,
-      sub: `Saved as you type. Next, book the meeting with ${first}.`,
+      sub: `Saved as you type. Save the review when it is finished: ${first} is told and can read it, and you book the meeting next.`,
       actions: <>
         <button type="button" disabled={busy} className={BTN.white} onClick={() => setBackOpen(true)}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={BTN_ICON.white} strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3" /></svg>Send back to {first}</button>
-        <button type="button" disabled={busy} className={`${BTN.navy} disabled:opacity-50`} onClick={() => run(() => api.finishReview({ reviewId: v.id, part: mp.no }), r => { if (r.ok) setBooking2(true) })}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={BTN_ICON.navy} strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5h16v16H4zM4 10h16M9 3v4M15 3v4" /></svg>Save and book the meeting</button>
+        <button type="button" disabled={busy} className={`${BTN.navy} disabled:opacity-50`} onClick={() => run(() => api.finishReview({ reviewId: v.id, part: mp.no }))}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={BTN_ICON.navy} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>Save the review</button>
       </>,
     }
   } else if (isReviewer && mp?.step === 'meeting') bar = {
@@ -620,6 +629,17 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
           onSend={async reason => { const part = returning.no; setReturning(null); await run(() => api.returnReview({ reviewId: v.id, reason, part })) }} />
       )}
 
+      {recording && mp && (() => {
+        const other = two ? v.parts.find(x => x.no !== mp.no) : null
+        const shareable = recording === 'meeting' && other && other.step === 'meeting' && !other.meeting.held ? other.reviewer.name : null
+        return (
+          <RecordMeeting title={recording === 'checkin' ? 'The 6-month check-in' : `Your meeting with ${first}`} who={first} zone={zone} other={shareable} length={recording === 'meeting'} busy={busy}
+            onClose={() => setRecording(null)}
+            onSave={m => { const what = recording; setRecording(null); void run(() => what === 'checkin'
+              ? api.recordCheckin({ reviewId: v.id, part: mp.no, startsAt: m.startsAt, where: m.where })
+              : api.recordMeeting({ reviewId: v.id, part: mp.no, startsAt: m.startsAt, minutes: m.minutes, where: m.where, both: m.both })) }} />
+        )
+      })()}
       {booking2 && booking && drawerApi && (
         <EventDrawer setup={booking.setup} preset={booking.preset} note={booking.note} free={booking.free} today={today} api={drawerApi}
           onClose={() => setBooking2(false)}
@@ -857,12 +877,12 @@ function timeRange(from: string, to: string | null, zone: string): string {
  * each side's notes, the meeting, and Finish. With two reviewers, one block
  * per reviewer's part.
  */
-function CheckinSection({ v, api, isPerson, myPart, busy, run, onSaved, onError, zone, onChanged, canBook, onBook, editingId, setEditingId, owners }: {
+function CheckinSection({ v, api, isPerson, myPart, busy, run, onSaved, onError, zone, onChanged, canBook, onBook, onRecord, editingId, setEditingId, owners }: {
   v: ReviewView; api: ReviewApi; isPerson: boolean; myPart: 0 | 1 | null; busy: boolean
   /** The viewer's time zone, for the meeting's time; onChanged reads the page again after a goal was adjusted or added. */
   zone: string; onChanged: () => void
   run: (go: () => Promise<Res>, after?: (r: Res) => void) => Promise<void>; onSaved: (a: string) => void; onError: (e: string) => void
-  canBook: boolean; onBook: () => void; editingId: number | null; setEditingId: (id: number | null) => void; owners?: { no: 0 | 1; label: string }[]
+  canBook: boolean; onBook: () => void; /** "I booked it myself" (owner, 6 December 2026). */ onRecord: () => void; editingId: number | null; setEditingId: (id: number | null) => void; owners?: { no: 0 | 1; label: string }[]
 }) {
   const ck = v.checkin!
   const two = ck.parts.length > 1
@@ -887,7 +907,10 @@ function CheckinSection({ v, api, isPerson, myPart, busy, run, onSaved, onError,
             <div className="flex items-center gap-3 flex-wrap text-[13.5px] text-[#435066]">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="flex-none text-tn-teal"><path d="M4 5h16v16H4zM4 10h16M9 3v4M15 3v4" /></svg>
               <span className="flex-1 min-w-[200px]">{p.finishedAt ? `Finished ${fmtInstantDay(p.finishedAt)}.` : p.startsAt ? `Meeting with ${p.reviewer}, ${fmtWhen(p.startsAt, zone)}.` : `${p.reviewer} books the meeting${ck.dueBook ? ` by ${fmtDay(ck.dueBook)}` : ''}.`}</span>
-              {mine && !p.startsAt && !p.finishedAt && (canBook ? <button type="button" className={BTN.smallNavy} onClick={onBook}>Book the check-in</button> : <span className="text-[12.5px] text-muted">The new Agenda is not open yet.</span>)}
+              {mine && !p.finishedAt && <span className="flex gap-2 flex-wrap">
+                {!p.startsAt && canBook && <button type="button" className={BTN.smallNavy} onClick={onBook}>Book in the Agenda</button>}
+                <button type="button" className={!p.startsAt && !canBook ? BTN.smallNavy : BTN.smallWhite} onClick={onRecord}>{p.startsAt ? 'Change the day or time' : 'I booked it myself'}</button>
+              </span>}
             </div>
             <div className="flex flex-col">
               {goals.map(g => (
