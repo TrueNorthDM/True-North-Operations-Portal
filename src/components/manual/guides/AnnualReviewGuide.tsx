@@ -47,7 +47,7 @@ export function AnnualReviewGuide() {
       </Step>
 
       <Step n={3} title="Mark how last year's goals went" picture={<Picture caption="Last year's goals, marked one by one."><PastGoalsPicture /></Picture>}>
-        <p className="m-0">Under <strong>Your 2026 goals: how they went</strong>, pick <strong>Met</strong>, <strong>Partly met</strong>, <strong>Not met</strong> or <strong>No longer relevant</strong> for each goal, and say why in a sentence. The goals themselves cannot be changed: that year is closed.</p>
+        <p className="m-0">Under <strong>Your 2026 goals: how they went</strong>, pick <strong>Met</strong>, <strong>Partly met</strong>, <strong>Not met</strong> or <strong>No longer relevant</strong> for each goal, and say why in a sentence. Both are needed: the self-review cannot be submitted until every goal has how it went and why. The goals themselves cannot be changed: that year is closed.</p>
         <p className="m-0">In the first year, these goals were read from last year&apos;s file. Click <strong>Open the 2025 review</strong> to see the file beside the form and check them.</p>
       </Step>
 
@@ -69,7 +69,7 @@ export function AnnualReviewGuide() {
       </Step>
 
       <Step n={6} title="Submit">
-        <p className="m-0">The bar at the bottom counts your answers and goals. Click <strong>Submit to</strong> and the name of the person you report to. The window warns you about empty questions, goals not marked yet and no goals for next year; <strong>Keep writing</strong> takes you back, <strong>Submit</strong> sends it.</p>
+        <p className="m-0">The bar at the bottom counts your answers and goals. Click <strong>Submit to</strong> and the name of the person you report to. If a goal of the year still needs how it went or why, the window says so and Submit waits until it is done. It also warns you about empty questions and no goals for next year; <strong>Keep writing</strong> takes you back, <strong>Submit</strong> sends it.</p>
         <p className="m-0">Your part locks once it is sent. If something needs changing, they can send it back to you with a reason, shown at the top of your review.</p>
       </Step>
 

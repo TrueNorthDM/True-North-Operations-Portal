@@ -30,7 +30,7 @@ import { EventDrawer, type DrawerApi } from '@/components/agenda/EventDrawer'
 import type { StatusState } from '@/lib/ui/status-icons'
 import type { Booking } from '@/lib/review/booking'
 import type { ReviewView } from '@/lib/review/view'
-import { STEP_LABEL, dueWords, type GoalResult } from '@/lib/review/rules'
+import { STEP_LABEL, dueWords, goalsNotExplained, type GoalResult } from '@/lib/review/rules'
 import { fmtDay, fmtInstantDay, fmtInstantShort, fmtShort, fmtTime, fmtWhen, hireLabel, initials } from '@/lib/review/format'
 import { Count, GoalList, PastGoal, PriorityBlock, QuestionField, Section, useAutosave, type GoalApi } from './parts'
 import { APR_COLORS } from '@/lib/review/colors'
@@ -102,6 +102,7 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
   // The same for what else is counted on the page (found in the test of 4 December 2026): how each of
   // the year's goals was marked, and the team priorities' titles, as they were last saved here.
   const [results, setResults] = useState<Record<number, GoalResult | null>>({})
+  const [comments, setComments] = useState<Record<number, string>>({})
   const [priTitles, setPriTitles] = useState<Record<number, string>>({})
   const [approvedOpen, setApprovedOpen] = useState(showApproved && v.role === 'person' && v.step === 'approved' && !v.approvedSeen)
   const [bookingCk, setBookingCk] = useState(false)
@@ -137,10 +138,14 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
   const ownKeys = own.flatMap(s => s.questions.map(q => q.key))
   const mgrKeys = mgr.questions.map(q => q.key)
   const resultOf = (g: { id: number; result: GoalResult | null }) => (g.id in results ? results[g.id] : g.result)
-  const marked = v.pastGoals.filter(g => resultOf(g)).length
+  // A goal counts as marked once it has how it went and why (owner, 7 December 2026): both are needed to submit.
+  const commentOf = (g: { id: number; resultComment: string }) => (g.id in comments ? comments[g.id] : g.resultComment)
+  const notExplained = goalsNotExplained(v.pastGoals.map(g => ({ result: resultOf(g), comment: commentOf(g) }))).length
+  const marked = v.pastGoals.length - notExplained
   const pastApi: ReviewApi = { ...api, markGoal: async i => {
     const r = await api.markGoal(i)
     if (r.ok && i.result !== undefined) setResults(s => ({ ...s, [i.goalId]: i.result ?? null }))
+    if (r.ok && i.comment !== undefined) setComments(s => ({ ...s, [i.goalId]: i.comment ?? '' }))
     return r
   } }
   const priTitle = (p: { id: number; title: string }) => priTitles[p.id] ?? p.title
@@ -181,7 +186,7 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
   const pastSection = (v.pastGoals.length > 0 || writesSelf) && (
     <Section key="past" id="past" title={isPerson ? `Your ${v.year} goals: how they went` : `${first}'s ${v.year} goals: how they went`}
       sub={isPerson && v.step === 'self'
-        ? (v.pastGoals.some(g => g.fromLastReview) ? `The goals you agreed for ${v.year} in your ${lastYear} review. Mark how each one went and say why in a sentence.` : `The goals set for ${v.year}, from your ${lastYear} review. Mark how each one went and say why in a sentence.`)
+        ? (v.pastGoals.some(g => g.fromLastReview) ? `The goals you agreed for ${v.year} in your ${lastYear} review. Mark how each one went and say why in a sentence: both are needed before you submit.` : `The goals set for ${v.year}, from your ${lastYear} review. Mark how each one went and say why in a sentence: both are needed before you submit.`)
         : `How ${isPerson ? 'you' : first} marked the ${v.year} goals. Talk them through at the meeting.`}
       right={<span className="font-(family-name:--font-display) font-extrabold text-[12.5px] text-muted">{v.pastGoals.length ? `${marked} of ${v.pastGoals.length} marked` : 'None'}</span>}>
       <div className="flex flex-col">
@@ -435,11 +440,10 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
   // What the submit window warns about (design handoff, C6): empty questions, and last year's goals not marked yet.
   // Counted from what is on the page now, not from how it loaded.
   const emptyQuestions = own.flatMap(s => s.questions).filter(q => !answerOf(q.key).trim()).map(q => q.label)
-  const unmarked = v.pastGoals.length - marked
+  const unmarked = notExplained
   const noTeamPriorities = v.teamBlocks.filter(t => !t.priorities.some(p => priTitle(p).trim())).map(t => t.teamName)
   const warning = [
     emptyQuestions.length && `${emptyQuestions.length} ${emptyQuestions.length === 1 ? 'question is' : 'questions are'} empty: ${emptyQuestions.join(', ')}.`,
-    unmarked && `${unmarked} of your ${v.year} goals ${unmarked === 1 ? 'is' : 'are'} not marked yet.`,
     !v.goals.length && v.goalsOpen && `You have no goals for ${v.year + 1} yet.`,
   ].filter(Boolean).join(' ')
 
@@ -599,6 +603,12 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
         <Modal label={`Submit your self-review to ${reviewerNames}?`} width={476} gap={12} alert onClose={() => setSubmitting(false)}><div className="contents" style={APR_COLORS}>
           <h2 className="m-0 font-(family-name:--font-display) font-extrabold text-[18px] text-tn-ink">Submit your self-review to {reviewerNames}?</h2>
           <p className="m-0 text-[13.5px] leading-[1.6] text-[#8593a4]">Your part locks once it is sent. If something needs changing, {two ? 'either of them' : rFirst} can send it back to you with a reason.</p>
+          {unmarked > 0 && (
+            <div role="alert" className="flex gap-2.5 rounded-[10px] bg-[#fdf0ef] border border-[#f3c9c4] px-3 py-2.5 text-[13px] leading-[1.5] text-[#a2382c]">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="flex-none mt-px" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 8v4M12 16h.01" /></svg>
+              <p className="m-0">{unmarked} of your {v.year} goals {unmarked === 1 ? 'still needs' : 'still need'} how it went and why. Mark each one and say why in a sentence, then submit.</p>
+            </div>
+          )}
           {warning && (
             <div className="flex gap-2.5 rounded-[10px] bg-[#fdf8e7] border border-[#f0e2a8] px-3 py-2.5 text-[13px] leading-[1.5] text-[#8a6d1a]">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="flex-none mt-px" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg>
@@ -607,7 +617,9 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
           )}
           <div className="flex justify-end gap-2.5 pt-1">
             <button type="button" className={BTN.white} onClick={() => setSubmitting(false)}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={BTN_ICON.white} strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>Keep writing</button>
-            <button type="button" disabled={busy} className={`${BTN.navy} disabled:opacity-50`} onClick={() => { setSubmitting(false); void run(() => api.submitSelf({ reviewId: v.id })) }}><Send />Submit</button>
+            {unmarked > 0
+              ? <button type="button" className={BTN.navy} onClick={() => { setSubmitting(false); jump('past') }}>Go to the {v.year} goals</button>
+              : <button type="button" disabled={busy} className={`${BTN.navy} disabled:opacity-50`} onClick={() => { setSubmitting(false); void run(() => api.submitSelf({ reviewId: v.id })) }}><Send />Submit</button>}
           </div>
         </div></Modal>
       )}

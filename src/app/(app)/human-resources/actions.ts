@@ -26,11 +26,11 @@
 import { revalidatePath } from 'next/cache'
 import { allowedTo, writerAccess } from '@/lib/access/resolve'
 import {
-  addLog, cleanOverrides, defaultYear, ensureYearCycle, loadCurrentCycle, loadCycle, loadHrSettings, loadImports, loadParts, loadPriorities, loadReview, loadReviews, loadRoster, nameIn,
+  addLog, cleanOverrides, defaultYear, ensureYearCycle, loadCurrentCycle, loadCycle, loadGoals, loadHrSettings, loadImports, loadParts, loadPriorities, loadReview, loadReviews, loadRoster, nameIn,
   currentReviewerOf, rdb, reviewToday, rosterParticipants, syncCycle, viewerOf, type Cycle, type Goal, type ReviewRow,
 } from '@/lib/review/data'
 import { ownKeys, managerKeys, templateFor, JOB_KEYS } from '@/lib/review/template'
-import { dayDiff, dueOf, isLeadPositionName, type GoalResult, type GoalStatus } from '@/lib/review/rules'
+import { dayDiff, dueOf, goalsNotExplained, isLeadPositionName, type GoalResult, type GoalStatus } from '@/lib/review/rules'
 import { everyPartApproved, meetingHeld, partBack, partsOf, partWaitsFor, type Part, type PartNo, type PartStep } from '@/lib/review/parts'
 import { checkinPlanFrom, goalsOpen, moveUp, orderProblems, planFrom, sixMonthsAfter, type DateKey } from '@/lib/review/schedule'
 import { fmtDay, fmtWhen } from '@/lib/review/format'
@@ -312,6 +312,10 @@ export async function submitSelf(input: { reviewId: number }): Promise<Done> {
   if ('error' in x) return no(x.error!)
   if (!x.isPerson || x.r.step !== 'self') return no('This self-review is not open for you to send.')
   if (!x.r.reviewer_id) return no('Nobody reviews you yet: ask a Super Admin to set "Reports to" on your Directory page.')
+  // Every goal of the year marked, with why in a sentence (owner, 7 December 2026). The same goals the page shows.
+  const past = (await loadGoals({ personId: x.r.person_id, years: [x.cycle.year] })).filter(g => (g.review_id === null ? g.marked_in === x.r.id || g.marked_in === null : true))
+  const open = goalsNotExplained(past.map(g => ({ result: g.result, comment: g.result_comment }))).length
+  if (open) return no(`Mark how each of your ${x.cycle.year} goals went and say why in a sentence first: ${open} ${open === 1 ? 'goal still needs it' : 'goals still need it'}.`)
   // A Team Leader writes the team's priorities first, in this self-review (owner, 10 November 2026): no approval, but not empty.
   const leads = x.a.parts.find(p => p.personId === x.a.me)?.leads ?? []
   if (leads.length) {

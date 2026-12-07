@@ -399,7 +399,7 @@ export function PastGoal({ g, year, editable, api, onSaved, onError }: {
           onChange={k => { setResult(k); void api.markGoal({ goalId: g.id, result: k }).then(r => r.ok ? onSaved(r.savedAt ?? '') : onError(r.error)) }} />
       ) : <Pill tone={res ? res.tone : 'gray'} text={res ? res.label : 'Not marked'} />}
       {editable
-        ? <input value={comment.value} onChange={e => comment.change(e.target.value)} onBlur={comment.blur} placeholder="How it went, in a sentence" aria-label="How it went"
+        ? <input value={comment.value} onChange={e => comment.change(e.target.value)} onBlur={comment.blur} placeholder="Why it went this way, in a sentence" aria-label="Why it went this way"
             className="col-span-2 min-h-[44px] rounded-[10px] border border-[#e4e7ec] bg-white px-3 py-2.5 text-[13.5px] leading-[1.5] text-tn-ink outline-none focus:border-tn-teal focus:shadow-[0_0_0_3px_rgba(30,125,127,.12)]" />
         : g.resultComment && <p className="col-span-2 m-0 min-h-[44px] rounded-[10px] border border-[#e4e7ec] px-3 py-2.5 text-[13.5px] leading-[1.5] text-tn-ink">{g.resultComment}</p>}
     </div>

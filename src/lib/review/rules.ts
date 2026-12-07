@@ -282,6 +282,13 @@ export const GOAL_RESULT: { key: GoalResult; label: string; tone: 'green' | 'amb
   { key: 'not_met', label: 'Not met', tone: 'red' },
   { key: 'dropped', label: 'No longer relevant', tone: 'gray' },
 ]
+/**
+ * The year's goals not yet explained: each needs how it went and, in a sentence, why, before the
+ * self-review can be submitted (owner, 7 December 2026).
+ */
+export function goalsNotExplained<G extends { result: GoalResult | null; comment: string }>(goals: readonly G[]): G[] {
+  return goals.filter(g => !g.result || !g.comment.trim())
+}
 export const statusLabel = (s: GoalStatus) => GOAL_STATUS.find(x => x.key === s)!.label
 
 /** "1 on track · 1 at risk · 1 done · 1 not started", in that order, zeros left out. */

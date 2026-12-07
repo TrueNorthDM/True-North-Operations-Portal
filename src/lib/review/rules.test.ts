@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   addDays, cardShows, cardState, checkinsOpenOn, dueOf, dueWords, matchFile, monthEnd, monthLabel, nameInFile, participants, pdfName,
-  reminderToday, reviewerFor, rolesFromTitles, decidesTeam, secondReviewerFor, statusSummary, stepBack, takesPart, waitsFor,
+  goalsNotExplained, reminderToday, reviewerFor, rolesFromTitles, decidesTeam, secondReviewerFor, statusSummary, stepBack, takesPart, waitsFor,
   type RosterMembership, type RosterPerson,
 } from './rules'
 
@@ -237,5 +237,20 @@ describe("last year's files", () => {
   })
   it('names the approved PDF', () => {
     expect(pdfName(2026, '11', 'Amy Prindle')).toBe('2026.11 - Amy Prindle.pdf')
+  })
+})
+
+describe('the year\'s goals before the self-review is submitted', () => {
+  it('needs how each went and why', () => {
+    const goals = [
+      { id: 1, result: 'met' as const, comment: 'Done in May.' },
+      { id: 2, result: 'partly' as const, comment: '   ' },
+      { id: 3, result: null, comment: 'Still working on it.' },
+      { id: 4, result: 'dropped' as const, comment: 'The project changed.' },
+    ]
+    expect(goalsNotExplained(goals).map(g => g.id)).toEqual([2, 3])
+  })
+  it('is fine with no goals', () => {
+    expect(goalsNotExplained([])).toEqual([])
   })
 })
