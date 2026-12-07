@@ -96,9 +96,9 @@ export const reviewMails = {
   },
   /** The reviewer sent the finished review: the person reads and agrees, or sends it back (owner, 4 December 2026). */
   /** The reviewer saved their review (owner, 6 December 2026): to the person, who can read it now; the meeting comes next. */
-  reviewSaved: (v: { year: number; manager: string; booked: string | null; url: string }): ReviewMail => ({
+  reviewSaved: (v: { year: number; manager: string; booked: string | null; questions?: boolean; url: string }): ReviewMail => ({
     subject: `${v.manager} finished your ${v.year} review`, pre: 'You can read it now. Next: your meeting together.', title: `${v.manager} finished your review`,
-    body: [`${v.manager} finished their part of your ${v.year} review. You can read it now, before your meeting together.`, v.booked ? `Your meeting is on ${v.booked}.` : `${v.manager.split(' ')[0]} will let you know the day and time of the meeting.`],
+    body: [`${v.manager} finished their part of your ${v.year} review. You can read it now, before your meeting together.${v.questions ? ` ${v.manager.split(' ')[0]} also left questions for the meeting, so you can prepare.` : ''}`, v.booked ? `Your meeting is on ${v.booked}.` : `${v.manager.split(' ')[0]} will let you know the day and time of the meeting.`],
     button: 'Open your review', url: v.url, footer: FOOT(v.year),
   }),
   /** The meeting booked, in the Agenda or by hand (owner, 6 December 2026): to the person, and to a second reviewer in it. */

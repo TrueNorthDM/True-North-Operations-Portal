@@ -35,10 +35,11 @@ import { fmtDay, fmtInstantDay, fmtInstantShort, fmtShort, fmtTime, fmtWhen, hir
 import { Count, GoalList, PastGoal, PriorityBlock, QuestionField, Section, useAutosave, type GoalApi } from './parts'
 import { APR_COLORS } from '@/lib/review/colors'
 import { RecordMeeting } from './RecordMeeting'
+import { ExpectedSection, QuestionsSection, type ExtrasApi } from './ReviewExtras'
 
 type Res = { ok: true; savedAt?: string; toast?: string; id?: number } | { ok: false; error: string }
 type PartNo = 0 | 1
-export interface ReviewApi extends GoalApi {
+export interface ReviewApi extends GoalApi, ExtrasApi {
   saveAnswer(i: { reviewId: number; key: string; body: string; part?: PartNo }): Promise<Res>
   copyJobDescription(i: { reviewId: number }): Promise<Res>
   undoCopyJob(i: { reviewId: number }): Promise<Res>
@@ -343,13 +344,23 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
 
   const notesOf = (p: PV) => (typed[`notes:${p.no}`] ?? p.meeting.notes).trim()
 
+  // The two blocks of 6 December 2026: what was expected and did not happen, and the questions for the meeting.
+  const expEditable = writesSelf || (isReviewer && (mp?.step === 'review' || mp?.step === 'meeting'))
+  const expectedSection = <ExpectedSection key="expected" v={v} editable={expEditable} api={api} run={run} onSaved={onSaved} onError={onError} />
+  const showExpected = expEditable || v.expected.length > 0
+  const expectedNav: Nav = { id: 'expected', label: `Expected in ${v.year}, not done`, state: 'info', count: v.expected.length ? String(v.expected.length) : undefined }
+  const hasQuestions = !!v.personQuestions.trim() || v.parts.some(p => (p.questions ?? '').trim())
+  const showQuestions = v.step !== 'approved' || hasQuestions
+  const questionsSection = <QuestionsSection key="questions" v={v} api={api} onSaved={onSaved} onError={onError} />
+  const questionsNav: Nav = { id: 'questions', label: 'Questions for the meeting', state: 'info' }
+
   // ── Order ──
   const goalsNav: Nav = { id: 'goals', label: after ? `Agreed goals for ${v.year + 1}` : goalsTitle, state: after ? 'info' : v.goals.length ? (writesGoals ? 'progress' : 'done') : 'todo', count: String(v.goals.length) }
   if (!after) {
     if (importCard) { blocks.push(importCard); nav.push({ id: 'last', label: `${lastYear} review`, state: 'info' }) }
     if (pastSection) { blocks.push(pastSection); nav.push(pastNav) }
-    blocks.push(...teamSections, questionSection('job'), questionSection('self'), prioritiesSection, goalsSection, questionSection('feedback'), ...mgrParts.map(managerSection))
-    nav.push(...teamNavs, qNav('job'), qNav('self'), priNav, goalsNav, qNav('feedback'), ...mgrParts.map(mgrNav))
+    blocks.push(...teamSections, questionSection('job'), questionSection('self'), ...(showExpected ? [expectedSection] : []), prioritiesSection, goalsSection, questionSection('feedback'), ...mgrParts.map(managerSection), ...(showQuestions ? [questionsSection] : []))
+    nav.push(...teamNavs, qNav('job'), qNav('self'), ...(showExpected ? [expectedNav] : []), priNav, goalsNav, qNav('feedback'), ...mgrParts.map(mgrNav), ...(showQuestions ? [questionsNav] : []))
   } else {
     if (v.checkin) {
       const mine = v.checkin.parts.find(p => p.no === mp?.no) ?? (isPerson ? null : v.checkin.parts[0])
@@ -361,6 +372,8 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
       nav.push({ id: 'pdf', label: 'The PDF', state: 'done' })
       blocks.push(<PdfBox key="pdf" v={v} busy={busy} onOpen={() => setPdf({ url: `/human-resources/reviews/${v.id}/pdf`, title: `${v.year} review, ${v.person.name}`, fallbackName: v.pdf.name ?? 'review.pdf', sheets: true })} onRetry={() => run(() => api.retryReviewDrive({ reviewId: v.id }))} />)
     }
+    // The questions sit right before the meeting they prepare (owner, 6 December 2026).
+    if (showQuestions) { blocks.push(questionsSection); nav.push(questionsNav) }
     // One meeting for both reviewers shows once; each reviewer's notes always show, with the person's own for that part.
     const shownParts = isReviewer && mp ? [mp] : v.parts.filter(partAfter)
     for (const p of shownParts.filter(partAfter)) {
@@ -375,8 +388,8 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
     nav.push(goalsNav)
     if (isPerson) { blocks.push(...mgrParts.map(managerSection)); nav.push(...mgrParts.map(mgrNav)) }
     if (pastSection) { blocks.push(pastSection); nav.push(pastNav) }
-    blocks.push(questionSection('job'), questionSection('self'), questionSection('feedback'))
-    nav.push(qNav('job'), qNav('self'), qNav('feedback'))
+    blocks.push(questionSection('job'), questionSection('self'), ...(showExpected ? [expectedSection] : []), questionSection('feedback'))
+    nav.push(qNav('job'), qNav('self'), ...(showExpected ? [expectedNav] : []), qNav('feedback'))
     if (!isPerson) { blocks.push(...mgrParts.map(managerSection)); nav.push(...mgrParts.map(mgrNav)) }
   }
 
@@ -895,6 +908,13 @@ function CheckinSection({ v, api, isPerson, myPart, busy, run, onSaved, onError,
         <div className="rounded-[10px] bg-[#eaf4f4] px-3.5 py-2.5 flex flex-col gap-1.5 text-[13px] text-tn-ink">
           <span className="font-(family-name:--font-display) font-extrabold text-[12.5px]">The Company Priorities, checked mid-year</span>
           {ck.priorities.map((p, i) => <span key={i} className="flex items-center gap-2 flex-wrap"><Pill tone={MID[p.status][1]} text={MID[p.status][0]} /><span className="font-bold">{p.title}</span>{p.note && <span className="text-[#435066]">{p.note}</span>}</span>)}
+        </div>
+      )}
+      {/* What was expected last year and is still wanted, to see whether it happened (owner, 6 December 2026). */}
+      {v.expected.some(e => e.status === 'wanted' && !e.goal) && (
+        <div className="rounded-[10px] bg-subtle px-3.5 py-2.5 flex flex-col gap-1.5 text-[13px] text-tn-ink">
+          <span className="font-(family-name:--font-display) font-extrabold text-[12.5px]">Expected in {v.year} and still wanted: did it happen?</span>
+          {v.expected.filter(e => e.status === 'wanted' && !e.goal).map(e => <span key={e.id}>· {e.what || 'Not written'}</span>)}
         </div>
       )}
       {ck.parts.map(p => {

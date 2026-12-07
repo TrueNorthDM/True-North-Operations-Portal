@@ -34,6 +34,18 @@ export interface GoalView {
   /** Adjusted or added at the 6-month check-in, and by whom; null for a goal as the annual review left it. */
   checkin: { change: 'adjusted' | 'added'; by: string } | null
 }
+/** "Expected in <year> that didn't happen" (owner, 6 December 2026): one item of the list. */
+export interface ExpectedView {
+  id: number; what: string
+  /** The goal of the year under review it comes from, or null for anything else. */
+  fromGoal: { id: number; n: number; what: string; result: GoalResult | null } | null
+  dependedOn: 'person' | 'reviewer' | 'team' | 'company' | null
+  status: 'wanted' | 'dropped'
+  /** The goal for next year made from it. */
+  goal: { id: number; n: number } | null
+  addedBy: string; mine: boolean
+}
+
 export interface TeamBlock { teamId: string; teamName: string; state: TeamPriorityState['state']; reason: string | null; sentAt: string | null; priorities: { id: number; title: string; body: string; supportsId: number | null }[] }
 
 /** One reviewer's part of the review (two reviewers, owner, 10 November 2026). */
@@ -50,6 +62,8 @@ export interface PartView {
   mine: boolean
   /** The reviewer's answers (the Manager's Feedback). */
   answers: Record<string, { body: string; copied: boolean }>
+  /** Their questions for the meeting (owner, 6 December 2026); null while the person may not see them yet. */
+  questions: string | null
   /**
    * finalSent: the reviewer sent the finished review to read and agree (owner, 4 December 2026). approvedBy is
    * a name only on a review a reviewer approved by hand (before that change); since then the person's
@@ -71,6 +85,11 @@ export interface ReviewView {
   template: Template
   answers: Record<string, { body: string; copied: boolean }>
   pastGoals: GoalView[]
+  /** The person's questions for the meeting (owner, 6 December 2026). */
+  personQuestions: string
+  /** What was expected in the year and did not happen, and the year's goals not fully met, to add to it. */
+  expected: ExpectedView[]
+  expectedFrom: { id: number; n: number; what: string; result: GoalResult }[]
   goals: GoalView[]
   priorities: PriorityView[]
   /** The Team Leader's own review: the teams they lead, with their priorities to write. */
@@ -121,7 +140,7 @@ export async function loadReviewView(id: number, viewer: ReviewViewer | 'server'
   if (viewer !== 'server' && !canSeePerson(viewer, r.person_id)) return null
   const cycle = (await rdb().from('review_cycles').select('*').eq('id', r.cycle_id).maybeSingle()).data as Cycle | null
   if (!cycle) return null
-  const [answers, answers1, extra, nextGoals, pastGoalsAll, priorities, states, imports, history, log] = await Promise.all([
+  const [answers, answers1, extra, nextGoals, pastGoalsAll, priorities, states, imports, history, log, expectedRows] = await Promise.all([
     loadAnswers(r.id),
     loadAnswers(r.id, 1),
     loadParts([r.id]),
@@ -132,6 +151,8 @@ export async function loadReviewView(id: number, viewer: ReviewViewer | 'server'
     loadImports({ personId: r.person_id }),
     loadPersonReviews(r.person_id),
     loadLog({ reviewId: r.id }, 30),
+    rdb().from('review_expected').select('id, what, from_goal_id, depended_on, status, goal_id, added_by').eq('review_id', r.id).order('position').order('id')
+      .then((x: { data: unknown }) => (x.data ?? []) as { id: number; what: string; from_goal_id: number | null; depended_on: ExpectedView['dependedOn']; status: ExpectedView['status']; goal_id: number | null; added_by: string | null }[]),
   ])
   const p = roster.people.get(r.person_id)
   const team = r.team_id ? roster.teams.get(r.team_id) : null
@@ -150,6 +171,16 @@ export async function loadReviewView(id: number, viewer: ReviewViewer | 'server'
   // Last year's goals: agreed in last year's review, or read from last year's file (marked_in still empty until marked).
   const pastGoals = pastGoalsAll.filter(g => g.review_id === null ? g.marked_in === r.id || g.marked_in === null : true).map((g, i) => tidy(g, i + 1, priTitle, roster, g.review_id !== null))
   const served = (pid: number) => goals.filter(g => g.priorityId === pid).length
+  const expected: ExpectedView[] = expectedRows.map((e: typeof expectedRows[number]) => {
+    const fg = e.from_goal_id ? pastGoals.find(g => g.id === e.from_goal_id) : undefined
+    const ng = e.goal_id ? goals.find(g => g.id === e.goal_id) : undefined
+    return {
+      id: e.id, what: e.what, fromGoal: fg ? { id: fg.id, n: fg.n, what: fg.what, result: fg.result } : null, dependedOn: e.depended_on, status: e.status,
+      goal: ng ? { id: ng.id, n: ng.n } : null, addedBy: nameIn(roster, e.added_by) || 'Someone', mine: !!me && e.added_by === me,
+    }
+  })
+  const listed = new Set(expectedRows.map((e: typeof expectedRows[number]) => e.from_goal_id))
+  const expectedFrom = pastGoals.filter(g => (g.result === 'not_met' || g.result === 'partly') && !listed.has(g.id)).map(g => ({ id: g.id, n: g.n, what: g.what, result: g.result! }))
   const prioritiesView: PriorityView[] = visible.map((x, i) => ({
     id: x.id, n: i + 1, scope: x.team_id ? roster.teams.get(x.team_id)?.name ?? 'Team' : x.kind === 'vp' ? 'Operations' : 'Whole company', teamId: x.team_id, kind: x.kind ?? (x.team_id ? 'team' : 'company'),
     title: x.title, body: x.body, goals: served(x.id), by: nameIn(roster, x.created_by) || null,
@@ -181,12 +212,15 @@ export async function loadReviewView(id: number, viewer: ReviewViewer | 'server'
     const src = x.no === 0 ? answers : answers1
     const ans: PartView['answers'] = {}
     for (const [k, a] of src) if (mgr.has(k)) ans[k] = { body: a.body, copied: a.copied }
+    // The reviewer's questions reach the person once the review is saved, as the review itself does.
+    const hidden = me === r.person_id && (x.step === 'waiting' || x.step === 'review')
     return {
       no: x.no, reviewer: { id: x.reviewerId, name: nameIn(roster, x.reviewerId) || 'Nobody yet' }, area: x.area, lane: x.lane, step: x.step,
       due: dueOf(x.step === 'waiting' ? 'self' : x.step, x.lane, cycle),
       waitsFor: x.step === 'waiting' ? (r.step === 'self' ? r.person_id : null) : partWaitsFor(x, r.person_id),
       mine: !!me && x.reviewerId === me,
       answers: ans,
+      questions: hidden ? null : src.get('reviewer_questions')?.body ?? '',
       dates: { reviewSent: x.reviewSentAt, finalSent: x.finalSentAt, agreed: x.agreedAt, approved: x.approvedAt, approvedBy: approver(x.approvedBy) },
       meeting: { eventId: x.meetingEventId, startsAt: x.meetingStartsAt, endsAt: x.meetingEndsAt, notes: x.meetingNotes, personNotes: x.personNotes, held: !!x.meetingEndsAt && new Date(x.meetingEndsAt) <= now,
         how: pe?.how === 'online' || pe?.how === 'in_person' ? pe.how : null, place: pe?.place ?? null },
@@ -213,6 +247,9 @@ export async function loadReviewView(id: number, viewer: ReviewViewer | 'server'
     due: r.step === 'self' ? dueOf('self', r.phase, cycle) : open?.due ?? null,
     template: templateFor(cycle.year),
     answers: ans,
+    personQuestions: answers.get('person_questions')?.body ?? '',
+    expected,
+    expectedFrom,
     pastGoals,
     goals,
     priorities: prioritiesView,

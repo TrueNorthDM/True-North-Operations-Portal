@@ -381,8 +381,9 @@ export async function finishReview(input: { reviewId: number; part?: PartNo }): 
   const me = nameIn(x.a.roster, x.a.me)
   await addLog({ cycle_id: x.cycle.id, review_id: x.r.id, actor_id: x.a.me, kind: 'review_sent', text: `${me} finished the review.` })
   // The person hears it at once, by email and in the bell, and can read it before the meeting (owner, 6 December 2026).
-  await tellMoved(x, { key: `review-saved:${x.r.id}:${x.part}:${at}`, at, to: [x.r.person_id], text: () => `${me} finished your ${x.cycle.year} review. Next: your meeting together`,
-    mail: o => reviewMails.reviewSaved({ year: x.cycle.year, manager: me, booked: null, url: reviewUrl(o, x.r.id) }) })
+  const asked = !!((await rdb().from('review_answers').select('body').eq('review_id', x.r.id).eq('key', 'reviewer_questions').eq('part', x.part).maybeSingle()).data as { body: string } | null)?.body?.trim()
+  await tellMoved(x, { key: `review-saved:${x.r.id}:${x.part}:${at}`, at, to: [x.r.person_id], text: () => `${me} finished your ${x.cycle.year} review${asked ? ' and left questions for your meeting' : ''}. Next: your meeting together`,
+    mail: o => reviewMails.reviewSaved({ year: x.cycle.year, manager: me, booked: null, questions: asked, url: reviewUrl(o, x.r.id) }) })
   refresh()
   return { ok: true, toast: `Saved. ${firstName(nameIn(x.a.roster, x.r.person_id))} can read it now. Book the meeting when you are ready.` }
 }
@@ -680,6 +681,124 @@ export async function remindPeople(input: { year: number; personIds: string[] })
   if (!sent.length) return no(already.length ? `${already.join(', ')} ${already.length === 1 ? 'was' : 'were'} reminded today already.` : 'Nothing is waiting on them now.')
   const tail = already.length ? ` ${already.join(', ')} had one today already.` : ''
   return { ok: true, toast: `${sent.length === 1 ? 'Reminder' : `${sent.length} reminders`} sent: ${sent.join(', ')}. One email each, with everything waiting on them.${tail}` }
+}
+
+// ── Questions for the meeting, and what was expected (owner, 6 December 2026) ──
+
+/** While the meeting is still ahead: the self-review, a part being written, or a meeting not held yet. */
+const beforeMeeting = (p: { step: PartStep; meetingEndsAt: string | null }) => p.step === 'review' || (p.step === 'meeting' && !meetingHeld(p, new Date()))
+
+/**
+ * "Questions for the meeting": the person's box and each reviewer's, written ahead so both can
+ * prepare. The person writes from the self-review until the meeting; a reviewer while writing the
+ * review and until the meeting. Each writes only in their own box.
+ */
+export async function saveQuestions(input: { reviewId: number; part?: PartNo; body: string }): Promise<Done> {
+  const x = await onReview(input?.reviewId, input?.part)
+  if ('error' in x) return no(x.error!)
+  const body = clean(input?.body, 5000)
+  let row: { key: string; part: PartNo } | null = null
+  if (x.isPerson && (x.r.step === 'self' || x.parts.some(beforeMeeting))) row = { key: 'person_questions', part: 0 }
+  else if (x.isReviewer && beforeMeeting(x.p)) row = { key: 'reviewer_questions', part: x.part }
+  if (!row) return no(x.isPerson || x.isReviewer ? 'The meeting is over: the questions are closed.' : 'Only the person and their reviewer write questions here.')
+  const now = stamp()
+  const r = await rdb().from('review_answers').upsert({ review_id: x.r.id, key: row.key, part: row.part, body, copied: false, updated_by: x.a.me, updated_at: now }, { onConflict: 'review_id,key,part' })
+  if (r.error) { console.error('[review] questions:', r.error.message); return no(NOT_SAVED) }
+  return { ok: true, savedAt: now }
+}
+
+/** Who writes the "Expected" list now: the person in their self-review, a reviewer while their part is open. */
+function expectedWriter(x: OnReview): 'person' | 'reviewer' | null {
+  if (x.isPerson && x.r.step === 'self') return 'person'
+  if (x.isReviewer && (x.p.step === 'review' || x.p.step === 'meeting')) return 'reviewer'
+  return null
+}
+
+type ExpectedRow = { id: number; review_id: number; what: string; from_goal_id: number | null; goal_id: number | null; added_by: string | null }
+const loadExpected = async (id: unknown) => (await rdb().from('review_expected').select('id, review_id, what, from_goal_id, goal_id, added_by').eq('id', Number(id)).maybeSingle()).data as ExpectedRow | null
+
+/** "Add something expected", or a goal of the year not fully met added to the list ("Add it to the list"). */
+export async function addExpected(input: { reviewId: number; fromGoalId?: number | null }): Promise<Done> {
+  const x = await onReview(input?.reviewId)
+  if ('error' in x) return no(x.error!)
+  if (!expectedWriter(x)) return no('This list is closed now.')
+  let what = ''
+  let from: number | null = null
+  if (input?.fromGoalId) {
+    const g = await loadGoal(input.fromGoalId)
+    if (!g || g.person_id !== x.r.person_id || g.goal_year !== x.cycle.year) return no(`Pick one of the ${x.cycle.year} goals.`)
+    what = g.what
+    from = g.id
+  }
+  const count = (await rdb().from('review_expected').select('id', { count: 'exact', head: true }).eq('review_id', x.r.id)).count ?? 0
+  if (count >= 30) return no('Thirty items is the most.')
+  const r = await rdb().from('review_expected').insert({ review_id: x.r.id, position: count, what, from_goal_id: from, added_by: x.a.me }).select('id').single()
+  if (r.error) { console.error('[review] expected:', r.error.message); return no(NOT_SAVED) }
+  refresh()
+  return { ok: true, id: r.data.id }
+}
+
+/** Changes an item: what was expected, the goal it comes from, what it depended on, still wanted or not. */
+export async function saveExpected(input: { id: number; what?: string; fromGoalId?: number | null; dependedOn?: 'person' | 'reviewer' | 'team' | 'company' | null; status?: 'wanted' | 'dropped' }): Promise<Done> {
+  const e = await loadExpected(input?.id)
+  if (!e) return no('That item is not there any more. Reload the page.')
+  const x = await onReview(e.review_id)
+  if ('error' in x) return no(x.error!)
+  if (!expectedWriter(x)) return no('This list is closed now.')
+  const patch: Record<string, unknown> = { updated_at: stamp() }
+  if (input.what !== undefined) patch.what = clean(input.what, 1000)
+  if (input.fromGoalId !== undefined) {
+    if (input.fromGoalId !== null) {
+      const g = await loadGoal(input.fromGoalId)
+      if (!g || g.person_id !== x.r.person_id || g.goal_year !== x.cycle.year) return no(`Pick one of the ${x.cycle.year} goals.`)
+    }
+    patch.from_goal_id = input.fromGoalId
+  }
+  if (input.dependedOn !== undefined) {
+    if (input.dependedOn !== null && !['person', 'reviewer', 'team', 'company'].includes(input.dependedOn)) return no('Pick what it depended on.')
+    patch.depended_on = input.dependedOn
+  }
+  if (input.status !== undefined) patch.status = input.status === 'dropped' ? 'dropped' : 'wanted'
+  const r = await rdb().from('review_expected').update(patch).eq('id', e.id)
+  if (r.error) return no(NOT_SAVED)
+  if (input.fromGoalId !== undefined || input.status !== undefined) refresh()
+  return { ok: true, savedAt: patch.updated_at as string }
+}
+
+/** Takes an item off the list: whoever added it, or a reviewer. */
+export async function removeExpected(input: { id: number }): Promise<Done> {
+  const e = await loadExpected(input?.id)
+  if (!e) return { ok: true }
+  const x = await onReview(e.review_id)
+  if ('error' in x) return no(x.error!)
+  const who = expectedWriter(x)
+  if (!who) return no('This list is closed now.')
+  if (who === 'person' && e.added_by !== x.a.me) return no('Only who added it, or the reviewer, takes it off.')
+  const r = await rdb().from('review_expected').delete().eq('id', e.id)
+  if (r.error) return no(NOT_SAVED)
+  refresh()
+  return { ok: true }
+}
+
+/** "Make it a <next year> goal" (optional): a goal for next year with the item's words, linked back to it. */
+export async function expectedToGoal(input: { id: number }): Promise<Done> {
+  const e = await loadExpected(input?.id)
+  if (!e) return no('That item is not there any more. Reload the page.')
+  if (e.goal_id) return no('It is a goal already.')
+  if (!e.what.trim()) return no('Say what was expected first.')
+  const x = await onReview(e.review_id)
+  if ('error' in x) return no(x.error!)
+  const who = expectedWriter(x)
+  if (!who) return no('This list is closed now.')
+  if (who === 'person' && !goalsOpen(x.cycle, reviewToday())) return no(`Your goals for ${x.cycle.year + 1} open when the priorities are ready.`)
+  const count = (await rdb().from('review_goals').select('id', { count: 'exact', head: true }).eq('person_id', x.r.person_id).eq('goal_year', x.cycle.year + 1)).count ?? 0
+  if (count >= 20) return no('Twenty goals is the most a year can have.')
+  const part = x.parts.length < 2 ? null : who === 'reviewer' ? x.part : 0
+  const g = await rdb().from('review_goals').insert({ person_id: x.r.person_id, review_id: x.r.id, goal_year: x.cycle.year + 1, position: count, what: e.what.trim().slice(0, 500), added_by: x.a.me, added_by_reviewer: who === 'reviewer', term: '1y', part }).select('id').single()
+  if (g.error) { console.error('[review] expected goal:', g.error.message); return no(NOT_SAVED) }
+  await rdb().from('review_expected').update({ goal_id: g.data.id, status: 'wanted', updated_at: stamp() }).eq('id', e.id)
+  refresh()
+  return { ok: true, toast: `Added as a ${x.cycle.year + 1} goal. Say how it is measured, by when and which priority it serves.` }
 }
 
 /** Try again on a Drive copy that failed. */

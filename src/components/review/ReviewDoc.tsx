@@ -96,6 +96,25 @@ export function ReviewDoc({ v, today }: { v: ReviewView; today: string }) {
           </section>
         ))}
 
+        {/* What was expected and did not happen (owner, 6 December 2026). */}
+        {v.expected.length > 0 && (
+          <section className="flex flex-col gap-3 mt-1.5">
+            <h2 className={H2}>Expected in {v.year} that didn&apos;t happen</h2>
+            {v.expected.map(e => (
+              <div key={e.id} className="flex flex-col gap-[3px] py-2 border-b border-[#eceff3] break-inside-avoid">
+                <span className="text-[14.5px] font-bold text-tn-ink">{e.what || 'Not written'}</span>
+                <span className="text-[13px] text-[#5b6b82]">{[
+                  e.fromGoal ? `${v.year} goal ${e.fromGoal.n}${e.fromGoal.result ? ` (${GOAL_RESULT.find(r => r.key === e.fromGoal!.result)?.label})` : ''}` : 'Not a goal',
+                  e.dependedOn ? `depended on ${({ person: 'the person', reviewer: 'the reviewer', team: 'another team', company: 'the company' })[e.dependedOn]}` : null,
+                  e.status === 'wanted' ? 'still wanted' : 'no longer needed',
+                  e.goal ? `now ${v.year + 1} goal ${e.goal.n}` : null,
+                  `added by ${e.addedBy}`,
+                ].filter(Boolean).join(' · ')}</span>
+              </div>
+            ))}
+          </section>
+        )}
+
         <section className={`flex flex-col ${NEW_PAGE}`}>
           <h2 className={`${H2} mb-0`}>Goals for {v.year + 1}</h2>
           <div className={`grid grid-cols-[24px_minmax(0,1fr)_92px_78px_minmax(0,.8fr)] gap-3 py-2 border-b border-[#d9dee6] ${LBL}`}><span /><span>Goal and how it is measured</span><span>By</span><span>Term</span><span>Serves</span></div>
@@ -128,6 +147,14 @@ export function ReviewDoc({ v, today }: { v: ReviewView; today: string }) {
               <div className={H2_ROW}><h2 className="m-0 font-(family-name:--font-display) font-extrabold text-[18px] text-tn-ink">{two ? `Review by ${p.reviewer.name}` : mgr.title}</h2><span className="text-[12.5px] text-[#8593a4]">{two ? p.area : p.reviewer.name}</span></div>
               <Answers qs={mgr.questions} ans={k => p.answers[k]?.body?.trim() ?? ''} />
             </section>
+            {/* The questions written ahead of the meeting (owner, 6 December 2026). */}
+            {((p.questions ?? '').trim() || (i === 0 && v.personQuestions.trim())) && (
+              <section className="flex flex-col gap-3 mt-1.5 break-inside-avoid">
+                <h2 className="m-0 font-(family-name:--font-display) font-extrabold text-[18px] text-tn-ink">Questions for the meeting{two ? ` · ${p.reviewer.name}` : ''}</h2>
+                {(p.questions ?? '').trim() && <div className="flex flex-col gap-1"><span className={LBL}>{p.reviewer.name}</span><p className="m-0 text-[14.5px] leading-[1.55] whitespace-pre-wrap">{p.questions}</p></div>}
+                {i === 0 && v.personQuestions.trim() && <div className="flex flex-col gap-1"><span className={LBL}>{v.person.name}</span><p className="m-0 text-[14.5px] leading-[1.55] whitespace-pre-wrap">{v.personQuestions}</p></div>}
+              </section>
+            )}
             <section className={`flex flex-col gap-5 mt-1.5 ${p.meeting.personNotes.trim() ? '' : 'break-inside-avoid'}`}>
               <div className={H2_ROW}><h2 className="m-0 font-(family-name:--font-display) font-extrabold text-[18px] text-tn-ink">Meeting notes{two ? ` · ${p.reviewer.name}` : ''}</h2><span className="text-[12.5px] text-[#8593a4]">{p.meeting.startsAt ? `${new Date(p.meeting.startsAt).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' })}, with ${p.reviewer.name}` : ''}</span></div>
               {p.meeting.personNotes.trim()
