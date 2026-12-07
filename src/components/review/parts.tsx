@@ -358,7 +358,7 @@ export function GoalList({ goals, priorities, api, editable, mode, who, onSaved,
           {(mode === 'person' && editable) || (mayEdit() && editingId === g.id)
             ? <GoalEdit g={g} priorities={priorities} api={api} onSaved={onSaved} onError={onError} onRemoved={onChanged}
                 tag={g.addedByReviewer ? `Added by ${g.addedByName}` : undefined} owners={owners} pickOwner={mode !== 'read'}
-                onDone={mode === 'person' ? undefined : () => setEditingId(null)} />
+                onDone={mode === 'person' ? undefined : () => { setEditingId(null); onChanged() }} />
             : <GoalRead g={g} who={who} owners={owners} onEdit={mayEdit() ? () => setEditingId(g.id) : undefined} />}
         </div>
       ))}
