@@ -12,6 +12,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { usePathname } from 'next/navigation'
 import type { ClockPanelData, Result } from '@/lib/timeclock/clocky-types'
 import type { ClockApi } from './clock-api'
@@ -163,10 +164,15 @@ export function ClockyClock({
   return (
     <>
       <ClockButton ref={btn} state={tb} phone={phone} open={open} onClick={() => onOpenChange(!open)} />
-      {open && (
-        <ClockPanel data={data} loadError={state.error} api={api} nowMs={nowMs} phone={phone} frameTop={frameTop}
-          initialUi={intent === 'switch' ? { ...initialUi, view: 'choose', ret: 'switch', query: '' } : initialUi} startOut={intent === 'out'} forceOffline={forceOffline} onClose={() => onOpenChange(false)} refresh={refresh} optimistic={optimistic} toast={showToast} closeRef={btn} />
-      )}
+      {open && (() => {
+        const panel = (
+          <ClockPanel data={data} loadError={state.error} api={api} nowMs={nowMs} phone={phone} frameTop={frameTop}
+            initialUi={intent === 'switch' ? { ...initialUi, view: 'choose', ret: 'switch', query: '' } : initialUi} startOut={intent === 'out'} forceOffline={forceOffline} onClose={() => onOpenChange(false)} refresh={refresh} optimistic={optimistic} toast={showToast} closeRef={btn} />
+        )
+        // On the page, drawn on the body (owner, 6 December 2026): inside the sticky top bar (z-20) it sat
+        // under the page's own sticky bars, like the review's Save bar. A design check's frame keeps it inside.
+        return frameTop == null && typeof document !== 'undefined' ? createPortal(panel, document.body) : panel
+      })()}
       {toast && (
         <ClockToast text={toast.text} error={toast.error} contained={frameTop != null} phone={phone}
           onUndo={toast.undo != null ? () => void undo(toast.undo!) : undefined} />
