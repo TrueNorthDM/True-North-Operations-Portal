@@ -288,10 +288,13 @@ export async function removeGoal(input: { goalId: number }): Promise<Done> {
 export async function markGoal(input: { goalId: number; result?: GoalResult | null; comment?: string }): Promise<Done> {
   const g = await loadGoal(input?.goalId)
   if (!g) return no('This goal is not there any more. Reload the page.')
-  const cur = (await rdb().from('reviews').select('id, cycle_id').eq('person_id', g.person_id).eq('step', 'self').limit(1).maybeSingle()).data as { id: number } | null
+  // The person's review of that year: a goal not marked yet has none on it.
+  const cy = g.marked_in ? null : await loadCycle(g.goal_year)
+  const cur = cy ? (await rdb().from('reviews').select('id').eq('person_id', g.person_id).eq('cycle_id', cy.id).maybeSingle()).data as { id: number } | null : null
   const x = await onReview(g.marked_in ?? cur?.id)
   if ('error' in x) return no(x.error!)
-  if (!x.isPerson || x.r.step !== 'self') return no('This part is locked now.')
+  // From the self-review until the meeting, also after sending it (owner, 7 December 2026): goals added late are still marked.
+  if (!x.isPerson || !(x.r.step === 'self' || x.parts.some(beforeMeeting))) return no('The meeting is over: how the goals went is closed now.')
   if (g.goal_year !== x.cycle.year) return no('Only the goals of the year being reviewed are marked here.')
   const patch: Record<string, unknown> = { marked_in: x.r.id, updated_at: stamp() }
   if (input.result !== undefined) {

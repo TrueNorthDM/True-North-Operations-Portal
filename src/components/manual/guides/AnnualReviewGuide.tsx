@@ -47,7 +47,7 @@ export function AnnualReviewGuide() {
       </Step>
 
       <Step n={3} title="Mark how last year's goals went" picture={<Picture caption="Last year's goals, marked one by one."><PastGoalsPicture /></Picture>}>
-        <p className="m-0">Under <strong>Your 2026 goals: how they went</strong>, pick <strong>Met</strong>, <strong>Partly met</strong>, <strong>Not met</strong> or <strong>No longer relevant</strong> for each goal, and say why in a sentence. Both are needed: the self-review cannot be submitted until every goal has how it went and why. The goals themselves cannot be changed: that year is closed.</p>
+        <p className="m-0">Under <strong>Your 2026 goals: how they went</strong>, pick <strong>Met</strong>, <strong>Partly met</strong>, <strong>Not met</strong> or <strong>No longer relevant</strong> for each goal, and say why in a sentence. Both are needed: the self-review cannot be submitted until every goal has how it went and why. A goal added after you sent it can still be marked until the meeting. The goals themselves cannot be changed: that year is closed.</p>
         <p className="m-0">In the first year, these goals were read from last year&apos;s file. Click <strong>Open the 2025 review</strong> to see the file beside the form and check them.</p>
       </Step>
 

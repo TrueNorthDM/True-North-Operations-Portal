@@ -103,6 +103,8 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
   // the year's goals was marked, and the team priorities' titles, as they were last saved here.
   const [results, setResults] = useState<Record<number, GoalResult | null>>({})
   const [comments, setComments] = useState<Record<number, string>>({})
+  // When the page opened: a meeting over by then closes the year's goals (the server checks again on saving).
+  const [openedAt] = useState(() => Date.now())
   const [priTitles, setPriTitles] = useState<Record<number, string>>({})
   const [approvedOpen, setApprovedOpen] = useState(showApproved && v.role === 'person' && v.step === 'approved' && !v.approvedSeen)
   const [bookingCk, setBookingCk] = useState(false)
@@ -125,6 +127,9 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
   const focus = mp ?? v.parts[0]
   const writesSelf = isPerson && v.step === 'self'
   const writesReview = isReviewer && mp?.step === 'review'
+  // The person marks the year's goals from the self-review until the meeting, also after sending it (owner, 7 December 2026).
+  const beforeMeeting = (p: { step: string; meeting: { endsAt: string | null } }) => p.step === 'review' || (p.step === 'meeting' && !(p.meeting.endsAt && Date.parse(p.meeting.endsAt) <= openedAt))
+  const marksPast = isPerson && (v.step === 'self' || v.parts.some(beforeMeeting))
   const writesGoals = writesSelf || (isReviewer && (mp?.step === 'review' || mp?.step === 'meeting'))
   const first = v.person.name.split(' ')[0]
   const rFirst = focus.reviewer.name.split(' ')[0]
@@ -185,17 +190,19 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
 
   const pastSection = (v.pastGoals.length > 0 || writesSelf) && (
     <Section key="past" id="past" title={isPerson ? `Your ${v.year} goals: how they went` : `${first}'s ${v.year} goals: how they went`}
-      sub={isPerson && v.step === 'self'
+      sub={marksPast && v.step !== 'self'
+        ? `Mark how each of your ${v.year} goals went and say why in a sentence. You can still do it after sending your self-review, until the meeting; ${reviewerNames} ${two ? 'see' : 'sees'} it as you save.`
+        : isPerson && v.step === 'self'
         ? (v.pastGoals.some(g => g.fromLastReview) ? `The goals you agreed for ${v.year} in your ${lastYear} review. Mark how each one went and say why in a sentence: both are needed before you submit.` : `The goals set for ${v.year}, from your ${lastYear} review. Mark how each one went and say why in a sentence: both are needed before you submit.`)
         : `How ${isPerson ? 'you' : first} marked the ${v.year} goals. Talk them through at the meeting.`}
       right={<span className="font-(family-name:--font-display) font-extrabold text-[12.5px] text-muted">{v.pastGoals.length ? `${marked} of ${v.pastGoals.length} marked` : 'None'}</span>}>
       <div className="flex flex-col">
-        {v.pastGoals.map(g => <PastGoal key={g.id} g={g} year={v.year} editable={writesSelf} api={pastApi} onSaved={onSaved} onError={onError} />)}
+        {v.pastGoals.map(g => <PastGoal key={g.id} g={g} year={v.year} editable={marksPast} api={pastApi} onSaved={onSaved} onError={onError} />)}
         {!v.pastGoals.length && <p className="m-0 mt-1 rounded-[12px] border-[1.5px] border-dashed border-[#d9dee6] p-[18px] text-center text-[13.5px] text-[#8593a4]">No {v.year} goals in the portal. Say how the year went in Self-Evaluation, Accomplishments.</p>}
       </div>
     </Section>
   )
-  const pastNav: Nav = { id: 'past', label: `${v.year} goals`, state: !writesSelf ? 'info' : !v.pastGoals.length ? 'todo' : marked === v.pastGoals.length ? 'done' : 'progress', count: v.pastGoals.length ? `${marked}/${v.pastGoals.length}` : '0' }
+  const pastNav: Nav = { id: 'past', label: `${v.year} goals`, state: !marksPast ? 'info' : !v.pastGoals.length ? 'todo' : marked === v.pastGoals.length ? 'done' : 'progress', count: v.pastGoals.length ? `${marked}/${v.pastGoals.length}` : '0' }
   const qNav = (key: string): Nav => {
     const s = own.find(x => x.key === key)!
     const keys = s.questions.map(q => q.key)
