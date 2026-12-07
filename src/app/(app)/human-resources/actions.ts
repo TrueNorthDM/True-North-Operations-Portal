@@ -432,9 +432,9 @@ async function whenFor(iso: string, personId: string): Promise<string> {
 }
 
 /**
- * "I booked it myself" (owner, 6 December 2026): the meeting set up outside
- * the portal (Zoom, a call, in person) while the Agenda's Google link is not
- * fully working. The day, time and length make the meeting step go on as a
+ * "Booked elsewhere" (owner, 6 December 2026; renamed and made silent 7 December 2026): the
+ * meeting booked outside the portal (another calendar, Zoom, a call), so the person already
+ * knows: the day and time are kept for the portal's record only and nobody is notified. The day, time and length make the meeting step go on as a
  * meeting booked in the Agenda does. With two reviewers, `both` makes it one
  * meeting for both parts.
  */
@@ -459,9 +459,8 @@ export async function recordMeeting(input: { reviewId: number; part?: PartNo; st
   }
   const me = nameIn(x.a.roster, x.a.me)
   await addLog({ cycle_id: x.cycle.id, review_id: x.r.id, actor_id: x.a.me, kind: 'meeting_booked', text: `${me} booked the meeting outside the Agenda${where ? `, ${where}` : ''}.` })
-  await tellBooked(x, { startsAt: when.meeting_starts_at, where, joint, checkin: false })
   refresh()
-  return { ok: true, toast: `Recorded. ${firstName(nameIn(x.a.roster, x.r.person_id))} is told the day and time${joint ? `, and so is ${firstName(nameIn(x.a.roster, joint))}` : ''}.` }
+  return { ok: true, toast: 'Recorded for the portal. Nobody was notified.' }
 }
 
 /** An Agenda event the actor made with that person as a guest: the only kind that can be a review meeting or a check-in (audit, 4 November 2026). */
@@ -1409,7 +1408,7 @@ export async function linkCheckin(input: { reviewId?: number; personId?: string;
   return { ok: true, toast: 'Booked. It is on the Agendas and the Google Calendars.' }
 }
 
-/** "I booked it myself" for the 6-month check-in (owner, 6 December 2026): the day and time, set up outside the portal. */
+/** "Booked elsewhere" for the 6-month check-in (owner, 6-7 December 2026): the day and time, for the portal's record only; nobody is notified. */
 export async function recordCheckin(input: { reviewId?: number; personId?: string; part?: PartNo; startsAt: string; where?: string }): Promise<Done> {
   const reviewId = input?.reviewId ?? (input?.personId ? (await rdb().from('reviews').select('id').eq('person_id', input.personId).eq('step', 'approved').order('approved_at', { ascending: false }).limit(1).maybeSingle()).data?.id : null)
   const x = await onCheckin(reviewId, input?.part)
@@ -1419,9 +1418,8 @@ export async function recordCheckin(input: { reviewId?: number; personId?: strin
   if (Number.isNaN(start.getTime())) return no('Pick the day and the time.')
   const r = await rdb().from('review_checkins').upsert({ cycle_id: x.cycle.id, person_id: x.r.person_id, part: x.part, manager_id: x.a.me, event_id: null, starts_at: start.toISOString() }, { onConflict: 'cycle_id,person_id,part' })
   if (r.error) return no(NOT_SAVED)
-  await tellBooked(x, { startsAt: start.toISOString(), where: clean(input?.where, 120).trim(), joint: null, checkin: true })
   refresh()
-  return { ok: true, toast: `Recorded. ${firstName(nameIn(x.a.roster, x.r.person_id))} is told the day and time.` }
+  return { ok: true, toast: 'Recorded for the portal. Nobody was notified.' }
 }
 
 /** "Finish the check-in": this reviewer's part is done; the person gets the notes by email and in Needs you. */

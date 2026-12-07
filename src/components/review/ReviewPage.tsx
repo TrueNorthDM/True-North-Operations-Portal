@@ -91,7 +91,7 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
   const [sending, setSending] = useState(false)
   const [returning, setReturning] = useState<PV | null>(null)
   const [booking2, setBooking2] = useState(false)
-  // "I booked it myself" (owner, 6 December 2026): the review meeting or the check-in set up outside the portal.
+  // "Booked elsewhere" (owner, 6-7 December 2026): the review meeting or the check-in booked outside the portal, recorded without telling anyone.
   const [recording, setRecording] = useState<'meeting' | 'checkin' | null>(null)
   const [pdf, setPdf] = useState<PdfRequest | null>(null)
   const [editingGoal, setEditingGoal] = useState<number | null>(null)
@@ -340,10 +340,10 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
           </div>
         ) : p.mine && p.step === 'meeting' ? (
           <div className="flex items-center gap-4 flex-wrap">
-            <p className="m-0 flex-1 min-w-[220px] text-[13.5px] text-[#435066]">Meet with {first}{p.due ? ` before ${fmtDay(p.due)}` : ''} to agree the goals.{two ? ` Invite ${v.parts.find(x => x !== p)?.reviewer.name} too to make it one meeting for both reviews.` : ''} Book it in the Agenda, or set it up your own way and say when here: {first} is told the day and time.</p>
+            <p className="m-0 flex-1 min-w-[220px] text-[13.5px] text-[#435066]">Meet with {first}{p.due ? ` before ${fmtDay(p.due)}` : ''} to agree the goals.{two ? ` Invite ${v.parts.find(x => x !== p)?.reviewer.name} too to make it one meeting for both reviews.` : ''} Book it in the Agenda, or, if you booked it elsewhere, record the day and time here for the portal (nobody is notified).</p>
             <span className="flex gap-2 flex-wrap">
               {booking && drawerApi && <button type="button" className={BTN.navy} onClick={() => setBooking2(true)}>Book in the Agenda</button>}
-              <button type="button" className={booking && drawerApi ? BTN.white : BTN.navy} onClick={() => setRecording('meeting')}>I booked it myself</button>
+              <button type="button" className={booking && drawerApi ? BTN.white : BTN.navy} onClick={() => setRecording('meeting')}>Booked elsewhere</button>
             </span>
           </div>
         ) : <p className="m-0 text-[13.5px] text-muted">{p.reviewer.name} books it.</p>}
@@ -914,7 +914,7 @@ function CheckinSection({ v, api, isPerson, myPart, busy, run, onSaved, onError,
   /** The viewer's time zone, for the meeting's time; onChanged reads the page again after a goal was adjusted or added. */
   zone: string; onChanged: () => void
   run: (go: () => Promise<Res>, after?: (r: Res) => void) => Promise<void>; onSaved: (a: string) => void; onError: (e: string) => void
-  canBook: boolean; onBook: () => void; /** "I booked it myself" (owner, 6 December 2026). */ onRecord: () => void; editingId: number | null; setEditingId: (id: number | null) => void; owners?: { no: 0 | 1; label: string }[]
+  canBook: boolean; onBook: () => void; /** "Booked elsewhere" (owner, 6-7 December 2026). */ onRecord: () => void; editingId: number | null; setEditingId: (id: number | null) => void; owners?: { no: 0 | 1; label: string }[]
 }) {
   const ck = v.checkin!
   const two = ck.parts.length > 1
@@ -948,7 +948,7 @@ function CheckinSection({ v, api, isPerson, myPart, busy, run, onSaved, onError,
               <span className="flex-1 min-w-[200px]">{p.finishedAt ? `Finished ${fmtInstantDay(p.finishedAt)}.` : p.startsAt ? `Meeting with ${p.reviewer}, ${fmtWhen(p.startsAt, zone)}.` : `${p.reviewer} books the meeting${ck.dueBook ? ` by ${fmtDay(ck.dueBook)}` : ''}.`}</span>
               {mine && !p.finishedAt && <span className="flex gap-2 flex-wrap">
                 {!p.startsAt && canBook && <button type="button" className={BTN.smallNavy} onClick={onBook}>Book in the Agenda</button>}
-                <button type="button" className={!p.startsAt && !canBook ? BTN.smallNavy : BTN.smallWhite} onClick={onRecord}>{p.startsAt ? 'Change the day or time' : 'I booked it myself'}</button>
+                <button type="button" className={!p.startsAt && !canBook ? BTN.smallNavy : BTN.smallWhite} onClick={onRecord}>{p.startsAt ? 'Change the day or time' : 'Booked elsewhere'}</button>
               </span>}
             </div>
             <div className="flex flex-col">
