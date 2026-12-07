@@ -111,7 +111,7 @@ export function AnnualReviewGuide() {
       <Part title="Two reviewers">Someone who leads their own team and also works in another team is reviewed by both: the person they report to, for their own team, and the other team&apos;s Team Leader. Company settings, Human Resources lists them, and a Super Admin can add or remove one.</Part>
 
       <Step n={13} title="Each reviewer has their own part" picture={<Picture caption="Sam Patel, reviewed by Chris Taylor for SEO and by Jordan Lee for the Writers; seen by Jordan." height={600}><ReviewPagePicture step="two" /></Picture>}>
-        <p className="m-0">There is one self-review. Each reviewer then has their own <strong>Review by</strong> part, their own meeting and notes (with the person&apos;s notes beside them), and sends their own part to read and agree. The person says which reviewer each goal is for, under <strong>For</strong>; each reviewer changes only their own goals.</p>
+        <p className="m-0">There is one self-review. Each reviewer then has their own <strong>Review by</strong> part, their own meeting and notes (with the person&apos;s notes beside them), and sends their own part to read and agree. Each goal says which reviewer it is for, under <strong>For</strong>: the person picks it, and either reviewer can change any goal, add one, or give it to the other. When you change a goal, click <strong>Done</strong> to close it; every change is saved as you make it.</p>
         <p className="m-0">Booking the meeting invites the other reviewer too, to make it one meeting for both parts. The person agrees to each part, or sends it back to that reviewer. The review is approved, and copied to Drive, only when they have agreed to both; the PDF has both parts.</p>
       </Step>
 

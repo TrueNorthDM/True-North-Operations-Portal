@@ -199,8 +199,6 @@ function goalWriter(x: { isPerson: boolean; isReviewer: boolean; r: ReviewRow; p
   return null
 }
 
-/** With two reviewers, a reviewer changes only the goals of their part (or one not given to either). */
-const goalIsTheirs = (x: { part: PartNo; parts: { no: PartNo }[] }, g: Pick<Goal, 'part'>) => x.parts.length < 2 || g.part === null || g.part === x.part
 
 /** "Add a goal" (the coming year) or "Add a 2026 goal" (the year being reviewed, typed from last year's file). */
 export async function addGoal(input: { reviewId: number; past?: boolean; part?: PartNo }): Promise<Done> {
@@ -214,7 +212,7 @@ export async function addGoal(input: { reviewId: number; past?: boolean; part?: 
   if (who === 'person' && !goalsOpen(x.cycle, reviewToday())) return no(`Your goals for ${x.cycle.year + 1} open when the Company Priorities and the VP of Operations' priorities are ready${x.cycle.vp_due ? `, by ${fmtDay(x.cycle.vp_due)} at the latest` : ''}.`)
   const count = (await rdb().from('review_goals').select('id', { count: 'exact', head: true }).eq('person_id', x.r.person_id).eq('goal_year', x.cycle.year + 1)).count ?? 0
   if (count >= 20) return no('Twenty goals is the most a year can have.')
-  // With two reviewers each goal is for one of them: a reviewer's own goal is theirs; the person picks, the first by default.
+  // With two reviewers each goal is for one of them: a reviewer's new goal starts as theirs, and either reviewer or the person can give it to the other.
   const part = x.parts.length < 2 ? null : who === 'reviewer' ? x.part : (input.part === 1 ? 1 : 0)
   const row = { person_id: x.r.person_id, review_id: x.r.id, goal_year: x.cycle.year + 1, position: count, added_by: x.a.me, added_by_reviewer: who === 'reviewer', term: '1y', part }
   const r = await rdb().from('review_goals').insert(row).select('id').single()
@@ -233,7 +231,7 @@ export async function saveGoal(input: { goalId: number; what?: string; how?: str
   if ('error' in x) return no(x.error!)
   const who = goalWriter(x)
   if (!who) return no('This part is locked now.')
-  if (who === 'reviewer' && !goalIsTheirs(x, g)) return no(`This goal is for ${nameIn(x.a.roster, x.parts.find(p => p.no === g.part)?.reviewerId)}. Only they change it.`)
+  // With two reviewers, either one changes any goal, and says who it is for (owner, 6 December 2026).
   const patch: Record<string, unknown> = { updated_at: stamp() }
   if (input.what !== undefined) patch.what = clean(input.what, 500)
   if (input.how !== undefined) patch.how = clean(input.how, 1000)
@@ -254,7 +252,7 @@ export async function saveGoal(input: { goalId: number; what?: string; how?: str
     patch.priority_id = input.priorityId
   }
   if (input.part !== undefined) {
-    if (who !== 'person' || x.parts.length < 2) return no('Only the person says which reviewer a goal is for.')
+    if (x.parts.length < 2) return no('This review has one reviewer.')
     if (input.part !== 0 && input.part !== 1) return no('Pick one of the two reviewers.')
     patch.part = input.part
   }
@@ -276,7 +274,7 @@ export async function removeGoal(input: { goalId: number }): Promise<Done> {
   if ('error' in x) return no(x.error!)
   const who = goalWriter(x)
   if (!who) return no('This part is locked now.')
-  if (who === 'reviewer' && !goalIsTheirs(x, g)) return no(`This goal is for ${nameIn(x.a.roster, x.parts.find(p => p.no === g.part)?.reviewerId)}. Only they change it.`)
+  // With two reviewers, either one changes any goal, and says who it is for (owner, 6 December 2026).
   if (who === 'reviewer' && !g.added_by_reviewer) return no(`This goal is ${nameIn(x.a.roster, x.r.person_id)}'s. Change it instead; the original stays for them to see.`)
   const r = await rdb().from('review_goals').delete().eq('id', g.id)
   if (r.error) return no(NOT_SAVED)
@@ -1114,6 +1112,9 @@ async function onCheckin(reviewId: unknown, part: unknown) {
 }
 
 /** Ticks a goal done at the check-in, or back to where it was (the person or the reviewer of its part). */
+/** At the 6-month check-in each reviewer holds their own part: they tick and adjust the goals of that part (or one given to neither). */
+const goalIsTheirs = (x: { part: PartNo; parts: { no: PartNo }[] }, g: Pick<Goal, 'part'>) => x.parts.length < 2 || g.part === null || g.part === x.part
+
 export async function checkinGoalDone(input: { goalId: number; done: boolean }): Promise<Done> {
   const g = await loadGoal(input?.goalId)
   if (!g?.review_id) return no('This goal is not there any more. Reload the page.')

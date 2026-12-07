@@ -284,10 +284,12 @@ export interface GoalApi {
   removeGoal(i: { goalId: number }): Promise<Res>
 }
 
-function GoalEdit({ g, priorities, api, onSaved, onError, onRemoved, tag, owners, pickOwner }: {
+function GoalEdit({ g, priorities, api, onSaved, onError, onRemoved, tag, owners, pickOwner, onDone }: {
   g: GoalView; priorities: PriorityView[]; api: GoalApi; onSaved: Saved; onError: (e: string) => void; onRemoved: () => void; tag?: string
-  /** Two reviewers: the person says which one each goal is for. */
+  /** Two reviewers: the person or either reviewer says which one each goal is for. */
   owners?: GoalOwner[]; pickOwner?: boolean
+  /** A reviewer's "Done": every change is saved as it is made; this closes the goal (owner, 6 December 2026). */
+  onDone?: () => void
 }) {
   const [owner, setOwner] = useState<'0' | '1'>(String(g.part ?? 0) as '0' | '1')
   const what = useAutosave(g.what, v => api.saveGoal({ goalId: g.id, what: v }), onSaved, onError)
@@ -330,28 +332,34 @@ function GoalEdit({ g, priorities, api, onSaved, onError, onRemoved, tag, owners
             options={[{ value: '', label: 'No priority' }, ...priorities.map(p => ({ value: String(p.id), label: p.title || `Priority ${p.n}`, group: p.scope }))]}
             onChange={v => { setPri(v); void save({ goalId: g.id, priorityId: v ? Number(v) : null }) }} /></div>
       </div>
+      {onDone && (
+        <div className="flex items-center justify-end gap-3">
+          <span className="text-[12px] text-muted">Every change is saved as you make it.</span>
+          <button type="button" className={BTN.smallNavy} onClick={() => { what.blur(); how.blur(); onDone() }}>Done</button>
+        </div>
+      )}
     </div>
   )
 }
 
 /** The goals for the coming year: read, or edited by whoever may change them now. */
-export function GoalList({ goals, priorities, api, editable, mode, who, onSaved, onError, onChanged, editingId, setEditingId, owners, myPart }: {
+export function GoalList({ goals, priorities, api, editable, mode, who, onSaved, onError, onChanged, editingId, setEditingId, owners }: {
   goals: GoalView[]; priorities: PriorityView[]; api: GoalApi; editable: boolean; mode: 'person' | 'reviewer' | 'read'; who: string
   onSaved: Saved; onError: (e: string) => void; onChanged: () => void; editingId: number | null; setEditingId: (id: number | null) => void
-  /** Two reviewers: who each goal is for; a reviewer changes only theirs (or one given to neither). */
-  owners?: GoalOwner[]; myPart?: 0 | 1 | null
+  /** Two reviewers: who each goal is for; either reviewer changes any of them (owner, 6 December 2026). */
+  owners?: GoalOwner[]; /** Kept for the callers; either reviewer now changes any goal. */ myPart?: 0 | 1 | null
 }) {
-  const two = !!owners && owners.length > 1
-  const mayEdit = (g: GoalView) => editable && (mode !== 'reviewer' || !two || g.part === null || g.part === myPart)
+  const mayEdit = () => editable
   return (
     <div className="flex flex-col">
       {/* Each goal has its place, for the priority cards' links (owner, 6 December 2026). */}
       {goals.map(g => (
         <div key={g.id} id={`goal-${g.id}`} className="scroll-mt-[150px] rounded-[10px] border-t border-[var(--row-rule)] first:border-t-0">
-          {(mode === 'person' && editable) || (mayEdit(g) && editingId === g.id)
+          {(mode === 'person' && editable) || (mayEdit() && editingId === g.id)
             ? <GoalEdit g={g} priorities={priorities} api={api} onSaved={onSaved} onError={onError} onRemoved={onChanged}
-                tag={g.addedByReviewer ? `Added by ${g.addedByName}` : undefined} owners={owners} pickOwner={mode === 'person'} />
-            : <GoalRead g={g} who={who} owners={owners} onEdit={mayEdit(g) ? () => setEditingId(g.id) : undefined} />}
+                tag={g.addedByReviewer ? `Added by ${g.addedByName}` : undefined} owners={owners} pickOwner={mode !== 'read'}
+                onDone={mode === 'person' ? undefined : () => setEditingId(null)} />
+            : <GoalRead g={g} who={who} owners={owners} onEdit={mayEdit() ? () => setEditingId(g.id) : undefined} />}
         </div>
       ))}
       {!goals.length && <p className="m-0 text-[13px] text-muted">No goals yet. Add the first one: what, how it is measured, and by when (month and year).</p>}
