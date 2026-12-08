@@ -10,6 +10,7 @@ import { UserMenu } from '@/components/UserMenu'
 import { NotificationButton } from '@/components/NotificationButton'
 import { Launcher } from '@/components/Launcher'
 import { AccessPing } from '@/components/AccessPing'
+import { NavTracker } from '@/components/BackLink'
 import { redirect } from 'next/navigation'
 import { getCurrentPerson, getSessionUser } from '@/lib/auth/session'
 import { checkPortalAccess } from '@/lib/auth/portal-access'
@@ -75,6 +76,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <>
       {user && <AccessPing accountId={user.id} />}
+      {/* Remembers the page before, for "Back to" in the trail (Tina, 8 December 2026). */}
+      <Suspense fallback={null}><NavTracker /></Suspense>
       {/* Keeps a View Stage preview impersonating across navigation. */}
       {/* Top bar, brand on the left. On the right, since the navigation
           redesign of 22 September 2026: search (the Cmd+K launcher), Messages

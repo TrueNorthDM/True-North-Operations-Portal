@@ -22,6 +22,7 @@
 
 import Link from 'next/link'
 import { NAV_LABEL, type NavHref } from '@/lib/nav/labels'
+import { BackLink } from '@/components/BackLink'
 
 /**
  * An ancestor that no table can name in advance, like the site a page belongs
@@ -59,7 +60,9 @@ export function Breadcrumb({ parents = [], now, self }: Props) {
   ]
 
   return (
-    <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[12.5px] leading-[normal] text-muted mb-1.5">
+    <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-[12.5px] leading-[normal] text-muted mb-1.5">
+      {/* The page before, as you left it (Tina, 8 December 2026). */}
+      <BackLink here={here} />
       {trail.map(c => (
         <span key={c.href} className="flex items-center gap-1.5">
           {c.link === false ? <span>{c.label}</span> : <Link href={c.href} className="hover:text-tn-ink transition-colors">{c.label}</Link>}

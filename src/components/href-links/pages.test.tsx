@@ -9,6 +9,9 @@ const data = vi.hoisted(() => ({
 vi.mock('@/lib/href-links/data', () => data)
 const nav = vi.hoisted(() => ({
   notFound: vi.fn(() => { throw new Error('NOT_FOUND') }),
+  // The trail's "Back to" link (BackLink) reads where it is.
+  usePathname: () => '/tools/href-links',
+  useSearchParams: () => new URLSearchParams(),
 }))
 vi.mock('next/navigation', () => nav)
 

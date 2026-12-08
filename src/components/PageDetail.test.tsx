@@ -10,7 +10,7 @@ const actions = vi.hoisted(() => ({
 vi.mock('@/app/(app)/seo/href-links/actions', () => actions)
 const refresh = vi.fn()
 const push = vi.fn()
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, push }) }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, push }), usePathname: () => '/tools/href-links', useSearchParams: () => new URLSearchParams() }))
 
 import { PageDetail, changedLiveLanguages } from './PageDetail'
 

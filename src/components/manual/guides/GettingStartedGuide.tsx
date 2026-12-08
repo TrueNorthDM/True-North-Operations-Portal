@@ -30,6 +30,7 @@ export function GettingAroundGuide() {
         <p className="m-0">Most icons open a white panel of pages beside the rail: for example <strong>My Work</strong> holds My Work and My Team (and Report, for Admins and up), and <strong>People</strong> holds the Directory, Human Resources and History. The panel says in one line what the place is for. Click a page to go there.</p>
         <p className="m-0">To close the panel, click the <strong>X</strong>, click anywhere outside it, or press <strong>Escape</strong>. With the keyboard, the up and down arrows move between its pages.</p>
         <p className="m-0">When a place has only one page for you, its icon skips the panel and opens that page straight away.</p>
+        <p className="m-0">To go back to the page you were on before, click <strong>Back to</strong> and its name, at the top left of the page, before the path (Home / North Time / Approvals). It opens that page as you left it, on the same tab and with the same filters; the browser&apos;s own Back does the same. The path itself takes you up to any level above.</p>
       </Step>
 
       <Step n={3} title="Read the counts">
