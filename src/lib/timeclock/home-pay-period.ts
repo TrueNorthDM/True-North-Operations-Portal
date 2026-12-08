@@ -67,6 +67,8 @@ export interface PayPeriodSource {
   fixedNoTimesheet: boolean
   /** The person's expected seconds on a working day. */
   dailySeconds: number
+  /** What a company holiday credits: 8 hours for a full-time employee (Tina, 8 December 2026); the daily seconds when left out. */
+  holidaySeconds?: number
   current: Span
   next: Span
   prev: PrevFacts
@@ -136,10 +138,10 @@ const daysIn = (p: Span) => { const out: string[] = []; for (let d = p.start; d 
 const sumOf = (t: PayDayTime) => t.worked + t.pto + t.holiday + t.sick
 
 /** A day's time as the card counts it: nothing after today; a company holiday on a weekday credits the daily hours. */
-export function countedDay(src: Pick<PayPeriodSource, 'today' | 'time' | 'holidays' | 'dailySeconds'>, iso: string): PayDayTime {
+export function countedDay(src: Pick<PayPeriodSource, 'today' | 'time' | 'holidays' | 'dailySeconds' | 'holidaySeconds'>, iso: string): PayDayTime {
   if (iso > src.today) return NONE
   const t = src.time[iso] ?? NONE
-  if (src.holidays[iso] && !isWeekend(iso) && !t.holiday) return { ...t, holiday: src.dailySeconds }
+  if (src.holidays[iso] && !isWeekend(iso) && !t.holiday) return { ...t, holiday: src.holidaySeconds ?? src.dailySeconds }
   return t
 }
 
@@ -377,6 +379,7 @@ async function readPayPeriod(personId: string, now: Date): Promise<PayPeriodResu
     fixedNoTimesheet: fixed,
     // A limit per month is read as its weekly equivalent here (owner, 9 November 2026).
     dailySeconds: dailyFrom(weeklyEquivalent(person.data?.weekly_hours, person.data?.hours_limit_per)),
+    holidaySeconds: 8 * 3600,
     current, next,
     prev: {
       ...prev, state: prevState, withName: prevOwner ? dir.nameOf(prevOwner) : null,

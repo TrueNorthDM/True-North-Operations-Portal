@@ -18,7 +18,7 @@ export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Payroll summary' }
 
 /** The Directory's list: label row, hairline rows, one grid for both. */
-const GRID = 'minmax(220px,2.2fr) minmax(70px,.7fr) minmax(110px,.9fr) minmax(80px,.8fr) minmax(190px,1.8fr)'
+const GRID = 'minmax(220px,2.2fr) minmax(70px,.7fr) minmax(110px,.9fr) minmax(76px,.7fr) minmax(80px,.8fr) minmax(190px,1.8fr)'
 const HEAD = 'font-(family-name:--font-display) font-extrabold text-[10.5px] tracking-[.08em] leading-[normal] uppercase text-muted'
 const NUM = 'font-(family-name:--font-display) font-bold text-sm tabular-nums lining-nums text-right'
 const STAT = 'font-(family-name:--font-display) font-extrabold text-[26px] leading-none tabular-nums lining-nums'
@@ -48,11 +48,11 @@ export default async function PayrollRoute({ searchParams }: { searchParams: Pro
   const flagged = page.lines.filter(l => l.gap !== 0).length
   const deducted = Object.values(page.deductions)
   const bonused = Object.values(page.bonuses)
-  const sum = (k: 'reg' | 'pto' | 'pending') => Math.round(page.lines.reduce((n, l) => n + l[k], 0) * 100) / 100
+  const sum = (k: 'reg' | 'pto' | 'holiday' | 'pending') => Math.round(page.lines.reduce((n, l) => n + l[k], 0) * 100) / 100
   const stats = [
     { label: 'US employees', value: String(page.lines.length), tone: 'text-tn-ink' },
     { label: 'Regular hours', value: String(sum('reg')), tone: 'text-tn-ink' },
-    { label: 'Paid time off', value: String(sum('pto')), tone: 'text-tn-teal' },
+    { label: 'Paid time off', value: String(sum('pto')), tone: 'text-tn-teal', note: sum('holiday') ? `Holidays apart: ${sum('holiday')} h` : null },
     { label: 'To check', value: String(flagged), tone: flagged ? 'text-[var(--bdg-orange-fg)]' : 'text-tn-ink', note: sum('pending') ? `${sum('pending')} h not approved yet` : null },
   ]
 
@@ -85,6 +85,7 @@ export default async function PayrollRoute({ searchParams }: { searchParams: Pro
             <span className={HEAD}>Person</span>
             <span className={`${HEAD} text-right`}>REG</span>
             <span className={`${HEAD} text-right`}>PTO</span>
+            <span className={`${HEAD} text-right`}>Holiday</span>
             <span className={`${HEAD} text-right`}>Total</span>
             <span className={HEAD}>Check</span>
           </div>
@@ -120,7 +121,9 @@ export default async function PayrollRoute({ searchParams }: { searchParams: Pro
                   {/* Which paid time off it was (owner, 20 November 2026): payroll enters each type apart. */}
                   {l.ptoTypes.map(t => <span key={t.type} className="text-[11.5px] text-muted tabular-nums lining-nums whitespace-nowrap">{t.type} {t.hours}</span>)}
                 </span>
-                <span className={`${NUM} text-tn-ink font-extrabold`}>{h(Math.round((l.reg + l.pto) * 100) / 100)}</span>
+                {/* Company holidays apart from paid time off (Tina, 8 December 2026). */}
+                <span className={`${NUM} ${l.holiday ? 'text-tn-teal' : 'text-muted'}`}>{h(l.holiday)}</span>
+                <span className={`${NUM} text-tn-ink font-extrabold`}>{h(Math.round((l.reg + l.pto + l.holiday) * 100) / 100)}</span>
                 <Status l={l} />
               </div>
             )

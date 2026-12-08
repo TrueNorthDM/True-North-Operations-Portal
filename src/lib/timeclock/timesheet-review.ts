@@ -35,7 +35,6 @@ import { loadInvoiceRecord, RECORD_ZONE, type InvoiceRecordView } from './invoic
 import { recordPages } from '@/lib/pdf/invoice-pages'
 import { LONG_ENTRY_SECONDS } from './entry-rules'
 import { holidaysBetween, paidHolidays } from './time-off'
-import { weeklyEquivalent } from './allowance'
 
 export type ReviewTone = 'ok' | 'warn' | 'bad' | 'neu' | 'teal'
 export type StepState = 'done' | 'now' | 'bad' | 'later'
@@ -154,7 +153,7 @@ export interface ReviewSource {
   rmb: number
   settings: RouteSettings & { finance: readonly string[] }
   terms: Pick<PayTerms, 'paysAs' | 'hourlyRate' | 'fixedAmount' | 'allowance'> & { route: RoutePerson }
-  person: { name: string; teamId: string | null; team: { name: string; color: string | null } | null; zone: string; /** An employee's paid day, for the company holidays: their week / 5, at most 8h; null when they are not paid the holidays (part-time). */ dailySeconds?: number | null }
+  person: { name: string; teamId: string | null; team: { name: string; color: string | null } | null; zone: string; /** What a company holiday pays this employee: 8 hours; null when they are not paid the holidays (part-time). */ dailySeconds?: number | null }
   /** Names by person id, for the approvers and deciders. */
   names: Readonly<Record<string, string>>
   views: ReviewView[]
@@ -206,11 +205,9 @@ export async function gatherReview(v: Viewer, kind: 'timesheet' | 'invoice', id:
   if (!t) return null
   const p = dir.people.get(personId)
   const team = p?.teamId ? dir.teams.get(p.teamId) : undefined
-  // An employee's paid day for the company holidays (owner, 6 December 2026): their week / 5, at most 8h.
-  // None for a part-time employee (Tina, 8 December 2026).
-  const week = t.route.isContractor ? null : oneOf(await c.from('people').select('weekly_hours, hours_limit_per, schedule').eq('id', personId).maybeSingle(), 'The person could not be read') as { weekly_hours: number | null; hours_limit_per: string | null; schedule: string | null } | null
-  const weekly = week ? weeklyEquivalent(week.weekly_hours, week.hours_limit_per) : null
-  const dailySeconds = week && paidHolidays({ contractor: false, schedule: week.schedule }) ? Math.round(((weekly && weekly > 0 && weekly < 40 ? weekly : 40) / 5) * 3600) : null
+  // A company holiday pays a full-time employee 8 hours, whatever their week; nothing to a part-time one (Tina, 8 December 2026).
+  const week = t.route.isContractor ? null : oneOf(await c.from('people').select('schedule').eq('id', personId).maybeSingle(), 'The person could not be read') as { schedule: string | null } | null
+  const dailySeconds = week && paidHolidays({ contractor: false, schedule: week.schedule }) ? 8 * 3600 : null
   const [views, extra, invLines, prevData] = await Promise.all([
     // An invoice alone still shows the period's time entries beside it (owner, 1 December 2026).
     loadPeriodViews(v, personId, start, end, now),

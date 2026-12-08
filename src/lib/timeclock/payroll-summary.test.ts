@@ -66,13 +66,15 @@ describe('buildPayroll', () => {
     const by = Object.fromEntries(lines.map(l => [l.personId, l]))
     expect(by.c).toMatchObject({ reg: 64, pto: 16, gap: 0 })
     expect(by.d).toMatchObject({ reg: 80.75, pto: 0, gap: 0.75 })
-    expect(by.t).toMatchObject({ reg: 72, pto: 8, pending: 2, gap: 0 })
+    expect(by.t).toMatchObject({ reg: 72, pto: 0, holiday: 8, pending: 2, gap: 0 })
     expect(by.n).toMatchObject({ reg: 0, pto: 0, gap: -80 })
   })
   it('says which paid time off it was, Vacation then Sick then Holiday', () => {
     const by = Object.fromEntries(lines.map(l => [l.personId, l]))
     expect(by.c.ptoTypes).toEqual([{ type: 'Vacation', hours: 8 }, { type: 'Sick', hours: 8 }])
-    expect(by.t.ptoTypes).toEqual([{ type: 'Holiday', hours: 8 }])
+    // Holidays are apart from paid time off (Tina, 8 December 2026).
+    expect(by.t.ptoTypes).toEqual([])
+    expect(by.t.holiday).toBe(8)
     expect(by.d.ptoTypes).toEqual([])
     // Unpaid time off stays out of the totals and the file, and is said apart.
     expect(by.t.unpaid).toBe(4)
@@ -100,7 +102,7 @@ describe('buildPayroll', () => {
       'REG,80.75,David,Sharpe,,,,,',
       'REG,0,Nobody,Here,,,,,',
       'REG,72,Tina,Gennette,,,,,',
-      'PTO,8,,,Holiday,,,,',
+      'HOLIDAY,8,,,,,,,',
       '',
     ].join('\n'))
   })
@@ -145,7 +147,8 @@ describe('company holidays on the payroll summary (owner, 6 December 2026)', () 
     const people = [{ id: 'a', fullName: 'Ann Lee', lastName: 'Lee', weeklyHours: null }, { id: 'b', fullName: 'Bo Ray', lastName: 'Ray', weeklyHours: 30 }]
     const had: PayrollEntry[] = [{ personId: 'a', date: '2026-11-26', seconds: 8 * 3600, sort: 'pto', ptoType: 'Holiday', approved: true }]
     const out = holidayEntries(people, had, '2026-11-22', '2026-12-05')
-    expect(out.map(e => [e.personId, e.date, e.seconds / 3600])).toEqual([['a', '2026-11-27', 8], ['b', '2026-11-26', 6], ['b', '2026-11-27', 6]])
+    // 8 hours each, whatever the weekly hours (Tina, 8 December 2026).
+    expect(out.map(e => [e.personId, e.date, e.seconds / 3600])).toEqual([['a', '2026-11-27', 8], ['b', '2026-11-26', 8], ['b', '2026-11-27', 8]])
     expect(holidayEntries(people, [], '2026-12-07', '2026-12-18')).toEqual([])
   })
   it('pays no holiday to a part-time employee (Tina, 8 December 2026)', () => {

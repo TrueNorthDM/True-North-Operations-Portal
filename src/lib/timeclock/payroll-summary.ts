@@ -134,13 +134,18 @@ export interface PayrollLine {
    * Empty when there is none; the hours add up to `pto`.
    */
   ptoTypes: { type: string; hours: number }[]
+  /**
+   * Company holiday hours (Tina, 8 December 2026): apart from paid time off, so they never count
+   * against a PTO balance in Rippling. In the file as their own HOLIDAY row.
+   */
+  holiday: number
   /** Unpaid time off, in hours: not in the file or the total, shown so payroll knows why hours are short. */
   unpaid: number
   /** Recorded but not approved yet, in hours (work and time off together). */
   pending: number
   /** The hours expected of this person in the range: 80 in a pay period, 64 for a 32-hour week. */
   expected: number
-  /** Short of or over their expected hours, REG and PTO together; 0 when exact. */
+  /** Short of or over their expected hours, REG, PTO and holidays together; 0 when exact. */
   gap: number
 }
 
@@ -162,9 +167,9 @@ export function splitName(fullName: string, lastName: string | null): { fname: s
 }
 
 /**
- * Company holidays are paid to every US employee (owner, 6 December 2026):
- * each weekday holiday in the range is a Holiday PTO entry of the person's
- * daily hours (their week / 5, 8h when not set), unless a Holiday entry is
+ * Company holidays are paid to full-time US employees (owner, 6 December 2026;
+ * Tina, 8 December 2026): each weekday holiday in the range is a Holiday entry
+ * of 8 hours, whatever the person's weekly hours, unless a Holiday entry is
  * already on that day. Employees do not work on company holidays. Pure.
  */
 export function holidayEntries(people: readonly PayrollPerson[], entries: readonly PayrollEntry[], from: string, to: string): PayrollEntry[] {
@@ -174,25 +179,30 @@ export function holidayEntries(people: readonly PayrollPerson[], entries: readon
   const out: PayrollEntry[] = []
   for (const p of people) {
     if (!paidHolidays({ contractor: false, schedule: p.schedule })) continue
-    const w = Number(p.weeklyHours)
-    const daily = Math.round(((w > 0 && w < FULL_WEEK ? w : FULL_WEEK) / 5) * 3600)
+    const daily = HOLIDAY_SECONDS
     for (const d of days) if (!had.has(`${p.id}:${d}`)) out.push({ personId: p.id, date: d, seconds: daily, sort: 'pto', ptoType: 'Holiday', approved: true })
   }
   return out
 }
 
+/** A company holiday is paid 8 hours to every full-time employee (Tina, 8 December 2026). */
+export const HOLIDAY_SECONDS = 8 * 3600
+/** A Holiday entry: kept apart from paid time off. */
+const isHoliday = (e: PayrollEntry) => e.sort === 'pto' && (e.ptoType ?? '').trim().toLowerCase() === 'holiday'
+
 /** One line per person, by first name then last name, everyone shown even with no hours. */
-const PTO_ORDER = ['Vacation', 'Sick', 'Holiday']
+const PTO_ORDER = ['Vacation', 'Sick']
 const ptoRank = (t: string) => { const i = PTO_ORDER.indexOf(t); return i < 0 ? PTO_ORDER.length : i }
 /** A paid time off entry with no type on record. */
 export const PTO_UNNAMED = 'Other'
 
 export function buildPayroll(people: readonly PayrollPerson[], entries: readonly PayrollEntry[], expected: number): PayrollLine[] {
-  const sums = new Map<string, { reg: number; pto: number; pending: number; unpaid: number; types: Map<string, number> }>()
+  const sums = new Map<string, { reg: number; pto: number; hol: number; pending: number; unpaid: number; types: Map<string, number> }>()
   for (const e of entries) {
-    const s = sums.get(e.personId) ?? { reg: 0, pto: 0, pending: 0, unpaid: 0, types: new Map<string, number>() }
+    const s = sums.get(e.personId) ?? { reg: 0, pto: 0, hol: 0, pending: 0, unpaid: 0, types: new Map<string, number>() }
     if (e.sort === 'unpaid') { s.unpaid += e.seconds; sums.set(e.personId, s); continue }
-    if (e.sort === 'pto') {
+    if (isHoliday(e)) s.hol += e.seconds
+    else if (e.sort === 'pto') {
       s.pto += e.seconds
       const type = e.ptoType?.trim() || PTO_UNNAMED
       s.types.set(type, (s.types.get(type) ?? 0) + e.seconds)
@@ -201,12 +211,12 @@ export function buildPayroll(people: readonly PayrollPerson[], entries: readonly
     sums.set(e.personId, s)
   }
   return people.map(p => {
-    const s = sums.get(p.id) ?? { reg: 0, pto: 0, pending: 0, unpaid: 0, types: new Map<string, number>() }
-    const reg = hoursOf(s.reg), pto = hoursOf(s.pto)
+    const s = sums.get(p.id) ?? { reg: 0, pto: 0, hol: 0, pending: 0, unpaid: 0, types: new Map<string, number>() }
+    const reg = hoursOf(s.reg), pto = hoursOf(s.pto), holiday = hoursOf(s.hol)
     const ptoTypes = [...s.types].map(([type, seconds]) => ({ type, hours: hoursOf(seconds) })).filter(t => t.hours > 0)
       .sort((x, y) => ptoRank(x.type) - ptoRank(y.type) || x.type.localeCompare(y.type))
     const own = expectedFor(expected, p.weeklyHours)
-    return { personId: p.id, ...splitName(p.fullName, p.lastName), reg, pto, ptoTypes, unpaid: hoursOf(s.unpaid), pending: hoursOf(s.pending), expected: own, gap: Math.round((reg + pto - own) * 100) / 100 }
+    return { personId: p.id, ...splitName(p.fullName, p.lastName), reg, pto, ptoTypes, holiday, unpaid: hoursOf(s.unpaid), pending: hoursOf(s.pending), expected: own, gap: Math.round((reg + pto + holiday - own) * 100) / 100 }
   }).sort((a, b) => a.fname.localeCompare(b.fname) || a.lname.localeCompare(b.lname))
 }
 
@@ -226,7 +236,8 @@ const cell = (v: string | number): string => {
  * Tina's file: type, hours, fname, lname as she exported them from TSheets,
  * and a fifth column, pto_type, on the PTO rows (owner, 20 November 2026):
  * one PTO row under the person for each type of paid time off they had. Then
- * advance_deduction and advances on the REG row (owner, December 2026).
+ * advance_deduction and advances on the REG row (owner, December 2026). Company
+ * holidays on their own HOLIDAY row, never as PTO (Tina, 8 December 2026).
  */
 export function payrollCsv(lines: readonly PayrollLine[], deductions: Readonly<Record<string, PayrollDeductions>> = {}, bonuses: Readonly<Record<string, PayrollBonuses>> = {}): string {
   // Advance deductions (owner, December 2026): on the person's REG row, their total for the range and which
@@ -237,6 +248,7 @@ export function payrollCsv(lines: readonly PayrollLine[], deductions: Readonly<R
     const d = deductions[l.personId], b = bonuses[l.personId]
     out.push(['REG', l.reg, l.fname, l.lname, '', d ? d.amount.toFixed(2) : '', b ? b.amount.toFixed(2) : '', d ? d.items.join('; ') : '', b ? b.items.join('; ') : ''].map(cell).join(','))
     for (const t of l.ptoTypes) out.push(['PTO', t.hours, '', '', t.type, '', '', '', ''].map(cell).join(','))
+    if (l.holiday) out.push(['HOLIDAY', l.holiday, '', '', '', '', '', '', ''].map(cell).join(','))
   }
   return out.join('\n') + '\n'
 }
