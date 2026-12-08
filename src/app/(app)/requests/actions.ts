@@ -32,7 +32,9 @@ import { startOfPerson } from '@/lib/timeclock/waves-data'
 import { offRefusal } from '@/lib/timeclock/time-off-rules'
 import { loadOffStanding } from '@/lib/timeclock/time-off-rules-data'
 import { offKindOf } from '@/lib/timeclock/time-off-year'
-import { loadSubmissions } from '@/lib/timeclock/clocky-store'
+import { loadSubmissions, lockOn } from '@/lib/timeclock/clocky-store'
+import { lockedMessage } from '@/lib/timeclock/periods'
+import { recordsOwnTimeOff, takeOffTimeOff, writeTimeOff } from '@/lib/timeclock/time-off-record'
 import { loadRequestDeciders, loadRoutes } from '@/lib/timeclock/pay-terms'
 import { orList } from '@/lib/timeclock/routing'
 import { IS_STAGING } from '@/lib/environment'
@@ -116,14 +118,34 @@ export async function askTimeOff(input: { jobcodeId: number; start: string; end:
     // sick leave from the 91st day. No yearly limit on sick leave (Dave, 23 November 2026).
     const refusal = offRefusal(offKindOf(code), days, await loadOffStanding(v.personId, today))
     if (refusal) return fail(refusal)
-    const who = await whoDecides('off', v.personId)
-    if (!who.ids.length) return fail('Nobody is set up to approve time off yet. Ask a Super Admin.')
+    // The CISO records their own time off: no approval (owner, 8 December 2026).
+    const own = await recordsOwnTimeOff(v.personId)
+    const who = own ? { ids: [], names: '' } : await whoDecides('off', v.personId)
+    if (!own && !who.ids.length) return fail('Nobody is set up to approve time off yet. Ask a Super Admin.')
     const { data: mine, error: readErr } = await c.from('tc_absence_requests').select('start_date, end_date').eq('person_id', v.personId).in('state', ['pending', 'approved'])
     if (readErr) return notSaved(readErr)
     const clash = (mine ?? []).find(r => r.start_date <= end && r.end_date >= start)
     if (clash) return fail(`You already have time off asked for ${daysText(clash.start_date, clash.end_date)}.`)
     // "Other" says what it is for (owner, 5 November 2026).
     if (/^other$/i.test((code.short || code.path).trim()) && !note) return fail('Say what this time off is for.')
+    if (own) {
+      // Recorded at once: the same time entries and team calendar an approval writes; a sent timesheet still locks its days.
+      const lock = lockOn(days, (await loadSubmissions(c, [v.personId])).get(v.personId) ?? [])
+      if (lock) return fail(lockedMessage(lock))
+      const at = new Date().toISOString()
+      const { data: rec, error: recErr } = await c.from('tc_absence_requests').insert({
+        person_id: v.personId, jobcode_id: code.id, start_date: start, end_date: end, hours_per_day: hours, state: 'approved', reason: note,
+        decided_by: v.personId, decided_at: at, decision_note: 'Recorded without approval (CISO).',
+      }).select('id').single()
+      if (recErr) return notSaved(recErr)
+      const wrote = await writeTimeOff(c, { id: rec.id, person_id: v.personId, jobcode_id: code.id, start_date: start, end_date: end, hours_per_day: hours }, { by: v.personId, at, kind: code.short || code.path, who: (await loadDirectory()).nameOf(v.personId) })
+      if (wrote) {
+        await c.from('tc_absence_requests').delete().eq('id', rec.id)
+        return notSaved(wrote)
+      }
+      refresh()
+      return { ok: true, toast: 'Recorded. Your time off needs no approval: it is on your time entries and the team calendar.' }
+    }
     const { data, error } = await c.from('tc_absence_requests').insert({
       person_id: v.personId, jobcode_id: code.id, start_date: start, end_date: end, hours_per_day: hours, state: 'pending', reason: note,
     }).select('id').single()
@@ -164,6 +186,19 @@ export async function askCancelTimeOff(input: { id: number; reason: string }): P
     if (!reason) return fail('Say why you no longer need these days.')
     const c = db()
     const today = localDate(new Date(), v.zone)
+    // The CISO cancels their own time off at once, as they recorded it (owner, 8 December 2026).
+    if (await recordsOwnTimeOff(v.personId)) {
+      const at = new Date().toISOString()
+      const { data: gone, error: goneErr } = await c.from('tc_absence_requests').update({ state: 'cancelled', cancelled_at: at, cancelled_by: v.personId, cancel_reason: reason })
+        .eq('id', Number(input.id)).eq('person_id', v.personId).eq('state', 'approved').gt('start_date', today)
+        .select('id, person_id, start_date, end_date, jobcode_id, calendar_event_id')
+      if (goneErr) return notSaved(goneErr)
+      const g = gone?.[0]
+      if (!g) return fail('That time off cannot be cancelled here: it has already started.')
+      await takeOffTimeOff(c, g, (await loadCatalog()).jobs.get(g.jobcode_id)?.short ?? 'Time off')
+      refresh()
+      return { ok: true, toast: 'Cancelled. It came off your time entries and the team calendar.' }
+    }
     const { data, error } = await c.from('tc_absence_requests').update({ cancel_asked_at: new Date().toISOString(), cancel_reason: reason })
       .eq('id', Number(input.id)).eq('person_id', v.personId).eq('state', 'approved').is('cancel_asked_at', null).gt('start_date', today)
       .select('id, start_date, end_date, jobcode_id')

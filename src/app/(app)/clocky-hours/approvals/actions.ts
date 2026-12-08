@@ -35,9 +35,9 @@ import { loadApprovedExtra } from '@/lib/timeclock/allowance-data'
 import { allowanceStatus, hoursForPeriod, windowName } from '@/lib/timeclock/allowance'
 import { limitRefusal } from '@/lib/timeclock/allowance-limit'
 import { NOTE_TO_APPROVE, REASON_REQUIRED, approveOverlapLine, reasonOf } from '@/lib/timeclock/entry-rules'
-import { formatDuration, recordedSeconds, roundSeconds } from '@/lib/timeclock/rounding'
+import { formatDuration, recordedSeconds } from '@/lib/timeclock/rounding'
 import { holidaysBetween, offDays } from '@/lib/timeclock/time-off'
-import { enqueue } from '@/lib/integrations/outbox'
+import { takeOffTimeOff, writeTimeOff } from '@/lib/timeclock/time-off-record'
 import { dayLabel, monthYear } from '@/lib/timeclock/format'
 import { lockedMessage, periodLabel } from '@/lib/timeclock/periods'
 import { canApproveCorrection, canReopen } from '@/lib/timeclock/scope'
@@ -199,20 +199,12 @@ export async function decideTimeOff(input: { id: number; decision: 'approve' | '
     if (!done?.length) return fail(NOT_WAITING)
     const kind = (await loadCatalog()).jobs.get(r.jobcode_id)?.short ?? 'Time off'
     if (input.decision === 'approve' && days.length) {
-      const seconds = roundSeconds(Number(r.hours_per_day) * 3600)
-      const { error: e3 } = await c.from('tc_entries').insert(days.map(day => ({
-        person_id: r.person_id, jobcode_id: r.jobcode_id, started_at: null, ended_at: null, duration_seconds: seconds,
-        entry_date: day, kind: 'absence', state: 'open', notes: `Time off request #${r.id}`, fields: {}, source: 'portal',
-        created_by: v.personId, updated_at: at,
-      })))
+      // The time entries and the team calendar (lib/timeclock/time-off-record.ts).
+      const e3 = await writeTimeOff(c, r, { by: v.personId, at, kind, who: dir.nameOf(r.person_id) })
       if (e3) {
         await c.from('tc_absence_requests').update({ state: 'pending', decided_by: null, decided_at: null, decision_note: null }).eq('id', r.id)
         return notSaved(e3)
       }
-      // What happens by itself after the approval (7D): the team calendar, through the outbox. Payroll is Finance's, from a report (owner, 11 November 2026).
-      const payload = { person_id: r.person_id, kind, start: r.start_date, end: r.end_date, days, hours_per_day: Number(r.hours_per_day), who: dir.nameOf(r.person_id) }
-      const cal = await enqueue({ kind: 'gcal_upsert', refTable: 'tc_absence_requests', refId: r.id, payload, key: `gcal_upsert:${r.id}` })
-      await c.from('tc_absence_requests').update({ entries_written_at: at, calendar_state: cal === 'queued' ? 'queued' : 'waiting_connection' }).eq('id', r.id)
     }
     // The person hears of it (the card's toast promises so).
     await announceTimeOffDecided({
@@ -260,11 +252,7 @@ export async function decideTimeOffCancel(input: { id: number; decision: 'approv
       .eq('id', r.id).eq('state', 'approved').select('id')
     if (e2) return notSaved(e2)
     if (!moved?.length) return fail(NOT_WAITING)
-    await c.from('tc_entries').delete().eq('person_id', r.person_id).eq('kind', 'absence').eq('source', 'portal').eq('notes', `Time off request #${r.id}`)
-    const payload = { person_id: r.person_id, kind, start: r.start_date, end: r.end_date, event_id: r.calendar_event_id }
-    // Only what went out comes back off: the calendar, if it is on it.
-    if (r.calendar_event_id) await enqueue({ kind: 'gcal_delete', refTable: 'tc_absence_requests', refId: r.id, payload, key: `gcal_delete:${r.id}` })
-    else await c.from('integration_jobs').delete().eq('ref_table', 'tc_absence_requests').eq('ref_id', r.id).eq('kind', 'gcal_upsert').in('state', ['waiting_connection', 'queued', 'failed'])
+    await takeOffTimeOff(c, r, kind)
     await announceTimeOffDecided({ id: r.id, person_id: r.person_id, start_date: r.start_date, end_date: r.end_date, kind, seconds: 0 }, v.personId, true, null, 'cancel')
     refresh()
     return { ok: true, toast: `Cancelled. ${label} came off ${first(dir.nameOf(r.person_id))}'s time entries.` }
