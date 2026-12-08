@@ -35,8 +35,8 @@ export interface ExtrasApi {
 const PLUS = 'M12 5v14M5 12h14'
 const Plus = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={BTN_ICON.white} strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d={PLUS} /></svg>
 
-export function ExpectedSection({ v, editable, api, run, onSaved, onError }: {
-  v: ReviewView; editable: boolean; api: ExtrasApi
+export function ExpectedSection({ v, editable, api, run, onSaved, onError, open, onToggle }: {
+  v: ReviewView; editable: boolean; api: ExtrasApi; open?: boolean; onToggle?: () => void
   run: (go: () => Promise<Res>, after?: (r: Res) => void) => Promise<void>; onSaved: (at: string) => void; onError: (e: string) => void
 }) {
   const first = v.person.name.split(' ')[0]
@@ -45,7 +45,7 @@ export function ExpectedSection({ v, editable, api, run, onSaved, onError }: {
   return (
     <Section id="expected" title={`Expected in ${v.year} that didn't happen`}
       sub={`Anything planned or promised this year that did not happen, a goal or not, so it is not lost. ${first} and ${reviewer} can both add to it. Connect an item to a ${v.year} goal or leave it free, and mark each one still wanted or no longer needed.`}
-      right={<span className="text-[12.5px] font-bold text-tn-teal whitespace-nowrap">{v.expected.length} {v.expected.length === 1 ? 'item' : 'items'}</span>}>
+      right={<span className="text-[12.5px] font-bold text-tn-teal whitespace-nowrap">{v.expected.length} {v.expected.length === 1 ? 'item' : 'items'}</span>} open={open} onToggle={onToggle}>
       <div className="flex flex-col gap-2.5">
         {v.expected.map(e => <ExpectedItem key={e.id} v={v} e={e} editable={editable} api={api} run={run} onSaved={onSaved} onError={onError} />)}
         {!v.expected.length && <p className="m-0 text-[13px] text-muted">Nothing yet.</p>}
@@ -116,8 +116,8 @@ function ExpectedItem({ v, e, editable, api, run, onSaved, onError }: {
   )
 }
 
-export function QuestionsSection({ v, api, onSaved, onError }: {
-  v: ReviewView; api: ExtrasApi; onSaved: (at: string) => void; onError: (e: string) => void
+export function QuestionsSection({ v, api, onSaved, onError, open: shown, onToggle }: {
+  v: ReviewView; api: ExtrasApi; onSaved: (at: string) => void; onError: (e: string) => void; open?: boolean; onToggle?: () => void
 }) {
   const first = v.person.name.split(' ')[0]
   const isPerson = v.role === 'person'
@@ -126,7 +126,7 @@ export function QuestionsSection({ v, api, onSaved, onError }: {
   const open = (p: { step: string; meeting: { endsAt: string | null } }) => p.step === 'review' || (p.step === 'meeting' && !(p.meeting.endsAt && Date.parse(p.meeting.endsAt) <= now))
   const personOpen = isPerson && (v.step === 'self' || v.parts.some(open))
   return (
-    <Section id="questions" title="Questions for the meeting" sub={`What each of you wants to talk about, written ahead so both can prepare. Each writes in their own box and reads the other's.`}>
+    <Section id="questions" title="Questions for the meeting" sub={`What each of you wants to talk about, written ahead so both can prepare. Each writes in their own box and reads the other's.`} open={shown} onToggle={onToggle}>
       <div className="grid gap-4 grid-cols-[minmax(0,1fr)] md:grid-cols-2">
         {v.parts.map(p => {
           const mine = !isPerson && p.mine

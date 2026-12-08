@@ -16,6 +16,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { BTN, BTN_ICON } from '@/lib/ui/buttons'
 import { CARD, FIELD_LABEL } from '@/lib/ui/type'
@@ -96,6 +97,9 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
   const [pdf, setPdf] = useState<PdfRequest | null>(null)
   const [editingGoal, setEditingGoal] = useState<number | null>(null)
   const [openSec, setOpenSec] = useState<Record<string, boolean>>({})
+  // The meeting notes of one part can float over the page as a notepad, moved and resized at will (owner, 8 December 2026).
+  const [floatNotes, setFloatNotes] = useState<number | null>(null)
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({})
   // What was saved while typing, by "part:key" (Devon Smith, 3 December 2026): the page's answers are
   // as it loaded them, so a section hidden and shown again, and the counters, read these first.
   const [typed, setTyped] = useState<Record<string, string>>({})
@@ -195,7 +199,8 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
         : isPerson && v.step === 'self'
         ? (v.pastGoals.some(g => g.fromLastReview) ? `The goals you agreed for ${v.year} in your ${lastYear} review. Mark how each one went and say why in a sentence: both are needed before you submit.` : `The goals set for ${v.year}, from your ${lastYear} review. Mark how each one went and say why in a sentence: both are needed before you submit.`)
         : `How ${isPerson ? 'you' : first} marked the ${v.year} goals. Talk them through at the meeting.`}
-      right={<span className="font-(family-name:--font-display) font-extrabold text-[12.5px] text-muted">{v.pastGoals.length ? `${marked} of ${v.pastGoals.length} marked` : 'None'}</span>}>
+      right={<span className="font-(family-name:--font-display) font-extrabold text-[12.5px] text-muted">{v.pastGoals.length ? `${marked} of ${v.pastGoals.length} marked` : 'None'}</span>}
+      open={after ? opened('past', true) : undefined} onToggle={after ? () => toggle('past', true) : undefined}>
       <div className="flex flex-col">
         {v.pastGoals.map(g => <PastGoal key={g.id} g={g} year={v.year} editable={marksPast} api={pastApi} onSaved={onSaved} onError={onError} />)}
         {!v.pastGoals.length && <p className="m-0 mt-1 rounded-[12px] border-[1.5px] border-dashed border-[#d9dee6] p-[18px] text-center text-[13.5px] text-[#8593a4]">No {v.year} goals in the portal. Say how the year went in Self-Evaluation, Accomplishments.</p>}
@@ -252,7 +257,8 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
     <Section key="goals" id="goals" title={after ? `Agreed goals for ${v.year + 1}` : goalsTitle}
       sub={after ? `${proposed} goal${proposed === 1 ? '' : 's'} from ${first}${v.goals.length - proposed ? ` and ${v.goals.length - proposed} added by ${reviewerNames}` : ''}.${mp?.step === 'meeting' && isReviewer ? ' Change a goal here if the meeting changes it.' : ''}`
         : writesReview ? `${first} proposed ${proposed}. Change or add what you need${two ? ' for your part' : ''}; every change is marked for ${first}.` : `One item each: what, how it is measured, by when (month and year), the term, and which of the priorities above it serves${two ? ', and which of your two reviewers it is for' : ''}.`}
-      right={<span className="font-(family-name:--font-display) font-extrabold text-[12.5px] text-muted">{v.goals.length} {v.goals.length === 1 ? 'goal' : 'goals'}</span>}>
+      right={<span className="font-(family-name:--font-display) font-extrabold text-[12.5px] text-muted">{v.goals.length} {v.goals.length === 1 ? 'goal' : 'goals'}</span>}
+      open={after ? opened('goals', true) : undefined} onToggle={after ? () => toggle('goals', true) : undefined}>
       {closedGoals && (
         <div className="flex items-start gap-2.5 rounded-[10px] bg-subtle px-3.5 py-[11px] text-[13px] leading-[1.55] text-tn-ink">
           <StatusIcon state="locked" />
@@ -352,18 +358,22 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
   }
   // Both write, each in their own box, while the part is at the meeting step (owner, 4 December 2026).
   const notesSection = (p: PV) => <MeetingNotes key={`notes-${p.no}`} v={v} p={p} two={two} isPerson={isPerson} api={api} onSaved={onSaved} onError={onError}
-    onTyped={n => setTyped(t => ({ ...t, [`notes:${p.no}`]: n }))} />
+    onTyped={n => setTyped(t => ({ ...t, [`notes:${p.no}`]: n }))}
+    floating={floatNotes === p.no} onFloat={on => setFloatNotes(on ? p.no : null)}
+    drafts={noteDrafts} onDraft={(k, n) => setNoteDrafts(d => ({ ...d, [`${k}:${p.no}`]: n }))} />
 
   const notesOf = (p: PV) => (typed[`notes:${p.no}`] ?? p.meeting.notes).trim()
 
   // The two blocks of 6 December 2026: what was expected and did not happen, and the questions for the meeting.
   const expEditable = writesSelf || (isReviewer && (mp?.step === 'review' || mp?.step === 'meeting'))
-  const expectedSection = <ExpectedSection key="expected" v={v} editable={expEditable} api={api} run={run} onSaved={onSaved} onError={onError} />
+  const expectedSection = <ExpectedSection key="expected" v={v} editable={expEditable} api={api} run={run} onSaved={onSaved} onError={onError}
+    open={after ? opened('expected', true) : undefined} onToggle={after ? () => toggle('expected', true) : undefined} />
   const showExpected = expEditable || v.expected.length > 0
   const expectedNav: Nav = { id: 'expected', label: `Expected in ${v.year}, not done`, state: 'info', count: v.expected.length ? String(v.expected.length) : undefined }
   const hasQuestions = !!v.personQuestions.trim() || v.parts.some(p => (p.questions ?? '').trim())
   const showQuestions = v.step !== 'approved' || hasQuestions
-  const questionsSection = <QuestionsSection key="questions" v={v} api={api} onSaved={onSaved} onError={onError} />
+  const questionsSection = <QuestionsSection key="questions" v={v} api={api} onSaved={onSaved} onError={onError}
+    open={after ? opened('questions', true) : undefined} onToggle={after ? () => toggle('questions', true) : undefined} />
   const questionsNav: Nav = { id: 'questions', label: 'Questions for the meeting', state: 'info' }
 
   // ── Order ──
@@ -384,25 +394,25 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
       nav.push({ id: 'pdf', label: 'The PDF', state: 'done' })
       blocks.push(<PdfBox key="pdf" v={v} busy={busy} onOpen={() => setPdf({ url: `/human-resources/reviews/${v.id}/pdf`, title: `${v.year} review, ${v.person.name}`, fallbackName: v.pdf.name ?? 'review.pdf', sheets: true })} onRetry={() => run(() => api.retryReviewDrive({ reviewId: v.id }))} />)
     }
-    // The questions sit right before the meeting they prepare (owner, 6 December 2026).
-    if (showQuestions) { blocks.push(questionsSection); nav.push(questionsNav) }
-    // One meeting for both reviewers shows once; each reviewer's notes always show, with the person's own for that part.
+    // From the meeting on (owner, 8 December 2026): the meeting first, then the notes, then everything else,
+    // each with Show and Hide, and the bar at the end of the page.
     const shownParts = isReviewer && mp ? [mp] : v.parts.filter(partAfter)
     for (const p of shownParts.filter(partAfter)) {
       if (p === mp || meetParts.includes(p)) {
         blocks.push(meetingSection(p))
         nav.push({ id: two ? `meet-${p.no}` : 'meet', label: two ? `Meeting · ${p.reviewer.name.split(' ')[0]}` : 'The meeting', state: p.meeting.held ? 'done' : p.meeting.startsAt ? 'progress' : p.mine ? 'turn' : 'todo' })
       }
+    }
+    for (const p of shownParts.filter(partAfter)) {
       blocks.push(notesSection(p))
       nav.push({ id: two ? `notes-${p.no}` : 'notes', label: two ? `Notes · ${p.reviewer.name.split(' ')[0]}` : 'Meeting notes', state: p.step !== 'meeting' ? 'info' : p.mine ? (notesOf(p) ? 'done' : 'todo') : isPerson ? 'progress' : 'info' })
     }
+    if (showQuestions) { blocks.push(questionsSection); nav.push(questionsNav) }
+    blocks.push(questionSection('job'), questionSection('self'), questionSection('feedback'), ...mgrParts.map(managerSection), ...(showExpected ? [expectedSection] : []))
+    nav.push(qNav('job'), qNav('self'), qNav('feedback'), ...mgrParts.map(mgrNav), ...(showExpected ? [expectedNav] : []))
+    if (pastSection) { blocks.push(pastSection); nav.push(pastNav) }
     blocks.push(goalsSection)
     nav.push(goalsNav)
-    if (isPerson) { blocks.push(...mgrParts.map(managerSection)); nav.push(...mgrParts.map(mgrNav)) }
-    if (pastSection) { blocks.push(pastSection); nav.push(pastNav) }
-    blocks.push(questionSection('job'), questionSection('self'), ...(showExpected ? [expectedSection] : []), questionSection('feedback'))
-    nav.push(qNav('job'), qNav('self'), ...(showExpected ? [expectedNav] : []), qNav('feedback'))
-    if (!isPerson) { blocks.push(...mgrParts.map(managerSection)); nav.push(...mgrParts.map(mgrNav)) }
   }
 
   // ── Step strip: a step is done when every part is past it ──
@@ -813,7 +823,10 @@ function TeamPriority({ n, p, editable, cycleId, api, onSaved, onError, run, onT
  * read both, and both lock when the reviewer sends the finished review. A review from before that change has
  * only the reviewer's notes, and shows only those.
  */
-function MeetingNotes({ v, p, two, isPerson, api, onSaved, onError, onTyped }: { v: ReviewView; p: ReviewView['parts'][number]; two: boolean; isPerson: boolean; api: ReviewApi; onSaved: (a: string) => void; onError: (e: string) => void; onTyped: (notes: string) => void }) {
+function MeetingNotes({ v, p, two, isPerson, api, onSaved, onError, onTyped, floating, onFloat, drafts, onDraft }: {
+  v: ReviewView; p: ReviewView['parts'][number]; two: boolean; isPerson: boolean; api: ReviewApi; onSaved: (a: string) => void; onError: (e: string) => void; onTyped: (notes: string) => void
+  floating: boolean; onFloat: (on: boolean) => void; drafts: Record<string, string>; onDraft: (k: 'r' | 'p', n: string) => void
+}) {
   const first = v.person.name.split(' ')[0], rFirst = p.reviewer.name.split(' ')[0]
   const open = p.step === 'meeting'
   const mine = p.mine && open, own = isPerson && open
@@ -824,14 +837,54 @@ function MeetingNotes({ v, p, two, isPerson, api, onSaved, onError, onTyped }: {
     : p.step === 'approval' ? `Final. ${p.reviewer.name} sent the finished review${p.dates.finalSent ? ` on ${fmtInstantDay(p.dates.finalSent)}` : ''}; the notes are locked.`
     : open ? `${p.reviewer.name} and ${v.person.name} each write their own notes.`
     : showPerson ? `Written by ${p.reviewer.name} and ${v.person.name} at the meeting.` : `Written by ${p.reviewer.name} after the meeting.`
+  const title = two ? `Meeting notes · ${p.reviewer.name}` : 'Meeting notes'
+  // What was typed is kept by the page, so moving the notes between the page and the notepad loses nothing.
+  const boxes = (rows: number) => (
+    <div className="flex flex-col gap-3.5">
+      <NoteBox label={p.mine ? 'Your notes and final remarks' : `${p.reviewer.name}'s notes and final remarks`} initial={drafts[`r:${p.no}`] ?? p.meeting.notes} editable={mine} rows={rows + 1} max={20000} placeholder="Write the meeting notes, and your final remarks after the meeting"
+        save={async n => { const r = await save(n); if (r.ok) onTyped(n); return r }} onSaved={onSaved} onError={onError} onChange={n => onDraft('r', n)} />
+      {showPerson && <NoteBox label={isPerson ? 'Your notes' : `${v.person.name}'s notes`} initial={drafts[`p:${p.no}`] ?? p.meeting.personNotes} editable={own} rows={rows} max={20000} placeholder="Write your own notes on the meeting" save={save} onSaved={onSaved} onError={onError} onChange={n => onDraft('p', n)} />}
+    </div>
+  )
+  const canFloat = open
   return (
-    <Section id={two ? `notes-${p.no}` : 'notes'} title={two ? `Meeting notes · ${p.reviewer.name}` : 'Meeting notes'} sub={sub}>
-      <div className="flex flex-col gap-3.5">
-        <NoteBox label={p.mine ? 'Your notes and final remarks' : `${p.reviewer.name}'s notes and final remarks`} initial={p.meeting.notes} editable={mine} rows={5} max={20000} placeholder="Write the meeting notes, and your final remarks after the meeting"
-          save={async n => { const r = await save(n); if (r.ok) onTyped(n); return r }} onSaved={onSaved} onError={onError} />
-        {showPerson && <NoteBox label={isPerson ? 'Your notes' : `${v.person.name}'s notes`} initial={p.meeting.personNotes} editable={own} rows={4} max={20000} placeholder="Write your own notes on the meeting" save={save} onSaved={onSaved} onError={onError} />}
-      </div>
+    <Section id={two ? `notes-${p.no}` : 'notes'} title={title} sub={sub}
+      right={canFloat && !floating ? <button type="button" className={BTN.smallWhite} onClick={() => onFloat(true)}><FloatIcon />Open as a notepad</button> : undefined}>
+      {floating ? (
+        <div className="flex items-center gap-3 flex-wrap rounded-[10px] bg-subtle px-3.5 py-3 text-[13.5px] text-[#435066]">
+          <span className="flex-1 min-w-[200px]">The notes are open as a notepad over the page. Move it by its top bar and resize it from its corner.</span>
+          <button type="button" className={BTN.smallWhite} onClick={() => onFloat(false)}>Put it back here</button>
+        </div>
+      ) : boxes(4)}
+      {floating && <FloatingPad title={title} onDock={() => onFloat(false)}>{boxes(8)}</FloatingPad>}
     </Section>
+  )
+}
+
+const FloatIcon = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={BTN_ICON.white} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 3h7v7M21 3l-9 9M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5" /></svg>
+
+/**
+ * A notepad that floats over the page (owner, 8 December 2026): dragged by its top bar anywhere on the
+ * screen, resized from its bottom right corner, kept inside the window.
+ */
+function FloatingPad({ title, onDock, children }: { title: string; onDock: () => void; children: React.ReactNode }) {
+  const [pos, setPos] = useState(() => ({ x: Math.max(16, window.innerWidth - 500), y: 96 }))
+  const drag = useRef<{ dx: number; dy: number } | null>(null)
+  const clamp = (x: number, y: number) => ({ x: Math.min(Math.max(0, x), window.innerWidth - 160), y: Math.min(Math.max(0, y), window.innerHeight - 48) })
+  return createPortal(
+    <div role="dialog" aria-label={title} style={{ left: pos.x, top: pos.y }}
+      className="fixed z-40 w-[460px] h-[440px] min-w-[300px] min-h-[220px] max-w-[calc(100vw-16px)] max-h-[calc(100vh-16px)] resize overflow-hidden flex flex-col bg-white border border-tn-ink rounded-[14px] shadow-[0_18px_50px_-12px_rgba(1,35,88,.35)]">
+      <div className="flex items-center gap-2 px-4 py-2.5 bg-tn-primary cursor-move select-none touch-none"
+        onPointerDown={e => { if ((e.target as HTMLElement).closest('button')) return; drag.current = { dx: e.clientX - pos.x, dy: e.clientY - pos.y }; e.currentTarget.setPointerCapture(e.pointerId) }}
+        onPointerMove={e => { if (drag.current) setPos(clamp(e.clientX - drag.current.dx, e.clientY - drag.current.dy)) }}
+        onPointerUp={e => { drag.current = null; e.currentTarget.releasePointerCapture(e.pointerId) }}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94C4C5" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M5 9h14M5 15h14" /></svg>
+        <span className="flex-1 min-w-0 truncate font-(family-name:--font-display) font-extrabold text-[14px] text-[#ffffff]">{title}</span>
+        <button type="button" onClick={onDock} className="rounded-[8px] px-2.5 py-1 text-[12.5px] font-bold text-[#ffffff] bg-[rgba(255,255,255,.12)] hover:bg-[rgba(255,255,255,.22)] border-0 cursor-pointer">Put it back</button>
+      </div>
+      <div className="flex-1 overflow-y-auto px-4 py-3.5">{children}</div>
+    </div>,
+    document.body,
   )
 }
 
@@ -986,12 +1039,12 @@ function CheckinSection({ v, api, isPerson, myPart, busy, run, onSaved, onError,
 }
 
 /** One side's notes: a box its writer types in (saved as they type), read by everyone else who sees the review. */
-function NoteBox({ label, initial, editable, save, onSaved, onError, rows = 3, max = 4000, placeholder = 'Write your notes' }: { label: string; initial: string; editable: boolean; save: (n: string) => Promise<Res>; onSaved: (a: string) => void; onError: (e: string) => void; rows?: number; max?: number; placeholder?: string }) {
+function NoteBox({ label, initial, editable, save, onSaved, onError, onChange, rows = 3, max = 4000, placeholder = 'Write your notes' }: { label: string; initial: string; editable: boolean; save: (n: string) => Promise<Res>; onSaved: (a: string) => void; onError: (e: string) => void; onChange?: (n: string) => void; rows?: number; max?: number; placeholder?: string }) {
   const a = useAutosave(initial, save, onSaved, onError)
   return (
     <label className="flex flex-col gap-1.5"><span className={FIELD_LABEL}>{label}</span>
       {editable
-        ? <textarea value={a.value} onChange={e => a.change(e.target.value)} onBlur={a.blur} rows={rows} maxLength={max} placeholder={placeholder} className={`${TEXTAREA} w-full`} />
+        ? <textarea value={a.value} onChange={e => { a.change(e.target.value); onChange?.(e.target.value) }} onBlur={a.blur} rows={rows} maxLength={max} placeholder={placeholder} className={`${TEXTAREA} w-full`} />
         : <p className={`m-0 rounded-[10px] bg-[#f8f7f3] px-3.5 py-2.5 text-[13.5px] leading-[1.55] whitespace-pre-wrap min-h-[60px] ${initial ? 'text-[#435066]' : 'text-muted italic'}`}>{initial || 'No notes yet.'}</p>}
     </label>
   )
