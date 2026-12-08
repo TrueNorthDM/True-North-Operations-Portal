@@ -15,7 +15,8 @@ import { withViewAs } from '@/components/ViewAsKeeper'
 import { PdfWindow } from '@/components/clocky/invoices/InvoicePdfModal'
 import { FieldLabel, Icon, LabeledSelect, Toast, type ToastState } from '@/components/clocky/entries/ui'
 import type { ReportPage } from '@/lib/timeclock/reports-data'
-import { reportSearch as search, type ReportQuery, type ReportView } from '@/lib/timeclock/reports'
+import { reportSearch as search, type ReportQuery, type ReportView, type TimesheetStatus } from '@/lib/timeclock/reports'
+import { Pill, type PillColor } from '@/components/ui/Pill'
 import { fitOnePage, pagePx, sheetPages } from '@/lib/timeclock/receipt-pages'
 import { ReportSheet } from './ReportSheet'
 import { DateField } from '@/components/ui/DateField'
@@ -26,6 +27,13 @@ import { PAGE_TITLE, FIELD_LABEL } from '@/lib/ui/type'
 const LABEL = FIELD_LABEL
 const WHITE_BTN = BTN.white
 const TONE = { ink: 'text-tn-ink', ok: 'text-[#0d7a4f]', bad: 'text-[#c8323d]' } as const
+/** The timesheet's pill (Tina, 8 December 2026): not sent waits on the person, sent waits on the approver. */
+const TS_PILL: Record<TimesheetStatus, PillColor> = { not_sent: 'amber', waiting: 'blue', approved: 'green', returned: 'red' }
+type TsFilter = 'all' | 'not_sent' | 'waiting'
+const TS_FILTER = [{ key: 'all', label: 'Everyone' }, { key: 'not_sent', label: 'Not sent' }, { key: 'waiting', label: 'Waiting' }] as const
+/** The people columns: one more with the Timesheet column. */
+const PERSON_GRID = 'grid-cols-[minmax(180px,1.4fr)_90px_80px_90px_90px_110px] min-w-[640px]'
+const PERSON_GRID_TS = 'grid-cols-[minmax(180px,1.4fr)_90px_80px_90px_90px_130px_110px] min-w-[770px]'
 /** A whole day the report can read: a typed year passes through 0002 and 0202 before 2026, so those wait. */
 const fullDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= '2000-01-01' && !Number.isNaN(Date.parse(d))
 
@@ -35,6 +43,8 @@ export function ReportsView({ page, made, startPdf = false, linked = true, canEx
   const [pdf, setPdf] = useState(startPdf)
   const [toast, setToast] = useState<ToastState | null>(null)
   const [range, setRange] = useState({ from: page.from, to: page.to })
+  // Whose timesheet to show: everyone, only who has not sent it, or who waits for approval (Tina, 8 December 2026).
+  const [tsFilter, setTsFilter] = useState<TsFilter>('all')
   // router.replace keeps this component: when the server answers with another
   // period, the From and To boxes follow it (set while rendering, not in an effect).
   const [shown, setShown] = useState({ from: page.from, to: page.to })
@@ -115,14 +125,19 @@ export function ReportsView({ page, made, startPdf = false, linked = true, canEx
         </div>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        {v.cards.map(c => (
-          <div key={c.label} className="bg-white border border-[var(--panel-border)] rounded-[14px] px-4 py-3.5 flex flex-col gap-1 min-w-0 leading-[normal]">
+      <div className={`grid grid-cols-2 gap-3 ${v.cards.length > 5 ? 'lg:grid-cols-3 xl:grid-cols-6' : 'lg:grid-cols-5'}`}>
+        {v.cards.map(c => {
+          const body = (<>
             <span className={LABEL}>{c.label}</span>
             <span className={`font-(family-name:--font-display) font-black text-[24px] tabular-nums lining-nums whitespace-nowrap ${TONE[c.tone]}`}>{c.val}</span>
             <span className="text-[12px] text-muted tabular-nums lining-nums">{c.sub}</span>
-          </div>
-        ))}
+          </>)
+          const box = 'bg-white border border-[var(--panel-border)] rounded-[14px] px-4 py-3.5 flex flex-col gap-1 min-w-0 leading-[normal]'
+          // The timesheets card shows only who has not sent theirs.
+          return c.filter
+            ? <button key={c.label} type="button" onClick={() => { setTsFilter(c.filter === 'waiting' ? 'waiting' : 'not_sent'); document.getElementById('by-person')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }} className={`${box} text-left cursor-pointer hover:border-tn-teal`} title="Show only who has not sent theirs">{body}</button>
+            : <div key={c.label} className={box}>{body}</div>
+        })}
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-3.5 items-stretch">
@@ -164,14 +179,17 @@ export function ReportsView({ page, made, startPdf = false, linked = true, canEx
 
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-3.5 items-start">
         <div className="bg-white border border-[var(--panel-border)] rounded-[14px] overflow-hidden leading-[normal]">
-          <div className="px-4 py-[13px] font-(family-name:--font-display) font-extrabold text-[15px] text-tn-ink border-b border-[var(--panel-border)]">By person</div>
+          <div id="by-person" className="scroll-mt-[90px] px-4 py-[10px] min-h-[47px] flex items-center justify-between gap-3 flex-wrap border-b border-[var(--panel-border)]">
+            <span className="font-(family-name:--font-display) font-extrabold text-[15px] text-tn-ink">By person</span>
+            {v.tsColumn && <span className="inline-flex items-center gap-2"><span className="text-[12px] text-muted">Timesheet</span><Segmented label="Timesheet" options={TS_FILTER} value={tsFilter} onChange={setTsFilter} /></span>}
+          </div>
           {/* Only the table scrolls sideways; its title stays. */}
           <div className="overflow-x-auto">
-          <div className="grid grid-cols-[minmax(180px,1.4fr)_90px_80px_90px_90px_110px] bg-subtle border-b border-[var(--panel-border)] min-w-[640px]">
+          <div className={`grid ${v.tsColumn ? PERSON_GRID_TS : PERSON_GRID} bg-subtle border-b border-[var(--panel-border)]`}>
             {v.personHeads.map((h, k) => <div key={h} className={`px-3 py-[9px] font-(family-name:--font-display) font-extrabold text-[10px] tracking-[.08em] uppercase text-muted whitespace-nowrap ${k ? 'text-right' : 'text-left sticky left-0 z-[1] bg-subtle max-md:w-[170px]'}`}>{h}</div>)}
           </div>
-          {v.byPerson.map(p => (
-            <div key={p.id} className="group grid grid-cols-[minmax(180px,1.4fr)_90px_80px_90px_90px_110px] items-center border-b border-[var(--row-rule)] text-[12.5px] tabular-nums lining-nums hover:bg-[#f8f7f3] min-w-[640px]">
+          {v.byPerson.filter(p => tsFilter === 'all' || p.tsStatus === tsFilter).map(p => (
+            <div key={p.id} className={`group grid ${v.tsColumn ? PERSON_GRID_TS : PERSON_GRID} items-center border-b border-[var(--row-rule)] text-[12.5px] tabular-nums lining-nums hover:bg-[#f8f7f3]`}>
               {/* The name stays in view when the table scrolls sideways (a phone). */}
               <div className="sticky left-0 z-[1] self-stretch bg-white group-hover:bg-[#f8f7f3] max-md:w-[170px] px-3 py-2 flex items-center gap-[9px] min-w-0">
                 <span className="w-[26px] h-[26px] rounded-full bg-tn-primary text-[#ffffff] font-(family-name:--font-display) font-extrabold text-[10px] flex items-center justify-center flex-none">{p.ini}</span>
@@ -184,6 +202,7 @@ export function ReportsView({ page, made, startPdf = false, linked = true, canEx
               <div className="px-3 py-2 text-right text-foreground">{p.billPct}</div>
               <div className="px-3 py-2 text-right text-muted">{p.allowance}</div>
               <div className="px-3 py-2 text-right" style={{ color: p.overTone === 'bad' ? '#c8323d' : p.overTone === 'warn' ? '#8a6d1a' : '#cbd2da', fontWeight: p.overTone === 'none' ? 400 : 700 }}>{p.over}</div>
+              {v.tsColumn && <div className="px-3 py-2 text-right">{p.tsStatus ? <Pill tone={TS_PILL[p.tsStatus]} text={p.timesheet} /> : <span className="text-muted">-</span>}</div>}
               <div className="px-3 py-2 text-right text-tn-ink font-semibold">{p.last}</div>
             </div>
           ))}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { reportFrame } from '@/app/design-check/clocky-part2/report-sample'
-import { parseReportQuery, periodOf, reportCsv, reportSearch } from './reports'
+import { buildReport, parseReportQuery, periodOf, reportCsv, reportSearch, type ReportPerson } from './reports'
 
 describe('the period (12A)', () => {
   it('is the last one that has ended', () => {
@@ -39,5 +39,28 @@ describe('the report, with the prototype\'s October', () => {
   })
   it('writes the people as CSV', () => {
     expect(reportCsv(reportFrame('12U').view)).toBe('Person,Team,Hours,Billable,Allowance,Over,Invoice\nJustus Tsofa,Africa,162h 30m,81%,-,-,"$2,310.00"\n')
+  })
+})
+
+describe('timesheets for whoever sees everyone (Tina, 8 December 2026)', () => {
+  const person = (id: string, timesheet: string, timesheetStatus: ReportPerson['timesheetStatus']): ReportPerson => ({
+    id, name: id.toUpperCase(), teamId: null, teamName: 'Team', teamColor: '#000', contractor: false, allowance: null, extraSeconds: 0,
+    invoice: null, timesheet, timesheetApproved: timesheetStatus === 'approved', timesheetStatus,
+  })
+  const v = buildReport({
+    kind: 'pp', from: '2026-11-22', to: '2026-12-05', label: 'Pay period', rows: [], scope: 'all', money: true, ptoDays: 0,
+    clientColor: () => '#000', filters: { team: 'all', person: 'all', client: 'all', bill: 'all' },
+    people: [person('a', 'Not sent', 'not_sent'), person('b', 'With Arnaldo Oliveira', 'waiting'), person('c', 'Approved', 'approved'), person('d', '-', null)],
+  })
+  it('adds the Timesheet column before the invoice', () => {
+    expect(v.tsColumn).toBe(true)
+    expect(v.personHeads.slice(-2)).toEqual(['Timesheet', 'Invoice'])
+    expect(v.byPerson.find(p => p.id === 'a')).toMatchObject({ timesheet: 'Not sent', tsStatus: 'not_sent' })
+  })
+  it('counts who has not sent theirs, leaving out who has nothing to send', () => {
+    expect(v.cards[3]).toMatchObject({ label: 'Timesheets, this pay period', val: '2 of 3', sub: '1 not sent · 1 waiting for approval', filter: 'not_sent' })
+  })
+  it('writes the column in the CSV', () => {
+    expect(reportCsv(v).split('\n')[0]).toBe('Person,Team,Hours,Billable,Allowance,Over,Timesheet,Invoice')
   })
 })

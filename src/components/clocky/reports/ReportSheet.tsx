@@ -19,7 +19,7 @@ export function ReportSheet({ view, scope, file, made, pages = 1 }: { view: Repo
           <span className="text-[11px] text-muted pb-0.5">Operations Portal</span>
         </div>
       </div>
-      <div className="grid grid-cols-5 gap-2.5">
+      <div className={`grid gap-2.5 ${view.cards.length > 5 ? 'grid-cols-6' : 'grid-cols-5'}`}>
         {view.cards.map(c => (
           <div key={c.label} className="border border-[var(--panel-border)] rounded-[10px] px-3 py-2.5">
             <div className="font-(family-name:--font-display) font-extrabold text-[9px] tracking-[.08em] uppercase text-muted">{c.label}</div>
@@ -31,10 +31,11 @@ export function ReportSheet({ view, scope, file, made, pages = 1 }: { view: Repo
         <div className="flex flex-col">
           <div className="font-(family-name:--font-display) font-extrabold text-[12px] text-tn-ink pb-1.5">By person</div>
           {view.byPerson.map(p => (
-            <div key={p.id} data-keep className="grid grid-cols-[minmax(0,1fr)_70px_60px_80px] gap-2 py-[5px] [break-inside:avoid] border-b border-[var(--row-rule)] text-[11px] tabular-nums lining-nums">
+            <div key={p.id} data-keep className={`grid ${view.tsColumn ? 'grid-cols-[minmax(0,1fr)_62px_52px_92px_70px]' : 'grid-cols-[minmax(0,1fr)_70px_60px_80px]'} gap-2 py-[5px] [break-inside:avoid] border-b border-[var(--row-rule)] text-[11px] tabular-nums lining-nums`}>
               <span className="text-tn-ink font-semibold">{p.name}</span>
               <span className="text-right">{p.hours}</span>
               <span className="text-right" style={{ color: p.overTone === 'bad' ? '#c8323d' : p.overTone === 'warn' ? '#8a6d1a' : '#cbd2da' }}>{p.over}</span>
+              {view.tsColumn && <span className="text-right">{p.timesheet}</span>}
               <span className="text-right">{p.last}</span>
             </div>
           ))}

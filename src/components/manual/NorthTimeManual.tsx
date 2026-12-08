@@ -270,6 +270,7 @@ const QUICK: Audience[] = [
         'North Time, **Approvals**: **Waiting for you**, **With others** (read only) and **Decided** (the last 90 days).',
         'Time off, its cancellation and extra hours go to the person’s Reports to when they approve invoices, else to the default approver; reimbursements (each receipt) to anyone on the **Reimbursements** list, the first to decide closes it. Only they decide, never their own; everyone else sees whose decision it is under **With others**.',
         'A timesheet goes to the person’s Reports to; the invoice to the approver in Company settings, Invoices.',
+        'Who has sent their timesheet: North Time, **Reports**, pick **Pay period**. The **Timesheet** column says, for each person, **Not sent**, **Sent** or **With** who approves it, **Approved** or **Returned**; the **Timesheets** card counts who has not sent theirs, and a click on it (or **Not sent** above the table) shows only them. Admins and Super Admins see everyone, Team Leaders their teams.',
         'Hours over the allowance that were not approved before: **Approve** still works, with a **Note to approve (required)**.',
         'A Super Admin can **Reopen** an approved timesheet until its invoice is paid.',
       ] },

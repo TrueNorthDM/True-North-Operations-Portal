@@ -18,7 +18,7 @@ import { loadApprovedExtra } from './allowance-data'
 import { loadSubmissions } from './clocky-store'
 import { currentStep, type TimesheetState } from './routing'
 import { holidaysBetween, offDays } from './time-off'
-import { ALL, buildReport, chartMonths, periodOf, type ReportPerson, type ReportQuery, type ReportRow, type ReportView } from './reports'
+import { ALL, buildReport, chartMonths, periodOf, type ReportPerson, type ReportQuery, type ReportRow, type ReportView, type TimesheetStatus } from './reports'
 
 
 export interface ReportPage {
@@ -105,28 +105,31 @@ export async function loadReport(access: Pick<Access, 'personId' | 'can'>, query
   const invoiceOf = new Map<string, number>()
   for (const r of invRes.data ?? []) invoiceOf.set(r.person_id, (invoiceOf.get(r.person_id) ?? 0) + Number(r.total))
 
-  const timesheetOf = (id: string): { text: string; approved: boolean } => {
+  const timesheetOf = (id: string): { text: string; approved: boolean; status: TimesheetStatus | null } => {
+    // A contractor paid a fixed amount with no timesheet has nothing to send.
+    if (routes.get(id)?.paysAs === 'fixed_no_timesheet') return { text: '-', approved: false, status: null }
     const mine = ((subs.get(id) ?? []) as { start: string; end: string; state: string }[]).filter(s => s.start <= period.to && s.end >= period.from).sort((a, b) => a.end.localeCompare(b.end)).at(-1)
-    if (!mine) return { text: 'Not sent', approved: false }
-    if (mine.state === 'approved' || mine.state === 'recorded') return { text: 'Approved', approved: true }
-    if (mine.state === 'hours_approved') return { text: 'Hours approved', approved: true }
-    if (mine.state === 'returned') return { text: 'Returned', approved: false }
+    if (!mine) return { text: 'Not sent', approved: false, status: 'not_sent' }
+    if (mine.state === 'approved' || mine.state === 'recorded') return { text: 'Approved', approved: true, status: 'approved' }
+    if (mine.state === 'hours_approved') return { text: 'Hours approved', approved: true, status: 'approved' }
+    if (mine.state === 'returned') return { text: 'Returned', approved: false, status: 'returned' }
     if (mine.state === 'submitted') {
       const route = routes.get(id)
       const owner = route ? currentStep(route, inv, mine.state as TimesheetState)?.owner ?? null : null
-      return { text: !owner ? 'Sent' : owner === me ? 'Waiting for you' : `With ${dir.nameOf(owner)}`, approved: false }
+      return { text: !owner ? 'Sent' : owner === me ? 'Waiting for you' : `With ${dir.nameOf(owner)}`, approved: false, status: 'waiting' }
     }
-    return { text: 'Not sent', approved: false }
+    return { text: 'Not sent', approved: false, status: 'not_sent' }
   }
 
   const people: ReportPerson[] = pool.map(p => {
     const t = p.teamId ? dir.teams.get(p.teamId) : undefined
     const term = terms.get(p.id)
-    const ts = scope === 'team' ? timesheetOf(p.id) : null
+    // Team Leaders for their teams, and whoever sees everyone (Admins, Super Admins: Tina, 8 December 2026).
+    const ts = scope === 'team' || scope === 'all' ? timesheetOf(p.id) : null
     return {
       id: p.id, name: p.name, teamId: t?.id ?? null, teamName: t?.name ?? 'No team', teamColor: teamColour(t?.color, t?.name),
       contractor: !!term?.paysAs, allowance: term?.allowance ?? null, extraSeconds: extra(p.id, period.from, period.to) * 3600,
-      invoice: money ? invoiceOf.get(p.id) ?? null : null, timesheet: ts?.text ?? null, timesheetApproved: !!ts?.approved,
+      invoice: money ? invoiceOf.get(p.id) ?? null : null, timesheet: ts?.text ?? null, timesheetApproved: !!ts?.approved, timesheetStatus: ts?.status ?? null,
     }
   })
 

@@ -99,10 +99,14 @@ export interface ReportPerson {
   extraSeconds: number
   /** The period's invoice total, for those who see money. */
   invoice: number | null
-  /** The period's timesheet, said for a Team Leader. */
+  /** The period's timesheet, said for a Team Leader and for whoever sees everyone. */
   timesheet: string | null
   timesheetApproved: boolean
+  /** Where it stands, for the count and the filter; null with nothing to send (a contractor paid a fixed amount). */
+  timesheetStatus?: TimesheetStatus | null
 }
+/** Where a person's timesheet for the period stands. */
+export type TimesheetStatus = 'not_sent' | 'waiting' | 'approved' | 'returned'
 export interface ReportInput {
   kind: PeriodKind; from: string; to: string; label: string
   rows: ReportRow[]
@@ -118,12 +122,14 @@ export interface ReportInput {
 
 export interface ReportView {
   label: string
-  cards: { label: string; val: string; sub: string; tone: 'ink' | 'ok' | 'bad' }[]
+  cards: { label: string; val: string; sub: string; tone: 'ink' | 'ok' | 'bad'; /** Clicking it shows only these people (the timesheets card). */ filter?: TimesheetStatus }[]
   chart: { range: string; axis: string[]; months: { label: string; total: string; height: number; ring: boolean; tip: string; segs: { color: string; share: number }[] }[]; legend: { label: string; color: string }[] }
   byTeam: { team: string; val: string; width: number; color: string }[]
   bill: { share: number; yes: string; no: string }
   personHeads: string[]
-  byPerson: { id: string; name: string; ini: string; team: string; teamColor: string; hours: string; billPct: string; allowance: string; over: string; overTone: 'none' | 'warn' | 'bad'; last: string }[]
+  /** A Timesheet column before the last one (whoever sees everyone, Tina, 8 December 2026). */
+  tsColumn: boolean
+  byPerson: { id: string; name: string; ini: string; team: string; teamColor: string; hours: string; billPct: string; allowance: string; over: string; overTone: 'none' | 'warn' | 'bad'; timesheet: string; tsStatus: TimesheetStatus | null; last: string }[]
   byClient: { label: string; color: string; hours: string; people: number }[]
   people: number
 }
@@ -162,6 +168,11 @@ export function buildReport(i: ReportInput): ReportView {
   const invT = invoiced.reduce((a, p) => a + (p.invoice ?? 0), 0)
   const lead = i.scope === 'team'
   const month = MONL[Number(i.to.slice(5, 7)) - 1]
+  // Whoever sees everyone gets the timesheets too, beside the invoices (Tina, 8 December 2026).
+  const tsColumn = i.scope === 'all' && people.some(p => p.timesheetStatus)
+  const withTs = people.filter(p => p.timesheetStatus)
+  const notSent = withTs.filter(p => p.timesheetStatus === 'not_sent').length
+  const waiting = withTs.filter(p => p.timesheetStatus === 'waiting').length
 
   const cards: ReportView['cards'] = [
     { label: 'Total hours', val: hm(T), sub: `${people.length} ${people.length === 1 ? 'person' : 'people'}`, tone: 'ink' },
@@ -172,6 +183,13 @@ export function buildReport(i: ReportInput): ReportView {
       : { label: monthly ? `Invoices, ${month}` : 'Invoices', val: i.kind === 'pp' || !i.money ? '-' : usd(invT), sub: i.kind === 'pp' ? 'Contractors invoice monthly' : `${invoiced.length} contractor${invoiced.length === 1 ? '' : 's'}`, tone: 'ink' },
     { label: 'PTO days', val: String(i.ptoDays), sub: 'Approved, employees', tone: 'ink' },
   ]
+  if (tsColumn) cards.splice(3, 0, {
+    label: i.kind === 'pp' ? 'Timesheets, this pay period' : `Timesheets, ${month}`,
+    val: `${withTs.length - notSent} of ${withTs.length}`,
+    sub: `${notSent} not sent · ${waiting} waiting for approval`,
+    tone: notSent ? 'bad' : 'ink',
+    filter: 'not_sent',
+  })
 
   // Hours by client, by month (the four months ending with the period).
   const months = chartMonths(i.to)
@@ -208,7 +226,8 @@ export function buildReport(i: ReportInput): ReportView {
     chart,
     byTeam: teams.map(([team, v]) => ({ team, val: hoursOnly(v.s), width: v.s / tmx * 100, color: v.color })),
     bill: { share: T ? B / T * 100 : 0, yes: hm(B), no: hm(T - B) },
-    personHeads: ['Person', 'Hours', 'Billable', 'Allowance', 'Over', lead ? 'Timesheet' : 'Invoice'],
+    personHeads: ['Person', 'Hours', 'Billable', 'Allowance', 'Over', ...(tsColumn ? ['Timesheet'] : []), lead ? 'Timesheet' : 'Invoice'],
+    tsColumn,
     byPerson: [...people].sort((a, b) => totalOf(b.id) - totalOf(a.id) || a.name.localeCompare(b.name)).map(p => {
       const t = totalOf(p.id), bl = r15(per.get(p.id)?.billable ?? 0), o = overOf(p)
       return {
@@ -216,6 +235,7 @@ export function buildReport(i: ReportInput): ReportView {
         hours: hm(t), billPct: t ? `${Math.round(bl / t * 100)}%` : '-',
         allowance: p.allowance ? (capOf(p) != null ? `${capOf(p)}h` : limitAsTyped(p.allowance)) : '-',
         over: o ? hm(o) : '-', overTone: !o ? 'none' : o > p.extraSeconds ? 'bad' : 'warn',
+        timesheet: p.timesheet ?? '-', tsStatus: p.timesheetStatus ?? null,
         last: lead ? (p.timesheet ?? '-') : p.invoice != null && monthly && i.money ? usd(p.invoice) : p.contractor ? '-' : 'Employee',
       }
     }),
@@ -227,6 +247,6 @@ export function buildReport(i: ReportInput): ReportView {
 /** The report as CSV: one line per person. */
 export function reportCsv(v: ReportView): string {
   const q = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s)
-  return [['Person', 'Team', ...v.personHeads.slice(1)], ...v.byPerson.map(p => [p.name, p.team, p.hours, p.billPct, p.allowance, p.over, p.last])]
+  return [['Person', 'Team', ...v.personHeads.slice(1)], ...v.byPerson.map(p => [p.name, p.team, p.hours, p.billPct, p.allowance, p.over, ...(v.tsColumn ? [p.timesheet] : []), p.last])]
     .map(r => r.map(q).join(',')).join('\n') + '\n'
 }
