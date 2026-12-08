@@ -32,7 +32,7 @@ export function TimeOffGuide() {
       </Step>
 
       <Step n={3} title="Who decides">
-        <p className="m-0">Your request goes to the approver set in Company settings for your time off, who decides it in <Link href="/manual/guides/approvals" className={LINK}>Approvals</Link> and gets it in the bell. If your Team Leader is not that approver, they are told too. You hear back in the bell, with the reason when it is denied. The CISO is the one exception: their own time off needs no approval, so it goes straight onto their time entries and the team calendar, and a cancellation comes off at once.</p>
+        <p className="m-0">Your request goes to the approver set in Company settings for your time off, who decides it in <Link href="/manual/guides/approvals" className={LINK}>Approvals</Link> and gets it in the bell. If your Team Leader is not that approver, they are told too. You hear back in the bell, with the reason when it is denied. The Deputy Director (Company settings, Who approves what) is the one exception: their own time off needs no approval, like their timesheets, so it goes straight onto their time entries and the team calendar, and a cancellation comes off at once.</p>
         <p className="m-0">Time off is asked before it starts, and never for days you already asked for. Days already gone can still be asked while their timesheet is not sent, as Vacation, Sick or Unpaid Time Off, with the reason it was not asked before: whoever decides reads it.</p>
       </Step>
 

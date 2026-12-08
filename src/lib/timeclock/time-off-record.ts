@@ -1,7 +1,7 @@
 /**
  * What an approved time off does by itself, and what its cancellation undoes,
  * in one place: the approval on Approvals and a time off recorded without one
- * (owner, 8 December 2026: the CISO's own time off needs nobody's approval)
+ * (owner, 8 December 2026: the Deputy Director's own time off needs nobody's approval)
  * write exactly the same.
  *
  *   write    one time entry per counted day (weekends and company holidays
@@ -10,7 +10,7 @@
  */
 
 import { enqueue } from '@/lib/integrations/outbox'
-import { loadHrSettings } from '@/lib/review/data'
+import { loadRouteSettings } from './pay-terms'
 import { roundSeconds } from './rounding'
 import { holidaysBetween, offDays } from './time-off'
 import type { db } from './clocky-context'
@@ -50,10 +50,10 @@ export async function takeOffTimeOff(c: Client, r: Pick<OffRow, 'id' | 'person_i
 
 /**
  * Who records their own time off without anyone's approval (owner, 8 December
- * 2026): the CISO, the role picked in Company settings, Human Resources (read
- * from the titles while none is picked). Nobody else.
+ * 2026): the Deputy Director, the same person whose timesheets are recorded
+ * without approval (Company settings, Invoices, Who approves what). Nobody else.
  */
 export async function recordsOwnTimeOff(personId: string): Promise<boolean> {
-  const { cisoId } = await loadHrSettings()
-  return !!cisoId && cisoId === personId
+  const { deputyDirector } = await loadRouteSettings()
+  return !!deputyDirector && deputyDirector === personId
 }

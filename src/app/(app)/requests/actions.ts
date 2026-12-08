@@ -118,7 +118,7 @@ export async function askTimeOff(input: { jobcodeId: number; start: string; end:
     // sick leave from the 91st day. No yearly limit on sick leave (Dave, 23 November 2026).
     const refusal = offRefusal(offKindOf(code), days, await loadOffStanding(v.personId, today))
     if (refusal) return fail(refusal)
-    // The CISO records their own time off: no approval (owner, 8 December 2026).
+    // The Deputy Director records their own time off: no approval, like their timesheets (owner, 8 December 2026).
     const own = await recordsOwnTimeOff(v.personId)
     const who = own ? { ids: [], names: '' } : await whoDecides('off', v.personId)
     if (!own && !who.ids.length) return fail('Nobody is set up to approve time off yet. Ask a Super Admin.')
@@ -135,7 +135,7 @@ export async function askTimeOff(input: { jobcodeId: number; start: string; end:
       const at = new Date().toISOString()
       const { data: rec, error: recErr } = await c.from('tc_absence_requests').insert({
         person_id: v.personId, jobcode_id: code.id, start_date: start, end_date: end, hours_per_day: hours, state: 'approved', reason: note,
-        decided_by: v.personId, decided_at: at, decision_note: 'Recorded without approval (CISO).',
+        decided_by: v.personId, decided_at: at, decision_note: 'Recorded without approval (Deputy Director).',
       }).select('id').single()
       if (recErr) return notSaved(recErr)
       const wrote = await writeTimeOff(c, { id: rec.id, person_id: v.personId, jobcode_id: code.id, start_date: start, end_date: end, hours_per_day: hours }, { by: v.personId, at, kind: code.short || code.path, who: (await loadDirectory()).nameOf(v.personId) })
@@ -186,7 +186,7 @@ export async function askCancelTimeOff(input: { id: number; reason: string }): P
     if (!reason) return fail('Say why you no longer need these days.')
     const c = db()
     const today = localDate(new Date(), v.zone)
-    // The CISO cancels their own time off at once, as they recorded it (owner, 8 December 2026).
+    // The Deputy Director cancels their own time off at once, as they recorded it (owner, 8 December 2026).
     if (await recordsOwnTimeOff(v.personId)) {
       const at = new Date().toISOString()
       const { data: gone, error: goneErr } = await c.from('tc_absence_requests').update({ state: 'cancelled', cancelled_at: at, cancelled_by: v.personId, cancel_reason: reason })
