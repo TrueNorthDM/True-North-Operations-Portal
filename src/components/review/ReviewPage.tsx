@@ -12,7 +12,7 @@
  * The header and the four steps on top, "In this review" on the left (sticky,
  * follows the scroll, hidden below 960px), the sections in the middle, last
  * year's file beside the form at 1360px and wider (a drawer when narrower),
- * and the action bar stuck to the bottom.
+ * and the action bar at the end of the page (it does not float).
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -512,7 +512,7 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
   }
 
   return (
-    <div className="flex flex-col gap-4 pb-28">
+    <div className="flex flex-col gap-4 pb-8">
       {/* Header */}
       <div className={`${CARD} overflow-hidden`}>
         <div className="bg-tn-primary px-6 md:px-7 pt-6 pb-5 flex flex-col gap-4">
@@ -576,9 +576,9 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
 
         <div ref={main} className="flex-1 min-w-0 flex flex-col gap-4">
           {blocks}
-          {/* The bar rides the bottom of the form column, never over "In this review". */}
+          {/* The bar closes the form column, at the end of the page: it does not float over the page while scrolling (owner, 8 December 2026). */}
           {bar && (
-            <div className={`${CARD} sticky bottom-[calc(12px+env(safe-area-inset-bottom,0px))] z-30 px-5 py-3.5 flex flex-wrap items-center gap-3 shadow-[0_-10px_30px_-12px_rgba(1,35,88,.25)]`}>
+            <div className={`${CARD} px-5 py-3.5 flex flex-wrap items-center gap-3`}>
               <div className="flex-1 min-w-[220px] flex flex-col gap-0.5">
                 <span className="font-(family-name:--font-display) font-extrabold text-[14px] text-tn-ink">{bar.text}</span>
                 <span className="text-[12.5px] text-muted">{bar.sub}</span>
