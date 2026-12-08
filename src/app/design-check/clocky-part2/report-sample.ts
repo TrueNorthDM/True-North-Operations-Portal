@@ -38,7 +38,7 @@ export function reportFrame(frame: string): ReportPage {
   const pto = names.filter(n => n === 'Wendy Cacka' || n === 'Dave Sharpe').length
   const view = buildReport({ kind: 'month', from: '2026-10-01', to: '2026-10-31', label: 'October 2026', rows, people, scope, money: !lead, ptoDays: pto, clientColor: c => CLC[c] ?? '#a3aebb', clientOrder: Object.keys(CLC), filters: { team: 'all', person: 'all', client: 'all', bill: 'all' } })
   return {
-    query: { kind: 'month', from: '2026-10-01', to: '2026-10-31', team: 'all', person: 'all', client: 'all', bill: 'all' }, view, scope, from: '2026-10-01', to: '2026-10-31',
+    query: { kind: 'month', from: '2026-10-01', to: '2026-10-31', team: 'all', person: 'all', client: 'all', bill: 'all' }, view, scope, from: '2026-10-01', to: '2026-10-31', steps: { prev: '2026-10-01', next: '2026-12-01' },
     scopeLine: user ? 'Your own hours only.' : lead ? 'Your team only: Social Media. Hours only: invoices are not shown to Team Leaders.' : 'Everyone. Totals in multiples of 15 minutes.',
     file: 'north-time-report-october-2026',
     scopeText: `October 2026 · ${user ? me : lead ? 'Social Media team' : 'All teams'}`,

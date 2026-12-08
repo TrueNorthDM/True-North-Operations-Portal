@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { reportFrame } from '@/app/design-check/clocky-part2/report-sample'
-import { buildReport, parseReportQuery, periodOf, reportCsv, reportSearch, type ReportPerson } from './reports'
+import { buildReport, parseReportQuery, periodOf, periodSteps, reportCsv, reportSearch, type ReportPerson } from './reports'
 
 describe('the period (12A)', () => {
   it('is the last one that has ended', () => {
@@ -62,5 +62,25 @@ describe('timesheets for whoever sees everyone (Tina, 8 December 2026)', () => {
   })
   it('writes the column in the CSV', () => {
     expect(reportCsv(v).split('\n')[0]).toBe('Person,Team,Hours,Billable,Allowance,Over,Timesheet,Invoice')
+  })
+})
+
+describe('the arrows beside the period (owner, 8 December 2026)', () => {
+  it('steps to the month before and after, not past the current one', () => {
+    const s = periodSteps('month', '2026-11-01', '2026-11-30', '2026-12-08')
+    expect(periodOf('month', s.prev, null).label).toBe('October 2026')
+    expect(periodOf('month', s.next!, null).label).toBe('December 2026')
+    expect(periodSteps('month', '2026-12-01', '2026-12-31', '2026-12-08').next).toBeNull()
+  })
+  it('steps a pay period and a quarter', () => {
+    const pp = periodSteps('pp', '2026-11-22', '2026-12-05', '2026-12-08')
+    expect(periodOf('pp', pp.prev, '2026-11-08')).toMatchObject({ from: '2026-11-08', to: '2026-11-21' })
+    expect(periodOf('pp', pp.next!, '2026-11-08')).toMatchObject({ from: '2026-12-06', to: '2026-12-19' })
+    const q = periodSteps('quarter', '2026-07-01', '2026-09-30', '2026-12-08')
+    expect(periodOf('quarter', q.prev, null).label).toBe('Q2 2026 (Apr to Jun)')
+    expect(periodOf('quarter', q.next!, null).label).toBe('Q4 2026 (Oct to Dec)')
+  })
+  it('keeps the day in the address', () => {
+    expect(reportSearch(parseReportQuery({ period: 'pp', at: '2026-11-22' }))).toBe('period=pp&at=2026-11-22')
   })
 })

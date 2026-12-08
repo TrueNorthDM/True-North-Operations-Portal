@@ -56,9 +56,21 @@ export function chartMonths(to: string): string[] {
   return [3, 2, 1, 0].map(k => ymd(y, m - 1 - k, 1))
 }
 
+/**
+ * The arrows beside the period (owner, 8 December 2026): the reference day
+ * (`at`, read as "today" by periodOf) that shows the period before, and the one
+ * after while it has begun by today (null past that).
+ */
+export function periodSteps(kind: PeriodKind, from: string, to: string, today: string): { prev: string; next: string | null } {
+  const nextFrom = addDays(to, 1)
+  const [y, m] = nextFrom.split('-').map(Number)
+  const nextTo = kind === 'pp' ? addDays(to, PAY_PERIOD_DAYS) : kind === 'quarter' ? ymd(y, m + 2, 0) : monthEnd(nextFrom)
+  return { prev: from, next: nextFrom <= today ? addDays(nextTo, 1) : null }
+}
+
 // ── The filters, in the address ─────────────────────────────────────────────
 
-export interface ReportQuery { kind: PeriodKind; from?: string; to?: string; team: string; person: string; client: string; bill: BillFilter }
+export interface ReportQuery { kind: PeriodKind; from?: string; to?: string; /** The reference day for a month, pay period or quarter other than the last one ended. */ at?: string; team: string; person: string; client: string; bill: BillFilter }
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/
 
@@ -68,6 +80,7 @@ export function parseReportQuery(sp: Record<string, string | undefined>): Report
     kind,
     from: sp.from && ISO.test(sp.from) ? sp.from : undefined,
     to: sp.to && ISO.test(sp.to) ? sp.to : undefined,
+    at: kind !== 'custom' && sp.at && ISO.test(sp.at) ? sp.at : undefined,
     team: sp.team || ALL, person: sp.person || ALL, client: sp.client || ALL,
     bill: sp.bill === 'yes' || sp.bill === 'no' ? sp.bill : 'all',
   }
@@ -78,6 +91,7 @@ export function reportSearch(q: ReportQuery): string {
   if (q.kind !== 'month') p.set('period', q.kind)
   if (q.kind === 'custom' && q.from) p.set('from', q.from)
   if (q.kind === 'custom' && q.to) p.set('to', q.to)
+  if (q.kind !== 'custom' && q.at) p.set('at', q.at)
   if (q.team !== ALL) p.set('team', q.team)
   if (q.person !== ALL) p.set('person', q.person)
   if (q.client !== ALL) p.set('client', q.client)

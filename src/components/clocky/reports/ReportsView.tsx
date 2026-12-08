@@ -26,6 +26,8 @@ import { PAGE_TITLE, FIELD_LABEL } from '@/lib/ui/type'
 
 const LABEL = FIELD_LABEL
 const WHITE_BTN = BTN.white
+/** The arrows beside the period. */
+const STEP_BTN = 'w-8 h-8 rounded-[9px] flex items-center justify-center text-tn-ink hover:bg-white disabled:opacity-35 disabled:hover:bg-transparent disabled:cursor-default'
 const TONE = { ink: 'text-tn-ink', ok: 'text-[#0d7a4f]', bad: 'text-[#c8323d]' } as const
 /** The timesheet's pill (Tina, 8 December 2026): not sent waits on the person, sent waits on the approver. */
 const TS_PILL: Record<TimesheetStatus, PillColor> = { not_sent: 'amber', waiting: 'blue', approved: 'green', returned: 'red' }
@@ -104,7 +106,7 @@ export function ReportsView({ page, made, startPdf = false, linked = true, canEx
       <div className="flex flex-wrap gap-2.5 items-end">
         <div className="flex flex-col gap-[5px]">
           <span className={LABEL}>Period</span>
-          <Segmented label="Period" options={[{ key: 'month', label: 'Month' }, { key: 'pp', label: 'Pay period' }, { key: 'quarter', label: 'Quarter' }, { key: 'custom', label: 'Custom' }] as const} value={q.kind} onChange={k => go({ kind: k, from: undefined, to: undefined })} />
+          <Segmented label="Period" options={[{ key: 'month', label: 'Month' }, { key: 'pp', label: 'Pay period' }, { key: 'quarter', label: 'Quarter' }, { key: 'custom', label: 'Custom' }] as const} value={q.kind} onChange={k => go({ kind: k, from: undefined, to: undefined, at: undefined })} />
         </div>
         {q.kind === 'custom' ? (
           <div className="flex items-end gap-2">
@@ -114,7 +116,12 @@ export function ReportsView({ page, made, startPdf = false, linked = true, canEx
               <DateField value={range.to} min={range.from} onChange={v => pickDay({ to: v })} className={DATE_FIELD_CLASS} /></label>
           </div>
         ) : (
-          <span className="max-md:basis-full font-(family-name:--font-display) font-extrabold text-[14px] text-tn-ink px-1.5 max-md:px-0.5 pb-2.5 max-md:pb-0 whitespace-nowrap leading-[normal]">{v.label}</span>
+          <span className="max-md:basis-full inline-flex items-center gap-1 pb-1 max-md:pb-0">
+            {/* Earlier and later periods (owner, 8 December 2026). */}
+            {page.steps && <button type="button" aria-label="Previous period" title="Previous period" onClick={() => go({ at: page.steps!.prev })} className={STEP_BTN}><Icon d="M15 18l-6-6 6-6" size={16} color="currentColor" width={2.2} /></button>}
+            <span className="font-(family-name:--font-display) font-extrabold text-[14px] text-tn-ink px-1 whitespace-nowrap leading-[normal]">{v.label}</span>
+            {page.steps && <button type="button" aria-label="Next period" title={page.steps.next ? 'Next period' : 'This is the latest period'} disabled={!page.steps.next} onClick={() => page.steps?.next && go({ at: page.steps.next })} className={STEP_BTN}><Icon d="M9 18l6-6-6-6" size={16} color="currentColor" width={2.2} /></button>}
+          </span>
         )}
         {page.scope === 'all' && <div className="w-full md:w-[170px]"><LabeledSelect label="Team" value={q.team} search onChange={t => go({ team: t, person: 'all' })} options={page.options.teams} /></div>}
         {page.scope !== 'own' && <div className="w-full md:w-[190px]"><LabeledSelect label="Person" value={q.person} search onChange={p => go({ person: p })} options={page.options.people} /></div>}

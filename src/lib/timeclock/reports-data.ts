@@ -18,11 +18,14 @@ import { loadApprovedExtra } from './allowance-data'
 import { loadSubmissions } from './clocky-store'
 import { currentStep, type TimesheetState } from './routing'
 import { holidaysBetween, offDays } from './time-off'
-import { ALL, buildReport, chartMonths, periodOf, type ReportPerson, type ReportQuery, type ReportRow, type ReportView, type TimesheetStatus } from './reports'
+import { addDays } from './periods'
+import { ALL, buildReport, chartMonths, periodOf, periodSteps, type ReportPerson, type ReportQuery, type ReportRow, type ReportView, type TimesheetStatus } from './reports'
 
 
 export interface ReportPage {
   query: ReportQuery
+  /** The arrows beside the period: the reference day before and after; none for Custom. */
+  steps: { prev: string; next: string | null } | null
   view: ReportView
   scope: 'all' | 'team' | 'own'
   scopeLine: string
@@ -55,7 +58,9 @@ export async function loadReport(access: Pick<Access, 'personId' | 'can'>, query
   const zone = dir.zoneOf(me)
   const today = localDate(now, zone)
   const custom = query.kind === 'custom' && query.from && query.to && query.from <= query.to ? { from: query.from, to: query.to } : null
-  const period = periodOf(query.kind, today, settings.anchor, custom)
+  // Another month, pay period or quarter, picked with the arrows; never further ahead than the current one.
+  const at = query.at && query.at <= addDays(today, 120) ? query.at : today
+  const period = periodOf(query.kind, at, settings.anchor, custom)
 
   const led = dir.led.get(me) ?? new Set<string>()
   const scope: ReportPage['scope'] = access.can('ck-all') ? 'all' : access.can('ck-team') && led.size ? 'team' : 'own'
@@ -95,8 +100,8 @@ export async function loadReport(access: Pick<Access, 'personId' | 'can'>, query
     money && ids.length ? c.from('invoices').select('person_id, total, state').in('person_id', ids).neq('state', 'draft').gte('period_start', period.from).lte('period_start', period.to) : { data: [], error: null },
     loadPayTerms(ids),
     loadApprovedExtra(ids, period.from, period.to),
-    scope === 'team' ? loadSubmissions(c, ids) : Promise.resolve(new Map()),
-    scope === 'team' ? loadRoutes(ids) : Promise.resolve(new Map()),
+    scope !== 'own' ? loadSubmissions(c, ids) : Promise.resolve(new Map()),
+    scope !== 'own' ? loadRoutes(ids) : Promise.resolve(new Map()),
   ])
   if (offRes.error) throw new Error(`Time off could not be read: ${offRes.error.message}`)
   if (invRes.error) throw new Error(`Invoices could not be read: ${invRes.error.message}`)
@@ -139,6 +144,7 @@ export async function loadReport(access: Pick<Access, 'personId' | 'can'>, query
   const slug = period.label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
   return {
     query: { ...query, from: period.from, to: period.to }, view, scope, from: period.from, to: period.to,
+    steps: query.kind === 'custom' ? null : periodSteps(query.kind, period.from, period.to, today),
     scopeLine: scope === 'own' ? 'Your own hours only.' : scope === 'team' ? `Your team only: ${leadTeams}. Hours only: invoices are not shown to Team Leaders.` : 'Everyone. Totals in multiples of 15 minutes.',
     file: `north-time-report-${slug}`,
     scopeText: [period.label, scope === 'own' ? dir.nameOf(me) : scope === 'team' ? `${leadTeams} team` : query.team === ALL ? 'All teams' : dir.teams.get(query.team)?.name ?? '',
