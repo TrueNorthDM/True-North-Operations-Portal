@@ -407,12 +407,12 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
       blocks.push(notesSection(p))
       nav.push({ id: two ? `notes-${p.no}` : 'notes', label: two ? `Notes · ${p.reviewer.name.split(' ')[0]}` : 'Meeting notes', state: p.step !== 'meeting' ? 'info' : p.mine ? (notesOf(p) ? 'done' : 'todo') : isPerson ? 'progress' : 'info' })
     }
-    if (showQuestions) { blocks.push(questionsSection); nav.push(questionsNav) }
     blocks.push(questionSection('job'), questionSection('self'), questionSection('feedback'), ...mgrParts.map(managerSection), ...(showExpected ? [expectedSection] : []))
     nav.push(qNav('job'), qNav('self'), qNav('feedback'), ...mgrParts.map(mgrNav), ...(showExpected ? [expectedNav] : []))
     if (pastSection) { blocks.push(pastSection); nav.push(pastNav) }
     blocks.push(goalsSection)
     nav.push(goalsNav)
+    if (showQuestions) { blocks.push(questionsSection); nav.push(questionsNav) }
   }
 
   // ── Step strip: a step is done when every part is past it ──
