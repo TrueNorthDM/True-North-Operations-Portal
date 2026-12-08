@@ -22,8 +22,8 @@ export function TimeOffLive({ data }: { data: TimeOffPage }) {
   return <TimeOffView data={data} api={{ askTimeOff, cancelTimeOff, askCancelTimeOff }} />
 }
 
-export function ReimbursementsLive({ data, documents }: { data: ReimbursementsPage; documents?: { st?: DocFilter } }) {
-  return <ReimbursementsView data={data} send={sendReimbursement} markRmbPaid={markRmbPaid} withdraw={withdrawReimbursement} initial={documents ? { tab: 'docs', st: documents.st } : undefined} />
+export function ReimbursementsLive({ data, documents, everyone = false }: { data: ReimbursementsPage; documents?: { st?: DocFilter }; everyone?: boolean }) {
+  return <ReimbursementsView data={data} send={sendReimbursement} markRmbPaid={markRmbPaid} withdraw={withdrawReimbursement} initial={documents ? { tab: 'docs', st: documents.st } : everyone ? { tab: 'all' } : undefined} />
 }
 
 export function RmbDocLive({ d }: { d: RmbDocPage }) {

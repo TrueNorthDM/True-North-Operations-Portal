@@ -30,6 +30,7 @@ import { bonusGoesOn, bonusPeriodChoices, bonusPreview, bonusReason, defaultBonu
 import { amountOf } from '@/lib/timeclock/reimbursement-rules'
 import type { BonusesPage, BonusView } from '@/lib/timeclock/bonuses-data'
 import type { Result } from '@/lib/timeclock/clocky-types'
+import { useUrlState } from '@/lib/ui/url-state'
 
 type BonusInput = { personId: string; amount: string; reason: string; approvedBy: string; periodStart: string }
 export interface BonusesApi {
@@ -46,7 +47,8 @@ type Tab = 'mine' | 'all'
 export function BonusesView({ data, api, initial }: { data: BonusesPage; api: BonusesApi; initial?: { record?: boolean; tab?: Tab; draft?: Partial<BonusInput> } }) {
   const router = useRouter()
   const [form, setForm] = useState<{ edit: BonusView | null } | null>(initial?.record && data.record ? { edit: null } : null)
-  const [tab, setTab] = useState<Tab>(initial?.tab ?? (data.everyone ? 'all' : 'mine'))
+  // In the address, so Back returns to it (Tina, 8 December 2026).
+  const [tab, setTab] = useUrlState<Tab>('tab', initial?.tab ?? (data.everyone ? 'all' : 'mine'), ['mine', 'all'])
   const [toast, setToast] = useState<ToastState | null>(null)
   const [confirmUi, confirm] = useConfirm()
   const say = (t: ToastState) => { setToast(t); setTimeout(() => setToast(null), 4200) }

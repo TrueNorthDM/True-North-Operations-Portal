@@ -34,6 +34,7 @@ import { Toast, type ToastState } from '../entries/ui'
 import { Tabs } from '@/components/ui/Tabs'
 import { PAGE_TITLE } from '@/lib/ui/type'
 import { PILL, pillClass } from '@/components/ui/Pill'
+import { useUrlState } from '@/lib/ui/url-state'
 
 export interface QueueApi {
   getQueue(): Promise<Result<{ data: QueueData }>>
@@ -77,8 +78,9 @@ export function ApprovalsList({ initialData, api, initial }: {
 }) {
   const router = useRouter()
   const [data, setData] = useState(initialData)
-  const [tab, setTab] = useState<Tab>(initial?.tab ?? 'wait')
-  const [filter, setFilter] = useState<Filter>(initial?.filter ?? 'all')
+  // The tab and the kind stay in the address, so Back returns to them (Tina, 8 December 2026).
+  const [tab, setTab] = useUrlState<Tab>('tab', initial?.tab ?? 'wait', ['wait', 'others', 'done'])
+  const [filter, setFilter] = useUrlState<Filter>('type', initial?.filter ?? 'all', ['all', 'ts', 'off', 'rmb', 'xh', 'cor', 'adv'])
   const [card, setCard] = useState<{ row: ApprovalRow; deny: boolean } | null>(null)
   const [req, setReq] = useState<{ row: QueueRow; deny: boolean } | null>(initial?.request ? { row: [...initialData.wait, ...initialData.others, ...initialData.done].find(r => r.key === initial.request)!, deny: false } : null)
   const [drawer, setDrawer] = useState<number | null>(null)

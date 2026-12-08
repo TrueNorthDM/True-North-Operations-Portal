@@ -33,6 +33,7 @@ import { SEG_BOX, segClass } from '@/lib/ui/segmented'
 import { Tabs } from '@/components/ui/Tabs'
 import { PAGE_TITLE } from '@/lib/ui/type'
 import { PILL, pillClass } from '@/components/ui/Pill'
+import { useUrlState } from '@/lib/ui/url-state'
 
 export interface TimeOffApi {
   askTimeOff(i: { jobcodeId: number; start: string; end: string; hoursPerDay: number; note?: string }): Promise<Result<{ toast: string }>>
@@ -56,7 +57,8 @@ export function TimeOffView({ data, api, initial }: {
   initial?: { modal?: 'ask' | 'cancel'; drawer?: number; tab?: 'mine' | 'all'; form?: Partial<Form> }
 }) {
   const router = useRouter()
-  const [tab, setTab] = useState<'mine' | 'all'>(initial?.tab ?? 'mine')
+  // In the address, so Back returns to it (Tina, 8 December 2026).
+  const [tab, setTab] = useUrlState<'mine' | 'all'>('tab', initial?.tab ?? 'mine', ['mine', 'all'])
   const [drawer, setDrawer] = useState<number | null>(initial?.drawer ?? null)
   const [modal, setModal] = useState<'ask' | 'cancel' | null>(initial?.modal ?? null)
   const [cancelId, setCancelId] = useState<number | null>(initial?.modal === 'cancel' ? initial.drawer ?? null : null)

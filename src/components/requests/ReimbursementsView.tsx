@@ -105,6 +105,9 @@ export function ReimbursementsView({ data, send, markRmbPaid, withdraw, initial 
       const u = new URL(window.location.href)
       if (k === 'docs') u.searchParams.set('view', 'documents')
       else u.searchParams.delete('view')
+      // Everyone's list too (Tina, 8 December 2026), so Back returns to it.
+      if (k === 'all') u.searchParams.set('tab', 'all')
+      else u.searchParams.delete('tab')
       u.searchParams.delete('state')
       window.history.replaceState(null, '', u)
     } catch { /* the address is a convenience */ }

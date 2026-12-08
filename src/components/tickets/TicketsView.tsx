@@ -32,6 +32,7 @@ import { CloseButton, FieldLabel, Icon, LabeledSelect, Modal, MODAL_TITLE, TEXTA
 import { AREAS, checkTicket, durationLabel, settled, stateOf, STATES, timeByPerson, typeOf, TYPES, type TicketInput, type TicketState, type TicketType } from '@/lib/tickets/rules'
 import type { TicketsPage, TicketView } from '@/lib/tickets/data'
 import type { Result } from '@/lib/timeclock/clocky-types'
+import { useUrlState } from '@/lib/ui/url-state'
 
 export interface TicketsApi {
   addTicket(i: TicketInput): Promise<Result<{ toast: string }>>
@@ -55,7 +56,8 @@ const CHECK = 'M5 12l5 5 9-10'
 
 export function TicketsView({ data, api, initial }: { data: TicketsPage; api: TicketsApi; initial?: { tab?: Tab; win?: Win } }) {
   const router = useRouter()
-  const [tab, setTab] = useState<Tab>(initial?.tab ?? 'open')
+  // In the address, so Back returns to it (Tina, 8 December 2026).
+  const [tab, setTab] = useUrlState<Tab>('tab', initial?.tab ?? 'open', ['open', 'done', 'all'])
   const [q, setQ] = useState('')
   const [type, setType] = useState('')
   const [area, setArea] = useState('')

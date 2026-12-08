@@ -31,6 +31,7 @@ import { amountOf } from '@/lib/timeclock/reimbursement-rules'
 import type { AdvancesPage, AdvanceView } from '@/lib/timeclock/advances-data'
 import type { Result } from '@/lib/timeclock/clocky-types'
 import type { Cadence, CadenceRules } from '@/lib/timeclock/periods'
+import { useUrlState } from '@/lib/ui/url-state'
 
 export interface AdvancesApi {
   askAdvance(i: { amount: string; installments: number; reason: string }): Promise<Result<{ toast: string }>>
@@ -46,7 +47,8 @@ export function AdvancesView({ data, api, initial }: { data: AdvancesPage; api: 
   const router = useRouter()
   const [ask, setAsk] = useState(!!initial?.ask)
   const [record, setRecord] = useState(!!initial?.record && !!data.record)
-  const [tab, setTab] = useState<Tab>(initial?.tab ?? 'mine')
+  // In the address, so Back returns to it (Tina, 8 December 2026).
+  const [tab, setTab] = useUrlState<Tab>('tab', initial?.tab ?? 'mine', ['mine', 'all'])
   const [open, setOpen] = useState<number | null>(null)
   const [toast, setToast] = useState<ToastState | null>(null)
   const say = (t: ToastState) => { setToast(t); setTimeout(() => setToast(null), 4200) }

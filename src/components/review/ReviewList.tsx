@@ -24,6 +24,7 @@ import { INPUT } from '@/lib/ui/fields'
 import { DateField } from '@/components/ui/DateField'
 import type { Progress, ProgressRow } from '@/lib/review/progress'
 import type { DateKey } from '@/lib/review/schedule'
+import { useUrlState } from '@/lib/ui/url-state'
 
 export interface ListRow {
   id: number; personId: string; name: string; sub: string; team: string; leader: string | null
@@ -73,7 +74,8 @@ export function ReviewList({ me = null, year, years, intro, rows, imports, canPr
   }
 }) {
   const router = useRouter()
-  const [filter, setFilter] = useState<Filter>('all')
+  // In the address, so Back returns to it (Tina, 8 December 2026).
+  const [filter, setFilter] = useUrlState<Filter>('show', 'all', ['all', 'self', 'review', 'meeting', 'approval', 'approved'])
   const [toast, setToast] = useState<ToastState | null>(null)
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState(openStart && !!kickoff?.canStart)

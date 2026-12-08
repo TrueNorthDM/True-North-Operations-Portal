@@ -25,6 +25,7 @@ import { saveHiddenColumns } from '@/app/(app)/settings/actions'
 import type { HiddenColumns, SaveHidden } from '@/lib/settings/columns'
 import { BTN } from '@/lib/ui/buttons'
 import { Tabs } from '@/components/ui/Tabs'
+import { setUrlParam } from '@/lib/ui/url-state'
 import { PAGE_TITLE } from '@/lib/ui/type'
 
 type Tab = 'people' | 'emails' | 'teams' | 'access' | 'portal'
@@ -149,7 +150,7 @@ export function DirectoryTabs({
       </div>
 
       {/* tabs */}
-      <Tabs label="Directory" items={tabs} value={tab} onChange={setTab} idPrefix="dir-tab" controls="dir-panel" />
+      <Tabs label="Directory" items={tabs} value={tab} onChange={k => { setTab(k); setUrlParam('tab', k === 'people' ? null : k) }} idPrefix="dir-tab" controls="dir-panel" />
 
       <div role="tabpanel" id="dir-panel" aria-labelledby={`dir-tab-${tab}`}>
       {tab === 'people' && (
