@@ -148,4 +148,8 @@ describe('company holidays on the payroll summary (owner, 6 December 2026)', () 
     expect(out.map(e => [e.personId, e.date, e.seconds / 3600])).toEqual([['a', '2026-11-27', 8], ['b', '2026-11-26', 6], ['b', '2026-11-27', 6]])
     expect(holidayEntries(people, [], '2026-12-07', '2026-12-18')).toEqual([])
   })
+  it('pays no holiday to a part-time employee (Tina, 8 December 2026)', () => {
+    const people = [{ id: 'f', fullName: 'Full Time', lastName: 'Time', weeklyHours: null, schedule: 'full' }, { id: 'p', fullName: 'Part Time', lastName: 'Time', weeklyHours: 10, schedule: 'part' }]
+    expect(holidayEntries(people, [], '2026-11-22', '2026-12-05').map(e => e.personId)).toEqual(['f', 'f'])
+  })
 })

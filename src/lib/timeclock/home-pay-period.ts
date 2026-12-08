@@ -38,7 +38,7 @@ import { loadRouteSettings, loadRoutes } from './pay-terms'
 import { addDays, daysBetween, monthEnd, monthStart, periodContaining, periodLabel } from './periods'
 import { currentStep } from './routing'
 import { formatDuration } from './rounding'
-import { holidaysBetween } from './time-off'
+import { holidaysBetween, paidHolidays } from './time-off'
 import { dueTimesheet } from './home-timesheet'
 import { loadNoWave } from './waves-data'
 import { weeklyEquivalent } from './allowance'
@@ -314,7 +314,7 @@ async function readPayPeriod(personId: string, now: Date): Promise<PayPeriodResu
   const [dir, settings, changes, subs, routes, routeSettings, person, noWave] = await Promise.all([
     loadDirectory(), loadClockySettings(), loadCadenceChanges(c, [personId]), loadSubmissions(c, [personId]),
     loadRoutes([personId]), loadRouteSettings(),
-    c.from('people').select('weekly_hours, hours_limit_per').eq('id', personId).maybeSingle(),
+    c.from('people').select('weekly_hours, hours_limit_per, schedule').eq('id', personId).maybeSingle(),
     loadNoWave(c, [personId]),
   ])
   if (person.error) throw new Error(`Your schedule could not be read: ${person.error.message}`)
@@ -387,7 +387,8 @@ async function readPayPeriod(personId: string, now: Date): Promise<PayPeriodResu
     time,
     // Contractors are paid only for hours worked and may work on a holiday within their
     // allowance (owner, 26 October 2026): a holiday credits nothing and changes nothing for them.
-    holidays: route.isContractor ? {} : Object.fromEntries(holidaysBetween(prev.start, current.end)),
+    // Paid holidays only for full-time employees (Tina, 8 December 2026).
+    holidays: paidHolidays({ contractor: route.isContractor, schedule: person.data?.schedule }) ? Object.fromEntries(holidaysBetween(prev.start, current.end)) : {},
   })
   return { ok: true, view }
 }

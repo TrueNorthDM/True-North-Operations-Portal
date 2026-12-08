@@ -244,7 +244,7 @@ const QUICK: Audience[] = [
         'Open North Time, **Approvals**. **Waiting for you** lists the timesheets of the people who report to you.',
         'Press **Review** to open the timesheet: the summary by client and by day, and every entry.',
         'Press **Approve hours** for a contractor (the invoice approver then finishes it) or **Approve for payroll** for an employee (Finance then enters the hours and time off in Rippling). Or press **Send the hours back**, with a reason.',
-        'An employee\'s pay period shows **Worked**, **Time off**, **Holidays** and **To pay**, which adds the three. Company holidays (on the Agenda) are paid to every US employee at their daily hours (8h, or their week / 5 when it is shorter), even with no time recorded; the calendar shows them in teal, not as days with no time, and the payroll summary has a **Holiday** column. Employees do not work on company holidays: time recorded on one shows under **Needs attention**.',
+        'An employee\'s pay period shows **Worked**, **Time off**, **Holidays** and **To pay**, which adds the three. Company holidays (on the Agenda) are paid to every full-time US employee at their daily hours (8h, or their week / 5 when it is shorter), even with no time recorded; part-time employees, like contractors, are paid only the hours they record; the calendar shows them in teal, not as days with no time, and the payroll summary has a **Holiday** column. Employees do not work on company holidays: time recorded on one shows under **Needs attention**.',
       ], video: { vimeo: '1247981239/66c9f06295' } },
       { t: 'Change your team’s hours', steps: [
         'On Time entries, set **Whose hours** to **My team** and pick the person.',

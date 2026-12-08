@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { cancelAskedText, checksOf, countText, historyOf, holidaysBetween, offDays, pillOf, readsOffReason, stepsOf, type OffRequest } from './time-off'
+import { cancelAskedText, checksOf, countText, historyOf, holidaysBetween, offDays, paidHolidays, pillOf, readsOffReason, stepsOf, type OffRequest } from './time-off'
 
 const req = (o: Partial<OffRequest> = {}): OffRequest => ({
   id: 1, personId: 'p', who: 'Tina Gennette', type: 'Vacation', start: '2026-11-23', end: '2026-11-25', hoursPerDay: 8, state: 'pending',
@@ -66,5 +66,14 @@ describe('why cancel: the person and Super Admins only (owner, 5 November 2026)'
     const r = req({ state: 'approved', decidedAt: '2026-11-02T22:00:00Z', cancelAskedAt: '2026-11-03T14:32:00Z' })
     expect(historyOf({ ...r, cancelReason: 'Plans changed.' }, { stamp, nameOf })[0].t).toBe('Cancellation asked by Tina Gennette: "Plans changed."')
     expect(historyOf({ ...r, cancelReason: null }, { stamp, nameOf })[0].t).toBe('Cancellation asked by Tina Gennette')
+  })
+})
+
+describe('who is paid the company holidays', () => {
+  it('full-time employees only (Tina, 8 December 2026)', () => {
+    expect(paidHolidays({ contractor: false, schedule: 'full' })).toBe(true)
+    expect(paidHolidays({ contractor: false, schedule: null })).toBe(true)
+    expect(paidHolidays({ contractor: false, schedule: 'part' })).toBe(false)
+    expect(paidHolidays({ contractor: true, schedule: 'full' })).toBe(false)
   })
 })

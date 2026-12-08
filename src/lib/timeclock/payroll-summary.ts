@@ -17,7 +17,7 @@
 
 import { addDays, payPeriodStart, PAY_PERIOD_DAYS } from './periods'
 import { rangeText, type PeriodKind } from './reports'
-import { holidaysBetween } from './time-off'
+import { holidaysBetween, paidHolidays } from './time-off'
 
 /**
  * The period on screen (owner, 12 November 2026): the one holding `at`, the
@@ -99,6 +99,8 @@ export interface PayrollPerson {
   id: string; fullName: string; lastName: string | null
   /** Their week when it is shorter than 40 hours (the Work tab's Weekly hours): Amy's is 32 (Tina, 20 November 2026). */
   weeklyHours?: number | null
+  /** Full or part-time (the Work tab's Schedule): part-time employees are not paid the company holidays (Tina, 8 December 2026). */
+  schedule?: string | null
 }
 
 /** The full week the expected hours are written for. */
@@ -171,6 +173,7 @@ export function holidayEntries(people: readonly PayrollPerson[], entries: readon
   const had = new Set(entries.filter(e => e.sort === 'pto' && (e.ptoType ?? '').trim().toLowerCase() === 'holiday').map(e => `${e.personId}:${e.date}`))
   const out: PayrollEntry[] = []
   for (const p of people) {
+    if (!paidHolidays({ contractor: false, schedule: p.schedule })) continue
     const w = Number(p.weeklyHours)
     const daily = Math.round(((w > 0 && w < FULL_WEEK ? w : FULL_WEEK) / 5) * 3600)
     for (const d of days) if (!had.has(`${p.id}:${d}`)) out.push({ personId: p.id, date: d, seconds: daily, sort: 'pto', ptoType: 'Holiday', approved: true })

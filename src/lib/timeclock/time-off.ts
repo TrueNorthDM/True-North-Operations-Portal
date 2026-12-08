@@ -26,6 +26,15 @@ export function holidaysBetween(from: string, to: string): Map<string, string> {
   return out
 }
 
+/**
+ * Who is paid for the company holidays (owner, 6 December 2026; part-time out, Tina, 8 December
+ * 2026): US employees on a full-time schedule. A contractor, or an employee working part-time,
+ * is paid only the hours they record.
+ */
+export function paidHolidays(p: { contractor: boolean; schedule: string | null | undefined }): boolean {
+  return !p.contractor && p.schedule !== 'part'
+}
+
 /** The days a request counts (weekdays that are not company holidays), and the weekday holidays it skips. */
 export function offDays(start: string, end: string, holidays: ReadonlyMap<string, string>): { days: string[]; skipped: string[] } {
   const days: string[] = []
