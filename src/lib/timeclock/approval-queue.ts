@@ -25,7 +25,7 @@
  */
 
 import type { Viewer } from './clocky-context'
-import { allRows, db, loadDirectory, must } from './clocky-context'
+import { allRows, db, loadCadenceChanges, loadClockySettings, loadDirectory, must } from './clocky-context'
 import { loadApprovals } from './clocky-approvals'
 import { initials, localDate, timeLabel, dateLabel, rangeLabel } from './format'
 import { formatDuration } from './rounding'
@@ -33,7 +33,7 @@ import { allowanceStatus, hoursForPeriod } from './allowance'
 import { loadApprovedExtra } from './allowance-data'
 import { hoursByClient } from './invoices-data'
 import { loadPayTerms, loadRouteSettings, seesMoney, type InvoiceSettings } from './pay-terms'
-import { periodLabel } from './periods'
+import { cadenceOn, periodLabel, type AnchorChange, type Cadence } from './periods'
 import { currentStep, hoursApprover, invoiceApprover, isSentInvoice, loneInvoiceApprover, oneStep, type TimesheetState } from './routing'
 import type { ApprovalRow } from './clocky-types'
 import { loadRequestRows, moneyViewer, type RequestCard } from './request-cards'
@@ -77,6 +77,14 @@ export interface QueueRow {
   waitingOn?: WaitingOn | null
   /** What is already done on an open row: "Hours approved by Joy Deche, Dec 1". */
   progress?: string | null
+  /**
+   * For the filters (Tina, 8 December 2026): employee or contractor, how the person is paid
+   * now (every 2 weeks or monthly, Timesheet periods), and the day the row belongs to (a
+   * timesheet or invoice: its period's first day; time off: its first day; else the day asked).
+   */
+  contractor?: boolean
+  cadence?: Cadence
+  day?: string
 }
 
 export interface WaitingOn {
@@ -91,6 +99,9 @@ export interface WaitingOn {
 
 export interface QueueData {
   level: Viewer['level']
+  /** For the period picker: today, and the company's pay period starts (Timesheet periods). */
+  today?: string
+  anchors?: AnchorChange[]
   subtitle: string
   wait: QueueRow[]
   others: QueueRow[]
@@ -229,7 +240,7 @@ export async function loadQueue(v: Viewer, now = new Date(), opts: { waitingOnly
           ? { label: 'Recorded', tone: 'neu', by: `No approval for the Deputy Director. Recorded ${shortStamp(s.submitted_at ?? now.toISOString(), v.zone)}.` }
           : null
     push({
-      key: `t${s.id}`, type: 'ts', id: s.id, personId: s.person_id, name: who.name, initials: who.initials, team: who.team,
+      key: `t${s.id}`, type: 'ts', id: s.id, personId: s.person_id, name: who.name, initials: who.initials, team: who.team, day: p.start_date,
       main: route.isContractor ? `${label.full} · ${formatDuration(worked)}` : `${rangeLabel(p.start_date, p.end_date)} · ${formatDuration(worked)}`,
       sub: !route.isContractor ? 'Payroll summary' : money && inv && sent ? `Invoice ${inv.number} · ${usd(Number(inv.total))}${t.paysAs === 'fixed_monthly' ? ', fixed monthly' : ''}` : 'Hours only',
       flag,
@@ -256,7 +267,7 @@ export async function loadQueue(v: Viewer, now = new Date(), opts: { waitingOnly
     const money = seesMoney(asMoney, i.person_id, settings)
     const form = !!i.source
     push({
-      key: `n${i.id}`, type: 'ts', id: i.id, personId: i.person_id, name: who.name, initials: who.initials, team: who.team,
+      key: `n${i.id}`, type: 'ts', id: i.id, personId: i.person_id, name: who.name, initials: who.initials, team: who.team, day: i.period_start,
       main: `${periodLabel({ start: i.period_start, end: i.period_end }).full} · ${form ? 'invoice form' : 'fixed monthly'}`,
       sub: money ? `Invoice ${i.number} · ${usd(Number(i.total))}` : 'No timesheet',
       flag: { text: form ? 'Invoice form' : 'No timesheet', tone: 'neu' },
@@ -316,9 +327,20 @@ export async function loadQueue(v: Viewer, now = new Date(), opts: { waitingOnly
     if (r.done || r.waitingOn !== undefined || !r.ownerName) continue
     r.waitingOn = { name: r.ownerName, initials: initials(r.ownerName.split(' or ')[0]), step: DECIDE[r.type], self: false, since: sinceText(r.askedAt || null, now, v.zone) }
   }
+  // Who each row is, for the filters: employee or contractor, and paid every 2 weeks or monthly (Tina, 8 December 2026).
+  const everyone = [...new Set(rows.map(r => r.personId))]
+  const [allTerms, clock, cadences] = await Promise.all([loadPayTerms(everyone), loadClockySettings(), loadCadenceChanges(c, everyone)])
+  const today = localDate(now.toISOString(), v.zone)
+  for (const r of rows) {
+    r.contractor = !!allTerms.get(r.personId)?.route.isContractor
+    r.cadence = cadenceOn(today, { changes: cadences.get(r.personId) ?? [], fallback: clock.defaultCadence }).cadence
+    if (!r.day) r.day = r.askedAt ? localDate(r.askedAt, v.zone) : today
+  }
   const byAsked = (a: QueueRow, b: QueueRow) => (a.askedAt < b.askedAt ? 1 : -1)
   return {
     level: v.level,
+    today,
+    anchors: clock.anchors,
     subtitle: await subtitleFor(v, settings, dir),
     wait: open.filter(mine),
     others: open.filter(r => !mine(r) && inTeam(r)),

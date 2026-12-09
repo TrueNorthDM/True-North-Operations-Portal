@@ -118,6 +118,8 @@ export interface CardRow {
   done: { label: string; tone: 'ok' | 'warn' | 'bad' | 'neu' | 'teal'; by: string } | null
   href: string | null
   request: RequestCard
+  /** The day it belongs to, for the period filter of Approvals (time off: its first day; else the day asked). */
+  day?: string
 }
 
 const short = (t: string, zone: string) => `${dateLabel(localDate(t, zone)).replace(/, \d{4}$/, '')}, ${timeLabel(t, zone)}`
@@ -337,7 +339,7 @@ export async function loadRequestRows(v: Viewer, dir: Directory, since: string, 
         return { label: 'Approved', tone: 'ok', by: `${dir.nameOf(r.decided_by)}, ${dateLabel(localDate(r.decided_at!, v.zone)).replace(/, \d{4}$/, '')}.` }
       }
       out.push({
-        key: `o${r.id}`, type: 'off', id: r.id, personId: r.person_id, ...who,
+        key: `o${r.id}`, type: 'off', id: r.id, personId: r.person_id, ...who, day: r.start_date,
         main: `${kind} · ${formatDuration(seconds)}`, sub: label,
         flag: cancelAsk ? { text: 'Cancellation asked', tone: 'warn' } : late && pending ? { text: `${LATE_TAG}, ${ordinal(lateNth)} this year`, tone: 'warn' } : clash.length ? { text: `${clash[0].who} is off ${dayLabel(clash[0].d)}`, tone: 'neu' } : null,
         why: cancelAsk ? (cancelReason ? `"${cancelReason}"` : null) : reason ? `"${reason}"` : null,

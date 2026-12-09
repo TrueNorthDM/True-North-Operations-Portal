@@ -32,9 +32,25 @@ import { RMB_CHANGED } from '@/lib/timeclock/reimbursement-reports'
 import { HistoryDrawer } from '../entries/HistoryDrawer'
 import { Toast, type ToastState } from '../entries/ui'
 import { Tabs } from '@/components/ui/Tabs'
-import { PAGE_TITLE } from '@/lib/ui/type'
+import { FIELD_LABEL, PAGE_TITLE } from '@/lib/ui/type'
 import { PILL, pillClass } from '@/components/ui/Pill'
 import { useUrlState } from '@/lib/ui/url-state'
+import { Segmented } from '@/components/ui/Segmented'
+import { inGroup, inPeriod, periodOfPaid, type Paid, type Who } from '@/lib/timeclock/approval-filters'
+import { addDays } from '@/lib/timeclock/periods'
+
+const PAID_KEY = 'tn-approvals-paid'
+const PAID_OPTIONS = [{ key: '2w', label: 'Every 2 weeks' }, { key: 'mo', label: 'Monthly' }] as const
+const WHO_OPTIONS = [{ key: 'all', label: 'Everyone' }, { key: 'emp', label: 'Employees' }, { key: 'con', label: 'Contractors' }] as const
+const STEP_BTN = 'w-8 h-8 rounded-[9px] flex items-center justify-center text-tn-ink hover:bg-white disabled:opacity-35 disabled:hover:bg-transparent disabled:cursor-default'
+/** Every day of the last 400, for the period kept in the address (`at`): a day from further back is ignored. */
+function periodDays(today?: string): string[] {
+  if (!today) return []
+  return Array.from({ length: 400 }, (_, i) => addDays(today, -i))
+}
+function Chevron({ d }: { d: string }) {
+  return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
+}
 
 export interface QueueApi {
   getQueue(): Promise<Result<{ data: QueueData }>>
@@ -81,6 +97,24 @@ export function ApprovalsList({ initialData, api, initial }: {
   // The tab and the kind stay in the address, so Back returns to them (Tina, 8 December 2026).
   const [tab, setTab] = useUrlState<Tab>('tab', initial?.tab ?? 'wait', ['wait', 'others', 'done'])
   const [filter, setFilter] = useUrlState<Filter>('type', initial?.filter ?? 'all', ['all', 'ts', 'off', 'rmb', 'xh', 'cor', 'adv'])
+  // How the person is paid comes first, then the period, then the type (Tina and the owner, 8-9 December 2026).
+  // The design checks and the manual's pictures show every row, as before.
+  const required = !initial
+  const [paid, setPaidRaw] = useUrlState<'' | Paid>('paid', '', ['', '2w', 'mo'])
+  const [who, setWho] = useUrlState<Who>('who', 'all', ['all', 'emp', 'con'])
+  const [at, setAt] = useUrlState<string>('at', '', ['', ...periodDays(data.today)])
+  const setPaid = (v: Paid) => {
+    setPaidRaw(v)
+    setAt('')
+    try { localStorage.setItem(PAID_KEY, v) } catch { /* only a convenience */ }
+  }
+  // The choice is remembered for next time, so it is picked once.
+  useEffect(() => {
+    if (!required || paid) return
+    try { const v = localStorage.getItem(PAID_KEY); if (v === '2w' || v === 'mo') setPaidRaw(v) } catch { /* none kept */ }
+  }, [required, paid, setPaidRaw])
+  const today = data.today ?? ''
+  const picked = paid && today ? periodOfPaid(paid, at || today, data.anchors ?? []) : null
   const [card, setCard] = useState<{ row: ApprovalRow; deny: boolean } | null>(null)
   const [req, setReq] = useState<{ row: QueueRow; deny: boolean } | null>(initial?.request ? { row: [...initialData.wait, ...initialData.others, ...initialData.done].find(r => r.key === initial.request)!, deny: false } : null)
   const [drawer, setDrawer] = useState<number | null>(null)
@@ -163,9 +197,15 @@ export function ApprovalsList({ initialData, api, initial }: {
     }
   }
 
-  const list = tab === 'wait' ? data.wait : tab === 'others' ? data.others : data.done
+  const inScope = (r: QueueRow) => !required || (!!paid && !!picked && inPeriod(r, paid, who, picked))
+  const tabList = (t: Tab) => (t === 'wait' ? data.wait : t === 'others' ? data.others : data.done).filter(inScope)
+  const list = tabList(tab)
   const shown = list.filter(r => filter === 'all' || r.type === filter)
   const count = (k: Filter) => list.filter(r => k === 'all' || r.type === k).length
+  // The same people in other periods: said under the list, so nothing waiting is missed.
+  const raw = tab === 'wait' ? data.wait : tab === 'others' ? data.others : data.done
+  const elsewhere = required && paid && picked ? raw.filter(r => inGroup(r, paid, who) && !inPeriod(r, paid, who, picked) && (filter === 'all' || r.type === filter)) : []
+  const nearest = elsewhere.map(r => r.day ?? '').filter(Boolean).sort((a, b) => Math.abs(Date.parse(a) - Date.parse(today)) - Math.abs(Date.parse(b) - Date.parse(today)))[0] ?? null
 
   const open = (r: QueueRow) => {
     if (r.request && !(r.done && r.href)) return setReq({ row: r, deny: false })
@@ -198,8 +238,28 @@ export function ApprovalsList({ initialData, api, initial }: {
       </div>
 
       <Tabs<Tab> label="Approvals" value={tab} onChange={k => { setTab(k); setFilter('all') }}
-        items={[{ key: 'wait', label: 'Waiting for you', count: data.wait.length }, { key: 'others', label: 'With others', count: data.others.length }, { key: 'done', label: 'Decided', count: data.done.length }]} />
-      <div className="flex items-center gap-3 flex-wrap">
+        items={[{ key: 'wait', label: 'Waiting for you', count: required && !paid ? null : tabList('wait').length }, { key: 'others', label: 'With others', count: required && !paid ? null : tabList('others').length }, { key: 'done', label: 'Decided', count: required && !paid ? null : tabList('done').length }]} />
+      {required && (
+        <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
+          <div className="flex flex-col gap-[5px]">
+            <span className={FIELD_LABEL}>Paid {!paid && <span className="text-[#c8323d] normal-case tracking-normal font-semibold">(pick one first)</span>}</span>
+            <Segmented label="How they are paid" options={PAID_OPTIONS} value={paid || null} onChange={setPaid} />
+          </div>
+          <div className={`flex flex-col gap-[5px] ${picked ? '' : 'opacity-40 pointer-events-none'}`} aria-disabled={!picked}>
+            <span className={FIELD_LABEL}>{paid === 'mo' ? 'Month' : 'Pay period'}</span>
+            <span className="inline-flex items-center gap-1 h-[40px]">
+              <button type="button" aria-label="Earlier" title="Earlier" disabled={!picked} onClick={() => picked && setAt(picked.prev)} className={STEP_BTN}><Chevron d="M15 18l-6-6 6-6" /></button>
+              <span className="font-(family-name:--font-display) font-extrabold text-[14px] text-tn-ink px-1 whitespace-nowrap">{picked ? picked.label : 'Pick how they are paid'}</span>
+              <button type="button" aria-label="Later" title="Later" disabled={!picked || picked.next > today} onClick={() => picked && setAt(picked.next)} className={STEP_BTN}><Chevron d="M9 18l6-6-6-6" /></button>
+            </span>
+          </div>
+          <div className={`flex flex-col gap-[5px] ${picked ? '' : 'opacity-40 pointer-events-none'}`} aria-disabled={!picked}>
+            <span className={FIELD_LABEL}>Type</span>
+            <Segmented label="Type" options={WHO_OPTIONS} value={who} onChange={setWho} />
+          </div>
+        </div>
+      )}
+      {(!required || paid) && <div className="flex items-center gap-3 flex-wrap">
         <div className="flex flex-wrap gap-1.5">
           {FILTERS.map(([k, label]) => {
             const on = filter === k
@@ -211,9 +271,14 @@ export function ApprovalsList({ initialData, api, initial }: {
             )
           })}
         </div>
-      </div>
+      </div>}
 
-      {shown.length > 0 ? (
+      {required && !paid ? (
+        <div className="bg-white border-[1.5px] border-dashed border-[#e0c25a] rounded-[14px] px-5 py-12 flex flex-col items-center gap-1.5 text-center">
+          <div className="font-(family-name:--font-display) font-extrabold text-[15px] text-tn-ink">Pick how they are paid to see the list</div>
+          <div className="text-[13px] text-muted">Every 2 weeks: the payroll employees and the contractors paid every 2 weeks. Monthly: the contractors paid by the month.</div>
+        </div>
+      ) : shown.length > 0 ? (
         <>
           <div className="flex flex-col gap-px bg-[var(--row-rule)] border border-[var(--panel-border)] rounded-[14px] overflow-hidden">
             {shown.map(r => {
@@ -309,6 +374,12 @@ export function ApprovalsList({ initialData, api, initial }: {
           <div className="font-(family-name:--font-display) font-extrabold text-[15px] text-tn-ink">{tab === 'wait' ? 'Nothing waiting for you' : tab === 'others' ? 'Nothing with anyone else' : 'Nothing decided yet'}</div>
           <div className="text-[13px] text-muted">New requests also arrive in the bell.</div>
         </div>
+      )}
+      {elsewhere.length > 0 && (
+        <p className="m-0 -mt-1 text-[13px] text-[#8a6d1a] bg-[#fdf8e7] border border-[#f0e2a8] rounded-[10px] px-3 py-2">
+          {elsewhere.length} more {tab === 'wait' ? 'waiting for you' : tab === 'others' ? 'with others' : 'decided'} in other {paid === 'mo' ? 'months' : 'pay periods'}.{' '}
+          {nearest && <button type="button" onClick={() => setAt(nearest)} className="font-bold text-tn-teal underline cursor-pointer">Go to {periodOfPaid(paid as Paid, nearest, data.anchors ?? []).label}</button>}
+        </p>
       )}
 
       {dialog}
