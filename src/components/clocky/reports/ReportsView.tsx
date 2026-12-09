@@ -17,6 +17,7 @@ import { FieldLabel, Icon, LabeledSelect, Toast, type ToastState } from '@/compo
 import type { ReportPage } from '@/lib/timeclock/reports-data'
 import { reportSearch as search, type ReportQuery, type ReportView, type TimesheetStatus } from '@/lib/timeclock/reports'
 import { Pill, type PillColor } from '@/components/ui/Pill'
+import { PAID_KEY, PAID_OPTIONS, WHO_OPTIONS } from '@/lib/timeclock/approval-filters'
 import { fitOnePage, pagePx, sheetPages } from '@/lib/timeclock/receipt-pages'
 import { ReportSheet } from './ReportSheet'
 import { DateField } from '@/components/ui/DateField'
@@ -56,12 +57,23 @@ export function ReportsView({ page, made, startPdf = false, linked = true, canEx
   }
   const q = page.query
   const v = page.view
+  // Paid picks the period that goes with it: every 2 weeks, the pay period; monthly, the month. Remembered for next time.
+  const pickPaid = (v: '2w' | 'mo') => {
+    try { localStorage.setItem(PAID_KEY, v) } catch { /* only a convenience */ }
+    go({ paid: v, kind: v === '2w' ? 'pp' : 'month', at: undefined, from: undefined, to: undefined })
+  }
   const go = (patch: Partial<ReportQuery>) => {
     if (!linked) return
     const next = { ...q, ...patch }
     const s = search(next)
     startTransition(() => router.replace(withViewAs(`/clocky-hours/reports${s ? `?${s}` : ''}`), { scroll: false }))
-  }
+  }  // The choice made before, on this or another page, picks it again here.
+  useEffect(() => {
+    if (!page.needsPaid || !linked) return
+    try { const v = localStorage.getItem(PAID_KEY); if (v === '2w' || v === 'mo') pickPaid(v) } catch { /* none kept */ }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page.needsPaid, linked])
+
   // Each date applies as soon as both make a range, not only when the box loses focus.
   const pickDay = (patch: Partial<typeof range>) => {
     const next = { ...range, ...patch }
@@ -102,8 +114,21 @@ export function ReportsView({ page, made, startPdf = false, linked = true, canEx
         </div>}
       </div>
 
+      {/* How the people are paid comes first, then the type (Tina and the owner, 9 December 2026). */}
+      {page.scope !== 'own' && (
+        <div className="flex flex-wrap gap-x-5 gap-y-3 items-end">
+          <div className="flex flex-col gap-[5px]">
+            <span className={LABEL}>Paid {!q.paid && <span className="text-[#c8323d] normal-case tracking-normal font-semibold">(pick one first)</span>}</span>
+            <Segmented label="How they are paid" options={PAID_OPTIONS} value={q.paid ?? null} onChange={pickPaid} />
+          </div>
+          <div className={`flex flex-col gap-[5px] ${q.paid ? '' : 'opacity-40 pointer-events-none'}`} aria-disabled={!q.paid}>
+            <span className={LABEL}>Type</span>
+            <Segmented label="Type" options={WHO_OPTIONS} value={q.who ?? 'all'} onChange={k => go({ who: k === 'all' ? undefined : k })} />
+          </div>
+        </div>
+      )}
       {/* On a phone the month goes on its own line under Period, and Team, Person and Client take the full width. */}
-      <div className="flex flex-wrap gap-2.5 items-end">
+      <div className={`flex flex-wrap gap-2.5 items-end ${page.needsPaid ? 'opacity-40 pointer-events-none' : ''}`}>
         <div className="flex flex-col gap-[5px]">
           <span className={LABEL}>Period</span>
           <Segmented label="Period" options={[{ key: 'month', label: 'Month' }, { key: 'pp', label: 'Pay period' }, { key: 'quarter', label: 'Quarter' }, { key: 'custom', label: 'Custom' }] as const} value={q.kind} onChange={k => go({ kind: k, from: undefined, to: undefined, at: undefined })} />
@@ -132,6 +157,12 @@ export function ReportsView({ page, made, startPdf = false, linked = true, canEx
         </div>
       </div>
 
+      {page.needsPaid ? (
+        <div className="bg-white border-[1.5px] border-dashed border-[#e0c25a] rounded-[14px] px-5 py-12 flex flex-col items-center gap-1.5 text-center">
+          <div className="font-(family-name:--font-display) font-extrabold text-[15px] text-tn-ink">Pick how they are paid to see the report</div>
+          <div className="text-[13px] text-muted">Every 2 weeks: the payroll employees and the contractors paid every 2 weeks. Monthly: the contractors paid by the month.</div>
+        </div>
+      ) : <>
       <div className={`grid grid-cols-2 gap-3 ${v.cards.length > 5 ? 'lg:grid-cols-3 xl:grid-cols-6' : 'lg:grid-cols-5'}`}>
         {v.cards.map(c => {
           const body = (<>
@@ -229,6 +260,7 @@ export function ReportsView({ page, made, startPdf = false, linked = true, canEx
           ))}
         </div>
       </div>
+      </>}
 
       {pdf && canExport && (
         <ReportPdf view={v} scope={page.scopeText} file={page.file} made={made} href={`/clocky-hours/reports/pdf${qs ? `?${qs}` : ''}`} onClose={() => setPdf(false)}

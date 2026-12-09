@@ -14,6 +14,10 @@
 import { addDays, gridPeriod, monthEnd, monthStart, periodLabel, type AnchorChange, type Cadence } from './periods'
 
 export type Paid = '2w' | 'mo'
+/** The choice is remembered per browser, the same for Approvals, Reports and Invoices. */
+export const PAID_KEY = 'tn-paid'
+export const PAID_OPTIONS = [{ key: '2w', label: 'Every 2 weeks' }, { key: 'mo', label: 'Monthly' }] as const
+export const WHO_OPTIONS = [{ key: 'all', label: 'Everyone' }, { key: 'emp', label: 'Employees' }, { key: 'con', label: 'Contractors' }] as const
 export type Who = 'all' | 'emp' | 'con'
 export interface FilterRow { contractor?: boolean; cadence?: Cadence; day?: string }
 export interface PickedPeriod { start: string; end: string; label: string; prev: string; next: string }

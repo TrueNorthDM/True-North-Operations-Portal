@@ -20,7 +20,7 @@ import { db, loadDirectory, oneOf, rowsOf } from './clocky-context'
 import { dateLabel, initials as initialsOf, localDate, monthLong, monthYear, stampLabel } from './format'
 import { INV_COLS, LINE_COLS, invoiceDocOf, paidText, usd, type DocTone, type InvRow, type InvoiceDocView, type LineRow } from './invoice-doc'
 import { isFinance, loadRouteSettings, loadRoutes, seesAllMoney, seesMoney, type InvoiceSettings } from './pay-terms'
-import { periodLabel } from './periods'
+import { periodLabel, isWholeMonth } from './periods'
 import { currentStep, hoursApprover, invoiceApprover, loneInvoiceApprover, oneStep, type RoutePerson, type TimesheetState } from './routing'
 import { cameFrom } from '@/lib/invoice-form/rules'
 import { csvDate } from '@/lib/format/csv'
@@ -77,6 +77,8 @@ export interface InvoiceListRow {
   teamColor: string
   /** "October 2026" */
   period: string
+  /** A whole month is a monthly invoice; otherwise every 2 weeks (the Paid filter, 9 December 2026). */
+  cadence: 'monthly' | 'biweekly'
   /** "$20.00/h", "Fixed monthly", "Fixed, no timesheet" */
   pays: string
   total: string
@@ -167,6 +169,7 @@ export function buildInvoiceList(src: ListSource): InvoiceList {
     return {
       id: i.id, number: i.number, personId: i.person_id, who: p.name, initials: initialsOf(p.name), team: p.team, teamColor: p.color,
       period: periodLabel({ start: i.period_start, end: i.period_end }).full, pays: paysOf(i.kind, src.rates.get(i.id), i.source),
+      cadence: isWholeMonth({ start: i.period_start, end: i.period_end }) ? 'monthly' : 'biweekly',
       total: usd(Number(i.total)), amount: Number(i.total), st, where, paidOn: i.paid_on, csvWhere,
       canPay: src.finance && st === 'appr',
     }

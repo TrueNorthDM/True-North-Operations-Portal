@@ -13,7 +13,11 @@
  * PDF in the portal does; Mark paid opens the 6G dialog.
  */
 
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useUrlState } from '@/lib/ui/url-state'
+import { Segmented } from '@/components/ui/Segmented'
+import { FIELD_LABEL } from '@/lib/ui/type'
+import { PAID_KEY, PAID_OPTIONS, type Paid } from '@/lib/timeclock/approval-filters'
 import { failText } from '@/lib/ui/action-error'
 import { useRouter } from 'next/navigation'
 import { withViewAs } from '@/components/ViewAsKeeper'
@@ -61,6 +65,24 @@ export function InvoicesList({ data, api, initial, extra }: {
   const [person, setPerson] = useState(EVERYONE)
   // Opened on a state (Home's "Invoices to pay" opens on Approved): every period, as the cards count them all.
   const [period, setPeriod] = useState(initial?.st && initial.st !== 'all' ? ALL_PERIODS : data.defaultPeriod)
+  // How the contractor is paid comes first, then the period (Tina and the owner, 9 December 2026).
+  // Opened on a state (Home's cards) or by a design check, every invoice shows, as before.
+  const required = data.mode === 'all' && !initial
+  const [paid, setPaidRaw] = useUrlState<'' | Paid>('paid', '', ['', '2w', 'mo'])
+  const cadence = paid === 'mo' ? 'monthly' : 'biweekly'
+  const paidPeriods = data.periods.filter(p => data.rows.some(r => r.period === p && r.cadence === cadence))
+  const setPaid = (v: Paid) => {
+    setPaidRaw(v)
+    const c = v === 'mo' ? 'monthly' : 'biweekly'
+    setPeriod(data.periods.find(p => data.rows.some(r => r.period === p && r.cadence === c)) ?? ALL_PERIODS)
+    try { localStorage.setItem(PAID_KEY, v) } catch { /* only a convenience */ }
+  }
+  useEffect(() => {
+    if (!required || paid) return
+    try { const v = localStorage.getItem(PAID_KEY); if (v === '2w' || v === 'mo') setPaidRaw(v) } catch { /* none kept */ }
+  }, [required, paid, setPaidRaw])
+  // A period of the other schedule does not stay picked: the latest of this one instead.
+  const periodShown = required && paid && period !== ALL_PERIODS && !paidPeriods.includes(period) ? (paidPeriods[0] ?? ALL_PERIODS) : period
   const [pdf, setPdf] = useState<InvoiceDocView | null>(initial?.pdf ?? null)
   const [pay, setPay] = useState<PayTarget | null>(() => {
     const r = initial?.pay ? data.rows.find(x => x.id === initial.pay) : null
@@ -77,7 +99,7 @@ export function InvoicesList({ data, api, initial, extra }: {
   }
 
   const shown = mine ? data.rows : data.rows.filter(r =>
-    (period === ALL_PERIODS || r.period === period) && (person === EVERYONE || r.who === person) && matches(r.st, st))
+    (!required || (!!paid && r.cadence === cadence)) && (periodShown === ALL_PERIODS || r.period === periodShown) && (person === EVERYONE || r.who === person) && matches(r.st, st))
   const sum = (rows: InvoiceListRow[]) => rows.reduce((n, r) => n + r.amount, 0)
   const wait = data.rows.filter(r => r.st === 'wait' || r.st === 'hrs')
   const appr = data.rows.filter(r => r.st === 'appr')
@@ -145,14 +167,20 @@ export function InvoicesList({ data, api, initial, extra }: {
         <>
           <ListStrip cards={strip} active={st} onPick={c => { setSt(c.k); setPeriod(c.period) }} />
           <div className="flex flex-wrap gap-2.5 items-end">
+            {required && (
+              <div className="flex flex-col gap-[5px]">
+                <span className={FIELD_LABEL}>Paid {!paid && <span className="text-[#c8323d] normal-case tracking-normal font-semibold">(pick one first)</span>}</span>
+                <Segmented label="How they are paid" options={PAID_OPTIONS} value={paid || null} onChange={setPaid} />
+              </div>
+            )}
             <StateSwitch options={SEG} value={st} onChange={setSt} />
             <div className="w-[220px]">
               <LabeledSelect label="Person" value={person} onChange={setPerson} search
                 options={[EVERYONE, ...data.people].map(p => ({ value: p, label: p }))} />
             </div>
             <div className="w-[190px]">
-              <LabeledSelect label="Period" value={period} onChange={setPeriod}
-                options={[...data.periods, ALL_PERIODS].map(p => ({ value: p, label: p }))} />
+              <LabeledSelect label={paid === 'mo' ? 'Month' : paid === '2w' ? 'Pay period' : 'Period'} value={periodShown} onChange={setPeriod}
+                options={[...(required ? paidPeriods : data.periods), ALL_PERIODS].map(p => ({ value: p, label: p }))} />
             </div>
             <ExportCsvButton onClick={exportCsv} />
           </div>
@@ -221,7 +249,7 @@ export function InvoicesList({ data, api, initial, extra }: {
 
       {data.mode !== 'none' && shown.length === 0 && (
         <div className="bg-white border border-[var(--panel-border)] rounded-[14px] px-5 py-11 text-center text-[13.5px] text-muted">
-          {data.rows.length ? 'No invoices match these filters.' : mine ? 'No invoices yet. Send your first one after you submit your timesheet.' : 'No invoices yet. Contractors send them after they submit their timesheets.'}
+          {required && !paid ? 'Pick how they are paid to see the invoices: every 2 weeks or monthly.' : data.rows.length ? 'No invoices match these filters.' : mine ? 'No invoices yet. Send your first one after you submit your timesheet.' : 'No invoices yet. Contractors send them after they submit their timesheets.'}
         </div>
       )}
 

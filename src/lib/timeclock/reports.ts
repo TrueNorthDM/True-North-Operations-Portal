@@ -70,7 +70,7 @@ export function periodSteps(kind: PeriodKind, from: string, to: string, today: s
 
 // ── The filters, in the address ─────────────────────────────────────────────
 
-export interface ReportQuery { kind: PeriodKind; from?: string; to?: string; /** The reference day for a month, pay period or quarter other than the last one ended. */ at?: string; team: string; person: string; client: string; bill: BillFilter }
+export interface ReportQuery { kind: PeriodKind; from?: string; to?: string; /** The reference day for a month, pay period or quarter other than the last one ended. */ at?: string; /** How the people are paid, then employee or contractor (9 December 2026). */ paid?: '2w' | 'mo'; who?: 'emp' | 'con'; team: string; person: string; client: string; bill: BillFilter }
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/
 
@@ -81,6 +81,8 @@ export function parseReportQuery(sp: Record<string, string | undefined>): Report
     from: sp.from && ISO.test(sp.from) ? sp.from : undefined,
     to: sp.to && ISO.test(sp.to) ? sp.to : undefined,
     at: kind !== 'custom' && sp.at && ISO.test(sp.at) ? sp.at : undefined,
+    paid: sp.paid === '2w' || sp.paid === 'mo' ? sp.paid : undefined,
+    who: sp.who === 'emp' || sp.who === 'con' ? sp.who : undefined,
     team: sp.team || ALL, person: sp.person || ALL, client: sp.client || ALL,
     bill: sp.bill === 'yes' || sp.bill === 'no' ? sp.bill : 'all',
   }
@@ -92,6 +94,8 @@ export function reportSearch(q: ReportQuery): string {
   if (q.kind === 'custom' && q.from) p.set('from', q.from)
   if (q.kind === 'custom' && q.to) p.set('to', q.to)
   if (q.kind !== 'custom' && q.at) p.set('at', q.at)
+  if (q.paid) p.set('paid', q.paid)
+  if (q.who) p.set('who', q.who)
   if (q.team !== ALL) p.set('team', q.team)
   if (q.person !== ALL) p.set('person', q.person)
   if (q.client !== ALL) p.set('client', q.client)

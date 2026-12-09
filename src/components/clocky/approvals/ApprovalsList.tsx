@@ -36,12 +36,9 @@ import { FIELD_LABEL, PAGE_TITLE } from '@/lib/ui/type'
 import { PILL, pillClass } from '@/components/ui/Pill'
 import { useUrlState } from '@/lib/ui/url-state'
 import { Segmented } from '@/components/ui/Segmented'
-import { inGroup, inPeriod, periodOfPaid, type Paid, type Who } from '@/lib/timeclock/approval-filters'
+import { inGroup, inPeriod, PAID_KEY, PAID_OPTIONS, periodOfPaid, WHO_OPTIONS, type Paid, type Who } from '@/lib/timeclock/approval-filters'
 import { addDays } from '@/lib/timeclock/periods'
 
-const PAID_KEY = 'tn-approvals-paid'
-const PAID_OPTIONS = [{ key: '2w', label: 'Every 2 weeks' }, { key: 'mo', label: 'Monthly' }] as const
-const WHO_OPTIONS = [{ key: 'all', label: 'Everyone' }, { key: 'emp', label: 'Employees' }, { key: 'con', label: 'Contractors' }] as const
 const STEP_BTN = 'w-8 h-8 rounded-[9px] flex items-center justify-center text-tn-ink hover:bg-white disabled:opacity-35 disabled:hover:bg-transparent disabled:cursor-default'
 /** Every day of the last 400, for the period kept in the address (`at`): a day from further back is ignored. */
 function periodDays(today?: string): string[] {

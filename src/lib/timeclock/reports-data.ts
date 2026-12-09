@@ -11,14 +11,14 @@
 
 import type { Access } from '@/lib/access/resolve'
 import { teamColour } from '@/lib/directory/team-colour'
-import { allRows, db, entryClient2026, isStaff, loadCatalog, loadClockySettings, loadDirectory } from './clocky-context'
+import { allRows, db, entryClient2026, isStaff, loadCadenceChanges, loadCatalog, loadClockySettings, loadDirectory } from './clocky-context'
 import { localDate } from './format'
 import { loadPayTerms, seesAllMoney, loadRouteSettings, loadRoutes } from './pay-terms'
 import { loadApprovedExtra } from './allowance-data'
 import { loadSubmissions } from './clocky-store'
 import { currentStep, type TimesheetState } from './routing'
 import { holidaysBetween, offDays } from './time-off'
-import { addDays } from './periods'
+import { addDays, cadenceOn } from './periods'
 import { ALL, buildReport, chartMonths, periodOf, periodSteps, type ReportPerson, type ReportQuery, type ReportRow, type ReportView, type TimesheetStatus } from './reports'
 
 
@@ -26,6 +26,8 @@ export interface ReportPage {
   query: ReportQuery
   /** The arrows beside the period: the reference day before and after; none for Custom. */
   steps: { prev: string; next: string | null } | null
+  /** Nothing shown until how the people are paid is picked (whoever sees more than themselves). */
+  needsPaid?: boolean
   view: ReportView
   scope: 'all' | 'team' | 'own'
   scopeLine: string
@@ -66,7 +68,17 @@ export async function loadReport(access: Pick<Access, 'personId' | 'can'>, query
   const scope: ReportPage['scope'] = access.can('ck-all') ? 'all' : access.can('ck-team') && led.size ? 'team' : 'own'
   // Every row's amount for whoever sees everyone's money; on their own page, their own (seesMoney).
   const money = scope === 'own' || seesAllMoney(access, inv)
-  const pool = [...dir.people.values()].filter(p => scope === 'all' ? isStaff(p) : scope === 'team' ? !p.board && p.teamIds.some(t => led.has(t)) : p.id === me)
+  const everyone = [...dir.people.values()].filter(p => scope === 'all' ? isStaff(p) : scope === 'team' ? !p.board && p.teamIds.some(t => led.has(t)) : p.id === me)
+  // Who sees more than themselves picks how the people are paid first, then the type (Tina and the owner, 9 December 2026).
+  const needsPaid = scope !== 'own' && !query.paid
+  let pool = needsPaid ? [] : everyone
+  if (scope !== 'own' && query.paid) {
+    const all = everyone.map(p => p.id)
+    const [cad, kinds] = await Promise.all([loadCadenceChanges(c, all), loadPayTerms(all)])
+    const want = query.paid === '2w' ? 'biweekly' : 'monthly'
+    pool = everyone.filter(p => cadenceOn(period.to < today ? period.to : today, { changes: cad.get(p.id) ?? [], fallback: settings.defaultCadence }).cadence === want
+      && (!query.who || (query.who === 'con') === !!kinds.get(p.id)?.route.isContractor))
+  }
   const ids = pool.map(p => p.id)
 
   const chartFrom = chartMonths(period.to)[0]
@@ -145,6 +157,7 @@ export async function loadReport(access: Pick<Access, 'personId' | 'can'>, query
   return {
     query: { ...query, from: period.from, to: period.to }, view, scope, from: period.from, to: period.to,
     steps: query.kind === 'custom' ? null : periodSteps(query.kind, period.from, period.to, today),
+    needsPaid,
     scopeLine: scope === 'own' ? 'Your own hours only.' : scope === 'team' ? `Your team only: ${leadTeams}. Hours only: invoices are not shown to Team Leaders.` : 'Everyone. Totals in multiples of 15 minutes.',
     file: `north-time-report-${slug}`,
     scopeText: [period.label, scope === 'own' ? dir.nameOf(me) : scope === 'team' ? `${leadTeams} team` : query.team === ALL ? 'All teams' : dir.teams.get(query.team)?.name ?? '',
