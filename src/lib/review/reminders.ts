@@ -114,7 +114,7 @@ export async function runReviewNotices(now = new Date()): Promise<NoticeReport> 
   for (const r of approved) if (!latest.has(r.person_id)) latest.set(r.person_id, r)
   if (latest.size) {
     const managerOf = new Map(rosterParticipants(roster, settings).map(p => [p.personId, p.reviewerId]))
-    const goals = ((await rdb().from('review_goals').select('*').in('review_id', [...latest.values()].map(r => r.id))).data ?? []) as Goal[]
+    const goals = ((await rdb().from('review_goals').select('*').in('review_id', [...latest.values()].map(r => r.id)).is('removed_at', null)).data ?? []) as Goal[]
     for (const g of goals) {
       if (!g.by_month || g.status === 'done' || g.status === 'dropped') continue
       const n = reminderToday(monthEnd(g.by_month), today)

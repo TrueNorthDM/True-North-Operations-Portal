@@ -19,6 +19,7 @@ import { MonthField } from '@/components/ui/DateField'
 import { StatusIcon } from '@/components/ui/StatusIcon'
 import { GOAL_RESULT, TERM_LABEL, monthLabel, type GoalResult } from '@/lib/review/rules'
 import type { GoalView, PriorityView } from '@/lib/review/view'
+import { fmtInstantShort } from '@/lib/review/format'
 
 export type Saved = (at: string) => void
 type Res = { ok: true; savedAt?: string; toast?: string; id?: number } | { ok: false; error: string }
@@ -263,7 +264,7 @@ function GoalRead({ g, who, onEdit, owners }: { g: GoalView; who: string; onEdit
           {g.term && <span className={chip}>{TERM_LABEL[g.term]}</span>}
           {g.priorityTitle && <span className={`${chip} bg-[#eaf4f4] text-tn-teal`}><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={FLAG} /></svg>{g.priorityTitle}</span>}
           {g.addedByReviewer && <Pill tone="blue" text={`Added by ${g.addedByName}`} />}
-          {!g.addedByReviewer && g.changedByName && <Pill tone="blue" text={`Changed by ${g.changedByName}`} />}
+          {!g.addedByReviewer && g.changedByName && <Pill tone={g.personChangedAt ? 'amber' : 'blue'} text={`Changed by ${g.changedByName}${g.personChangedAt ? ` · ${fmtInstantShort(g.personChangedAt)}` : ''}`} />}
           {!g.addedByReviewer && g.changedByName && changes.length > 0 && (
             <button type="button" className={BTN.link} onClick={() => setOrig(o => !o)}>{orig ? 'Hide the original' : 'Show the original'}</button>
           )}
@@ -282,6 +283,34 @@ function GoalRead({ g, who, onEdit, owners }: { g: GoalView; who: string; onEdit
 export interface GoalApi {
   saveGoal(i: { goalId: number; what?: string; how?: string; byMonth?: string | null; term?: '6m' | '1y' | null; priorityId?: number | null; part?: 0 | 1 }): Promise<Res>
   removeGoal(i: { goalId: number }): Promise<Res>
+  /** A goal removed at the meeting step comes back (owner, 8 December 2026). */
+  restoreGoal?(i: { goalId: number }): Promise<Res>
+}
+
+/**
+ * A goal the person removed at the meeting step (owner, 8 December 2026): struck through until the
+ * review is approved. The person undoes it; the reviewer can bring it back.
+ */
+function GoalRemoved({ g, back, api, onError, onChanged }: { g: GoalView; back: 'Undo' | 'Bring it back' | null; api: GoalApi; onError: (e: string) => void; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false)
+  return (
+    <div className="flex gap-3 py-3">
+      <span className="flex-none w-6 h-6 rounded-full bg-[#f1f3f6] text-[#8593a4] font-(family-name:--font-display) font-extrabold text-[11px] flex items-center justify-center">{g.n}</span>
+      <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+        <s className="font-(family-name:--font-display) font-extrabold text-[15px] text-[#8593a4]">{g.what || 'Untitled goal'}</s>
+        {g.how && <s className="text-[13px] text-[#8593a4]">Measured by: {g.how}</s>}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Pill tone="red" text={`Removed by ${g.removed?.by || 'the person'}${g.removed ? ` · ${fmtInstantShort(g.removed.at)}` : ''}`} />
+          {back && api.restoreGoal && <button type="button" disabled={busy} className={BTN.link} onClick={async () => {
+            setBusy(true)
+            const r = await api.restoreGoal!({ goalId: g.id })
+            setBusy(false)
+            if (r.ok) onChanged(); else onError(r.error)
+          }}>{back}</button>}
+        </div>
+      </div>
+    </div>
+  )
 }
 
 function GoalEdit({ g, priorities, api, onSaved, onError, onRemoved, tag, owners, pickOwner, onDone }: {
@@ -344,22 +373,26 @@ function GoalEdit({ g, priorities, api, onSaved, onError, onRemoved, tag, owners
 
 /** The goals for the coming year: read, or edited by whoever may change them now. */
 export function GoalList({ goals, priorities, api, editable, mode, who, onSaved, onError, onChanged, editingId, setEditingId, owners }: {
-  goals: GoalView[]; priorities: PriorityView[]; api: GoalApi; editable: boolean; mode: 'person' | 'reviewer' | 'read'; who: string
+  goals: GoalView[]; priorities: PriorityView[]; api: GoalApi; editable: boolean
+  /** "personMeeting": the person at the meeting step changes and removes their own goals, one at a time (owner, 8 December 2026). */
+  mode: 'person' | 'reviewer' | 'personMeeting' | 'read'; who: string
   onSaved: Saved; onError: (e: string) => void; onChanged: () => void; editingId: number | null; setEditingId: (id: number | null) => void
   /** Two reviewers: who each goal is for; either reviewer changes any of them (owner, 6 December 2026). */
   owners?: GoalOwner[]; /** Kept for the callers; either reviewer now changes any goal. */ myPart?: 0 | 1 | null
 }) {
-  const mayEdit = () => editable
+  const mayEdit = (g: GoalView) => editable && !g.removed && (mode !== 'personMeeting' || !g.addedByReviewer)
   return (
     <div className="flex flex-col">
       {/* Each goal has its place, for the priority cards' links (owner, 6 December 2026). */}
       {goals.map(g => (
         <div key={g.id} id={`goal-${g.id}`} className="scroll-mt-[150px] rounded-[10px] border-t border-[var(--row-rule)] first:border-t-0">
-          {(mode === 'person' && editable) || (mayEdit() && editingId === g.id)
+          {g.removed
+            ? <GoalRemoved g={g} api={api} onError={onError} onChanged={onChanged} back={!editable ? null : mode === 'personMeeting' ? 'Undo' : mode === 'reviewer' ? 'Bring it back' : null} />
+            : (mode === 'person' && editable) || (mayEdit(g) && editingId === g.id)
             ? <GoalEdit g={g} priorities={priorities} api={api} onSaved={onSaved} onError={onError} onRemoved={onChanged}
-                tag={g.addedByReviewer ? `Added by ${g.addedByName}` : undefined} owners={owners} pickOwner={mode !== 'read'}
+                tag={g.addedByReviewer ? `Added by ${g.addedByName}` : undefined} owners={owners} pickOwner={mode !== 'read' && mode !== 'personMeeting'}
                 onDone={mode === 'person' ? undefined : () => { setEditingId(null); onChanged() }} />
-            : <GoalRead g={g} who={who} owners={owners} onEdit={mayEdit() ? () => setEditingId(g.id) : undefined} />}
+            : <GoalRead g={g} who={who} owners={owners} onEdit={mayEdit(g) ? () => setEditingId(g.id) : undefined} />}
         </div>
       ))}
       {!goals.length && <p className="m-0 text-[13px] text-muted">No goals yet. Add the first one: what, how it is measured, and by when (month and year).</p>}

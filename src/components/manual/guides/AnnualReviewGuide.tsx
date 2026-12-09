@@ -76,6 +76,7 @@ export function AnnualReviewGuide() {
       <Step n={7} title="The meeting">
         <p className="m-0">The person you report to reads your self-review, may change or add goals, writes their feedback and books a meeting with you. It lands on the Agenda and on your Google Calendars, with a Google Meet link, and the card shows its day and time, in your own time zone.</p>
         <p className="m-0">From then on you can read their <strong>Manager&apos;s Feedback</strong>, and the review has a <strong>Meeting notes</strong> section with two boxes: <strong>Your notes</strong>, which only you write, and theirs, which you read. Write yours during or after the meeting; they save as you type. After the meeting they add their final remarks to their notes and send you the finished review.</p>
+        <p className="m-0">If you agreed at the meeting to rewrite or drop some of your goals, do it now, under <strong>Agreed goals for</strong> next year: the pencil changes a goal and the bin removes it. A removed goal stays struck through, with <strong>Undo</strong>, until the review is approved. Goals your reviewer added are theirs to change. When you are done, click <strong>Done, tell</strong> and their first name at the bottom of the page: they get an email and a row in Needs you, see each change with the original, and can bring a removed goal back. You can keep changing your goals until they send you the finished review.</p>
       </Step>
 
       <Step n={8} title="Read and agree" picture={<Picture caption="The finished review, sent to you: the notes, the goals and the two buttons." height={640}><ReviewPagePicture step="agree" /></Picture>}>
@@ -101,6 +102,7 @@ export function AnnualReviewGuide() {
 
       <Step n={11} title="The meeting and the notes" picture={<Picture caption="After the meeting, as Jordan sees it: both sets of notes, and the button to send." height={600}><ReviewPagePicture step="meeting" /></Picture>}>
         <p className="m-0">Under <strong>Meeting notes</strong> there are two boxes. <strong>Your notes and final remarks</strong> is yours; the other is the person&apos;s, which you read and cannot change. Both of you can write during and after the meeting. A goal the meeting changes can still be changed or added now. To move the meeting, use <strong>Book another time</strong>.</p>
+        <p className="m-0">The person can change and remove their own goals at this step too, as you agreed at the meeting. When they click <strong>Done, tell</strong> and your name, you get an email and a row in Needs you, and the top of the review shows what they changed and when. Each changed goal is marked <strong>Changed by</strong> with the original; a removed goal stays struck through, and <strong>Bring it back</strong> restores it. Removed goals are deleted when the review is approved and are not in the PDF.</p>
         <p className="m-0">There is no separate field for the final remarks: after the meeting, write them at the end of your notes.</p>
       </Step>
 

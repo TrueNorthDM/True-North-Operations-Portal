@@ -28,7 +28,7 @@ export async function loadMyCard(personId: string, roster: Roster, today: string
   if (!cycle?.started_at) return null
   const r = (await rdb().from('reviews').select('*').eq('cycle_id', cycle.id).eq('person_id', personId).maybeSingle()).data as import('./data').ReviewRow | null
   if (!r || !cardShows({ step: r.step, approvedAt: r.approved_at }, today)) return null
-  const goals = (await rdb().from('review_goals').select('id', { count: 'exact', head: true }).eq('review_id', r.id)).count ?? 0
+  const goals = (await rdb().from('review_goals').select('id', { count: 'exact', head: true }).eq('review_id', r.id).is('removed_at', null)).count ?? 0
   let answered = 0, total = 0, priorities = 0
   if (r.step === 'self') {
     const v = await loadReviewView(r.id, 'server', roster, now)

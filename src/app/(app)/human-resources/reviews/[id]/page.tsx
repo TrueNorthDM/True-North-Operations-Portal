@@ -16,7 +16,7 @@ import { loadDirectory } from '@/lib/timeclock/clocky-context'
 import { createDrawerEvent, deleteDrawerEvent, findTimeData, updateDrawerEvent } from '@/app/(app)/agenda/drawer-actions'
 import {
   addGoal, agreeReview, checkinAddGoal, checkinAdjustGoal, checkinGoalDone, copyJobDescription, finishCheckin, finishReview, linkCheckin, linkMeeting, recordCheckin, recordMeeting, saveQuestions, addExpected, saveExpected, removeExpected, expectedToGoal,
-  markApprovedSeen, markGoal, removeGoal, removePriority, retryReviewDrive, returnReview, saveAnswer, saveCheckinNote, saveGoal, saveMeetingNotes, savePriority, sendBack, sendToAgree, submitSelf, undoCopyJob,
+  markApprovedSeen, markGoal, removeGoal, restoreGoal, tellGoalsReady, removePriority, retryReviewDrive, returnReview, saveAnswer, saveCheckinNote, saveGoal, saveMeetingNotes, savePriority, sendBack, sendToAgree, submitSelf, undoCopyJob,
 } from '../../actions'
 
 export const dynamic = 'force-dynamic'
@@ -59,7 +59,7 @@ export default async function ReviewRoute({ params, searchParams }: { params: Pr
       <Breadcrumb parents={mine ? ['/human-resources'] : ['/human-resources', '/human-resources/reviews']} now={mine ? `Your ${v.year} review` : v.person.name} />
       <ReviewPage v={v} today={today} zone={zone} booking={booking} showApproved={showApproved} checkinBooking={checkinBooking} openCheckin={sp.tab === 'checkin'}
         drawerApi={booking || checkinBooking ? { create: createDrawerEvent, update: updateDrawerEvent, remove: deleteDrawerEvent, findTime: findTimeData } : null}
-        api={{ saveAnswer, copyJobDescription, undoCopyJob, addGoal, saveGoal, removeGoal, markGoal, submitSelf, sendBack, finishReview, linkMeeting, recordMeeting, saveMeetingNotes, sendToAgree, agreeReview, returnReview, retryReviewDrive, markApprovedSeen, savePriority, removePriority, checkinGoalDone, checkinAdjustGoal, checkinAddGoal, saveCheckinNote, linkCheckin, recordCheckin, finishCheckin, saveQuestions, addExpected, saveExpected, removeExpected, expectedToGoal }} />
+        api={{ saveAnswer, copyJobDescription, undoCopyJob, addGoal, saveGoal, removeGoal, restoreGoal, tellGoalsReady, markGoal, submitSelf, sendBack, finishReview, linkMeeting, recordMeeting, saveMeetingNotes, sendToAgree, agreeReview, returnReview, retryReviewDrive, markApprovedSeen, savePriority, removePriority, checkinGoalDone, checkinAdjustGoal, checkinAddGoal, saveCheckinNote, linkCheckin, recordCheckin, finishCheckin, saveQuestions, addExpected, saveExpected, removeExpected, expectedToGoal }} />
     </div>
   )
 }

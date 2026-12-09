@@ -101,6 +101,12 @@ export const reviewMails = {
     body: [`${v.manager} finished their part of your ${v.year} review. You can read it now, before your meeting together.${v.questions ? ` ${v.manager.split(' ')[0]} also left questions for the meeting, so you can prepare.` : ''}`, v.booked ? `Your meeting is on ${v.booked}.` : `${v.manager.split(' ')[0]} will let you know the day and time of the meeting.`],
     button: 'Open your review', url: v.url, footer: FOOT(v.year),
   }),
+  /** The person changed their goals at the meeting step and pressed "Done, tell" (owner, 8 December 2026): to the reviewer. */
+  goalsChanged: (v: { year: number; person: string; url: string }): ReviewMail => ({
+    subject: `${v.person} changed their goals after your meeting`, pre: 'Look at the changes, then send the finished review.', title: `${v.person} changed their goals`,
+    body: [`${v.person} changed their goals for ${v.year + 1} after your meeting, as you agreed, and says they are ready. Each change is marked on the review, with the original, and a removed goal stays struck through so you can bring it back.`, `Next: add your final remarks to your notes and send the review to ${v.person.split(' ')[0]} to read and agree.`],
+    button: 'Open the review', url: v.url, footer: FOOT(v.year),
+  }),
   /** The meeting booked, in the Agenda or by hand (owner, 6 December 2026): to the person, and to a second reviewer in it. */
   meetingBooked: (v: { year: number; by: string; when: string; where: string; checkin: boolean; url: string }): ReviewMail => ({
     subject: `${v.checkin ? 'Your 6-month check-in' : 'Your review meeting'}: ${v.when}`, pre: `${v.by} booked it.`, title: v.checkin ? 'Your 6-month check-in is booked' : 'Your review meeting is booked',

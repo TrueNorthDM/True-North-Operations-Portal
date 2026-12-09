@@ -212,6 +212,8 @@ export interface ReviewRow {
   pdf_path: string | null; pdf_name: string | null; drive_status: 'waiting' | 'saved' | 'failed' | null; drive_file_id: string | null; drive_error: string | null
   /** The person read the "approved" window on Home (migration 164). */
   approved_seen_at: string | null
+  /** When the person told their reviewer(s) their goals are ready, after changing them at the meeting step (migration 176). */
+  goals_told_at?: string | null
   updated_at: string
 }
 
@@ -364,10 +366,14 @@ export interface Goal {
   part: 0 | 1 | null
   /** Adjusted or added at the 6-month check-in, and by whom (migration 174). */
   checkin_change?: 'adjusted' | 'added' | null; checkin_by?: string | null
+  /** Changed or removed by the person at the meeting step (migration 176); a removed goal is deleted on approval. */
+  person_changed_at?: string | null; removed_at?: string | null; removed_by?: string | null
 }
 
-export async function loadGoals(filter: { personId: string; years?: number[] } | { reviewId: number }): Promise<Goal[]> {
+export async function loadGoals(filter: ({ personId: string; years?: number[] } | { reviewId: number }) & { withRemoved?: boolean }): Promise<Goal[]> {
   let q = rdb().from('review_goals').select('*')
+  // A goal the person removed at the meeting step shows only on the review itself, struck through (migration 176).
+  if (!filter.withRemoved) q = q.is('removed_at', null)
   if ('reviewId' in filter) q = q.eq('review_id', filter.reviewId)
   else {
     q = q.eq('person_id', filter.personId)

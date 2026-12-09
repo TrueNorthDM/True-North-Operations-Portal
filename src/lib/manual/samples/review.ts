@@ -36,7 +36,7 @@ const PRIORITIES: PriorityView[] = [
 const goal = (g: Partial<GoalView> & Pick<GoalView, 'id' | 'n' | 'what'>): GoalView => ({
   how: '', byMonth: null, byLabel: '', term: null, priorityId: null, priorityTitle: null,
   addedByReviewer: false, addedByName: null, changedByName: null, original: null,
-  status: 'not_started', result: null, resultComment: '', fromLastReview: true, part: null, checkin: null, ...g,
+  status: 'not_started', result: null, resultComment: '', fromLastReview: true, part: null, checkin: null, personChangedAt: null, removed: null, ...g,
 })
 
 const PAST: GoalView[] = [
@@ -93,7 +93,7 @@ function view(step: ReviewView['step'], role: ReviewView['role']): ReviewView {
     approved: step === 'approved' ? '2026-12-09T15:00:00Z' : null, approvedBy: null, opened: '2026-11-09T14:00:00Z',
   }
   return {
-    id: 7, year: 2026, cycle: CYCLE, step, phase: 2,
+    id: 7, year: 2026, cycle: CYCLE, step, phase: 2, goalsToldAt: null,
     parts: [{
       no: 0, reviewer: { id: 'p-jordan', name: 'Jordan Lee' }, area: '', lane: 2, step: partStep,
       due: step === 'review' ? CYCLE.review_due : step === 'meeting' ? CYCLE.meeting_due : step === 'approval' ? CYCLE.approval_due : null,

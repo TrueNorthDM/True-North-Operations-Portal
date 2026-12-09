@@ -37,6 +37,9 @@ export async function approveReviewWork(id: number, roster: Roster, settings: Hr
   try {
     const r = await loadReview(id)
     if (!r || r.step !== 'approved') return
+    // Goals the person removed at the meeting step go for good before the PDF is made (migration 176).
+    const gone = await rdb().from('review_goals').delete().eq('review_id', id).not('removed_at', 'is', null)
+    if (gone.error) console.error('[review] removed goals:', gone.error.message)
     const cycle = await cycleOf(r.cycle_id)
     if (!cycle) return
     const month = (cycle.started_at ?? cycle.leaders_open_on ?? `${cycle.year}-11-01`).slice(5, 7)

@@ -100,6 +100,8 @@ export async function reviewNeedsRows(access: { personId: string | null; isSuper
         const d = due ? dueOnDay(due, today) : null
         const area = parts.length > 1 && p.area ? ` (${p.area})` : ''
         if (p.step === 'review') out.push(row(`${r.id}:review:${p.no}`, `Review ${who}${area} and book the meeting`, dueSub('Due', due, today) || 'Their self-review is in', d, href, 'Review'))
+        // The person changed their goals at the meeting step and told the reviewer (owner, 8 December 2026).
+        else if (p.step === 'meeting' && r.goals_told_at && !(r.final_sent_at && r.final_sent_at > r.goals_told_at)) out.push(row(`${r.id}:goals:${p.no}:${r.goals_told_at.slice(0, 16)}`, `${who} changed their goals: look at them and send the review to read and agree${area}`, ['Add your final remarks to your meeting notes first', dueSub('By', due, today)].filter(Boolean).join(' · '), d, href, 'Open'))
         // The meeting is over: the final remarks go in the notes, and the finished review goes to the person.
         else if (p.step === 'meeting' && meetingHeld(p, now)) out.push(row(`${r.id}:send:${p.no}`, `Send ${who}'s review to read and agree${area}`, ['Add your final remarks to your meeting notes first', dueSub('By', due, today)].filter(Boolean).join(' · '), d, href, 'Open'))
         else if (p.step === 'meeting' && p.meetingStartsAt) out.push(row(`${r.id}:meeting:${p.no}`, `Meeting with ${who}${area}`, `Booked for ${fmtInstantDay(p.meetingStartsAt, false, zone)} · you both write notes`, null, href, 'Open'))
@@ -139,7 +141,7 @@ export async function reviewNeedsRows(access: { personId: string | null; isSuper
   // Goals during the year: the person's own, due this month.
   const own = ((await rdb().from('reviews').select('id, cycle_id').eq('step', 'approved').eq('person_id', me).order('approved_at', { ascending: false }).limit(1)).data ?? [])[0] as Pick<ReviewRow, 'id' | 'cycle_id'> | undefined
   if (own) {
-    const goals = ((await rdb().from('review_goals').select('*').eq('review_id', own.id)).data ?? []) as Goal[]
+    const goals = ((await rdb().from('review_goals').select('*').eq('review_id', own.id).is('removed_at', null)).data ?? []) as Goal[]
     for (const g of goals) {
       if (!g.by_month || g.status === 'done' || g.status === 'dropped') continue
       const end = monthEnd(g.by_month)

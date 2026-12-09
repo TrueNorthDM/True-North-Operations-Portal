@@ -33,6 +33,10 @@ export interface GoalView {
   part: PartNo | null
   /** Adjusted or added at the 6-month check-in, and by whom; null for a goal as the annual review left it. */
   checkin: { change: 'adjusted' | 'added'; by: string } | null
+  /** Changed by the person at the meeting step, when (migration 176). */
+  personChangedAt: string | null
+  /** Removed by the person at the meeting step: struck through until the review is approved (migration 176). */
+  removed: { by: string; at: string } | null
 }
 /** "Expected in <year> that didn't happen" (owner, 6 December 2026): one item of the list. */
 export interface ExpectedView {
@@ -87,6 +91,8 @@ export interface ReviewView {
   pastGoals: GoalView[]
   /** The person's questions for the meeting (owner, 6 December 2026). */
   personQuestions: string
+  /** When the person told their reviewer(s) the goals changed at the meeting step are ready (migration 176). */
+  goalsToldAt: string | null
   /** What was expected in the year and did not happen, and the year's goals not fully met, to add to it. */
   expected: ExpectedView[]
   expectedFrom: { id: number; n: number; what: string; result: GoalResult }[]
@@ -129,6 +135,7 @@ const tidy = (g: Goal, n: number, pri: Map<number, string>, roster: Roster, from
   changedByName: g.changed_by ? nameIn(roster, g.changed_by) : null, original: g.original,
   status: g.status, result: g.result, resultComment: g.result_comment, fromLastReview: fromLast, part: g.part ?? null,
   checkin: g.checkin_change ? { change: g.checkin_change, by: nameIn(roster, g.checkin_by ?? g.changed_by ?? g.added_by) } : null,
+  personChangedAt: g.person_changed_at ?? null, removed: g.removed_at ? { by: nameIn(roster, g.removed_by), at: g.removed_at } : null,
 })
 
 const eventPlace = async (id: string | null) => id ? (await rdb().from('agenda_events').select('how, place').eq('id', id).maybeSingle()).data as { how: string | null; place: string | null } | null : null
@@ -144,7 +151,7 @@ export async function loadReviewView(id: number, viewer: ReviewViewer | 'server'
     loadAnswers(r.id),
     loadAnswers(r.id, 1),
     loadParts([r.id]),
-    loadGoals({ reviewId: r.id }),
+    loadGoals({ reviewId: r.id, withRemoved: true }),
     loadGoals({ personId: r.person_id, years: [cycle.year] }),
     loadPriorities(cycle.id),
     loadTeamStates(cycle.id),
@@ -170,7 +177,8 @@ export async function loadReviewView(id: number, viewer: ReviewViewer | 'server'
   const prev = history.find(h => h.year === cycle.year - 1) ?? null
   // Last year's goals: agreed in last year's review, or read from last year's file (marked_in still empty until marked).
   const pastGoals = pastGoalsAll.filter(g => g.review_id === null ? g.marked_in === r.id || g.marked_in === null : true).map((g, i) => tidy(g, i + 1, priTitle, roster, g.review_id !== null))
-  const served = (pid: number) => goals.filter(g => g.priorityId === pid).length
+  const kept = goals.filter(g => !g.removed)
+  const served = (pid: number) => kept.filter(g => g.priorityId === pid).length
   const expected: ExpectedView[] = expectedRows.map((e: typeof expectedRows[number]) => {
     const fg = e.from_goal_id ? pastGoals.find(g => g.id === e.from_goal_id) : undefined
     const ng = e.goal_id ? goals.find(g => g.id === e.goal_id) : undefined
@@ -184,7 +192,7 @@ export async function loadReviewView(id: number, viewer: ReviewViewer | 'server'
   const prioritiesView: PriorityView[] = visible.map((x, i) => ({
     id: x.id, n: i + 1, scope: x.team_id ? roster.teams.get(x.team_id)?.name ?? 'Team' : x.kind === 'vp' ? 'Operations' : 'Whole company', teamId: x.team_id, kind: x.kind ?? (x.team_id ? 'team' : 'company'),
     title: x.title, body: x.body, goals: served(x.id), by: nameIn(roster, x.created_by) || null,
-    served: goals.filter(g => g.priorityId === x.id).map(g => ({ id: g.id, n: g.n, what: g.what, part: g.part })), mid: x.mid_status ? { status: x.mid_status, note: x.mid_note ?? '' } : null,
+    served: kept.filter(g => g.priorityId === x.id).map(g => ({ id: g.id, n: g.n, what: g.what, part: g.part })), mid: x.mid_status ? { status: x.mid_status, note: x.mid_note ?? '' } : null,
   }))
 
   const leads = roster.members.filter(m => m.personId === r.person_id && isLeadPositionName(m.position)).map(m => m.teamId)
@@ -248,6 +256,7 @@ export async function loadReviewView(id: number, viewer: ReviewViewer | 'server'
     template: templateFor(cycle.year),
     answers: ans,
     personQuestions: answers.get('person_questions')?.body ?? '',
+    goalsToldAt: r.goals_told_at ?? null,
     expected,
     expectedFrom,
     pastGoals,

@@ -201,6 +201,16 @@ function goalWriter(x: { isPerson: boolean; isReviewer: boolean; r: ReviewRow; p
   return null
 }
 
+/**
+ * The person at the meeting step (owner, 8 December 2026): they change and remove their own goals as
+ * agreed at the meeting, until the reviewer of that goal sends the finished review. Never a goal their
+ * reviewer added.
+ */
+function personAtMeeting(x: OnReview, g: Pick<Goal, 'part' | 'added_by_reviewer'>): boolean {
+  if (!x.isPerson || g.added_by_reviewer) return false
+  const pt = x.parts.find(p => p.no === (g.part ?? 0)) ?? x.parts[0]
+  return pt.step === 'meeting'
+}
 
 /** "Add a goal" (the coming year) or "Add a 2026 goal" (the year being reviewed, typed from last year's file). */
 export async function addGoal(input: { reviewId: number; past?: boolean; part?: PartNo }): Promise<Done> {
@@ -231,8 +241,11 @@ export async function saveGoal(input: { goalId: number; what?: string; how?: str
   const reviewId = g.review_id
   const x = await onReview(reviewId)
   if ('error' in x) return no(x.error!)
-  const who = goalWriter(x)
-  if (!who) return no('This part is locked now.')
+  const atMeeting = !goalWriter(x) && personAtMeeting(x, g)
+  const who = goalWriter(x) ?? (atMeeting ? 'person' : null)
+  if (!who) return no(x.isPerson && g.added_by_reviewer ? `${nameIn(x.a.roster, g.added_by) || 'Your reviewer'} added this goal: only they change it.` : 'This part is locked now.')
+  if (atMeeting && g.removed_at) return no('This goal is removed. Bring it back first.')
+  if (atMeeting && input.part !== undefined) return no('Your reviewers say which of them each goal is for.')
   // With two reviewers, either one changes any goal, and says who it is for (owner, 6 December 2026).
   const patch: Record<string, unknown> = { updated_at: stamp() }
   if (input.what !== undefined) patch.what = clean(input.what, 500)
@@ -258,10 +271,11 @@ export async function saveGoal(input: { goalId: number; what?: string; how?: str
     if (input.part !== 0 && input.part !== 1) return no('Pick one of the two reviewers.')
     patch.part = input.part
   }
-  if (who === 'reviewer' && !g.added_by_reviewer) {
+  if ((who === 'reviewer' && !g.added_by_reviewer) || atMeeting) {
     patch.changed_by = x.a.me
     if (!g.original) patch.original = { what: g.what, how: g.how, by_month: g.by_month, term: g.term, priority_id: g.priority_id }
   }
+  if (atMeeting) patch.person_changed_at = patch.updated_at
   const r = await rdb().from('review_goals').update(patch).eq('id', g.id)
   if (r.error) { console.error('[review] goal:', r.error.message); return no(NOT_SAVED) }
   if (input.part !== undefined) refresh()
@@ -274,14 +288,61 @@ export async function removeGoal(input: { goalId: number }): Promise<Done> {
   if (!g.review_id) return no('The year being reviewed is closed: only how each goal went can change.')
   const x = await onReview(g.review_id)
   if ('error' in x) return no(x.error!)
+  // At the meeting step the person's removal is kept, struck through, for the reviewer to see (owner, 8 December 2026).
+  if (!goalWriter(x) && personAtMeeting(x, g)) {
+    if (g.removed_at) return { ok: true }
+    const at = stamp()
+    const u = await rdb().from('review_goals').update({ removed_at: at, removed_by: x.a.me, updated_at: at }).eq('id', g.id)
+    if (u.error) return no(NOT_SAVED)
+    refresh()
+    return { ok: true, toast: 'Goal removed. Undo brings it back.' }
+  }
   const who = goalWriter(x)
-  if (!who) return no('This part is locked now.')
+  if (!who) return no(x.isPerson && g.added_by_reviewer ? `${nameIn(x.a.roster, g.added_by) || 'Your reviewer'} added this goal: only they remove it.` : 'This part is locked now.')
   // With two reviewers, either one changes any goal, and says who it is for (owner, 6 December 2026).
   if (who === 'reviewer' && !g.added_by_reviewer) return no(`This goal is ${nameIn(x.a.roster, x.r.person_id)}'s. Change it instead; the original stays for them to see.`)
   const r = await rdb().from('review_goals').delete().eq('id', g.id)
   if (r.error) return no(NOT_SAVED)
   refresh()
   return { ok: true, toast: 'Goal removed.' }
+}
+
+/** "Undo" (the person) or "Bring it back" (a reviewer at the meeting step): a goal removed at the meeting step comes back. */
+export async function restoreGoal(input: { goalId: number }): Promise<Done> {
+  const g = await loadGoal(input?.goalId)
+  if (!g || !g.review_id) return no('This goal is not there any more. Reload the page.')
+  if (!g.removed_at) return { ok: true }
+  const x = await onReview(g.review_id, g.part ?? undefined)
+  if ('error' in x) return no(x.error!)
+  const byReviewer = x.isReviewer && x.p.step === 'meeting'
+  if (!personAtMeeting(x, g) && !byReviewer) return no('This part is locked now.')
+  const u = await rdb().from('review_goals').update({ removed_at: null, removed_by: null, updated_at: stamp() }).eq('id', g.id)
+  if (u.error) return no(NOT_SAVED)
+  if (byReviewer) await addLog({ cycle_id: x.cycle.id, review_id: x.r.id, actor_id: x.a.me, kind: 'goal_restored', text: `${nameIn(x.a.roster, x.a.me)} brought back the goal "${g.what.slice(0, 120)}".` })
+  refresh()
+  return { ok: true, toast: 'The goal is back.' }
+}
+
+/**
+ * "Done, tell <reviewer>" (owner, 8 December 2026): the person changed their goals at the meeting step and
+ * tells the reviewer(s) of the parts still at that step, in the bell, by email and in Needs you.
+ */
+export async function tellGoalsReady(input: { reviewId: number }): Promise<Done> {
+  const x = await onReview(input?.reviewId)
+  if ('error' in x) return no(x.error!)
+  if (!x.isPerson) return no('Only the person reviewed tells their reviewer.')
+  const open = x.parts.filter(p => p.step === 'meeting')
+  if (!open.length) return no('Your goals are locked now.')
+  const at = stamp()
+  const u = await rdb().from('reviews').update({ goals_told_at: at, updated_at: at }).eq('id', x.r.id)
+  if (u.error) return no(NOT_SAVED)
+  const me = nameIn(x.a.roster, x.a.me)
+  const names = open.map(p => nameIn(x.a.roster, p.reviewerId)).filter(Boolean)
+  await addLog({ cycle_id: x.cycle.id, review_id: x.r.id, actor_id: x.a.me, kind: 'goals_told', text: `${me} told ${names.join(' and ')} the goals are ready.` })
+  await tellMoved(x, { key: `review:${x.r.id}:goals-told:${at.slice(0, 16)}`, at, to: open.map(p => p.reviewerId), text: () => `${me} changed their ${x.cycle.year + 1} goals after your meeting. Look at them and send the review to read and agree`,
+    mail: o => reviewMails.goalsChanged({ year: x.cycle.year, person: me, url: reviewUrl(o, x.r.id) }) })
+  refresh()
+  return { ok: true, toast: `${names.map(n => firstName(n)).join(' and ')} ${names.length > 1 ? 'were' : 'was'} told.` }
 }
 
 /** Marks how a goal of the year being reviewed went: Met, Partly met, Not met or No longer relevant, and why. */

@@ -22,7 +22,7 @@ const noop = async () => EXAMPLE
 const none = () => {}
 
 const API: ReviewApi = {
-  saveGoal: noop, removeGoal: noop, saveAnswer: noop, copyJobDescription: noop, undoCopyJob: noop, addGoal: noop, markGoal: noop,
+  saveGoal: noop, removeGoal: noop, restoreGoal: noop, tellGoalsReady: noop, saveAnswer: noop, copyJobDescription: noop, undoCopyJob: noop, addGoal: noop, markGoal: noop,
   submitSelf: noop, sendBack: noop, finishReview: noop, linkMeeting: noop, saveMeetingNotes: noop, sendToAgree: noop, agreeReview: noop, returnReview: noop,
   retryReviewDrive: noop, markApprovedSeen: noop, savePriority: noop, removePriority: noop,
   checkinGoalDone: noop, checkinAdjustGoal: noop, checkinAddGoal: noop, saveCheckinNote: noop, linkCheckin: noop, finishCheckin: noop, recordMeeting: noop, recordCheckin: noop, saveQuestions: noop, addExpected: noop, saveExpected: noop, removeExpected: noop, expectedToGoal: noop,
