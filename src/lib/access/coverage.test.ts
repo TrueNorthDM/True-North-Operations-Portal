@@ -74,6 +74,7 @@ describe('every page asks the access rule', () => {
 
 describe('every file route asks the access rule', () => {
   const OPEN: Record<string, string> = {
+    'app/api/version/route.ts': 'the build id only, for the reload bar (UpdateNotice); signed in through the proxy',
     'app/auth/callback/route.ts': 'sign-in flow',
     'app/auth/no-access/route.ts': 'signs out a refused login',
     'app/api/monday/webhook/[secret]/route.ts': 'Monday, checked by the secret in its address',

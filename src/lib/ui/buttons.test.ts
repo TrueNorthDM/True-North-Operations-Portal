@@ -88,6 +88,9 @@ function offences(): Offence[] {
       const lastOf = (re: RegExp) => Math.max(-1, ...[...back.matchAll(re)].map(x => x.index!))
       const navyAt = lastOf(/bg-tn-primary|BTN\.(navy|smallNavy)\b|BTN_[A-Z_]*NAVY\b/g)
       const whiteAt = lastOf(/bg-white|BTN\.(white|smallWhite)\b|BTN_[A-Z_]*WHITE\b/g)
+      // A red button draws its symbol in its white words' colour (UpdateNotice's Reload, 10 December 2026).
+      const dangerAt = lastOf(/BTN\.(danger|smallDanger)\b/g)
+      if (dangerAt > navyAt && dangerAt > whiteAt) continue
       if (navyAt < 0 && whiteAt < 0) continue
       const tone = navyAt > whiteAt ? 'navy' : 'white'
 

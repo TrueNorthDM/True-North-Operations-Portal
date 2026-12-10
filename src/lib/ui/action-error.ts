@@ -13,8 +13,15 @@ import { unstable_isUnrecognizedActionError } from 'next/navigation'
 export const UPDATED_TEXT = 'The portal was just updated. Reload the page and try again.'
 export const NETWORK_TEXT = 'That did not go through. Check your connection and try again.'
 
-/** Whether a thrown error is a page older than the deploy calling an action that is gone. */
-export const isStalePage = (e: unknown): boolean => unstable_isUnrecognizedActionError(e)
+/** The window event UpdateNotice listens for: a click failed because the page is older than the deploy. */
+export const STALE_EVENT = 'tn-portal-updated'
+
+/** Whether a thrown error is a page older than the deploy calling an action that is gone; if so, the reload bar shows too. */
+export function isStalePage(e: unknown): boolean {
+  const stale = unstable_isUnrecognizedActionError(e)
+  if (stale && typeof window !== 'undefined') window.dispatchEvent(new Event(STALE_EVENT))
+  return stale
+}
 
 /** The sentence for a save that threw: reload after a deploy, else the connection. */
 export const failText = (e: unknown): string => (isStalePage(e) ? UPDATED_TEXT : NETWORK_TEXT)

@@ -30,6 +30,9 @@ export function useOutside(open: boolean, close: () => void) {
 }
 
 const DASH = <span className="text-[var(--faint)]">-</span>
+// Edit, History, Continue and Delete stay pinned to the right of the list, so a narrow screen
+// never hides them past its edge (Lana, owner, 10 December 2026; mockup "Entries actions").
+const PINNED = 'sticky right-0 z-[2] self-stretch border-l shadow-[-10px_0_12px_-10px_rgba(1,35,88,.28)]'
 const CELL = 'px-3 py-2.5 min-w-0 text-[13px] leading-[1.35] tabular-nums lining-nums overflow-hidden text-ellipsis whitespace-nowrap'
 
 function Cell({ k, r, all, nowMs, onEdit }: { k: ColumnKey; r: EntryView; all: boolean; nowMs: number; onEdit: () => void }) {
@@ -151,7 +154,7 @@ export function EntriesList({ rows, all, nowMs, cols, setCols, colsOpen, setCols
         <div style={{ minWidth: minWidth(vis) }}>
           <div className="grid sticky top-0 z-[3] bg-subtle border-b border-[var(--panel-border)]" style={{ gridTemplateColumns: template }}>
             {vis.map(c => <div key={c.key} className={`px-3 py-2.5 ${LABEL} text-muted whitespace-nowrap`}>{c.label}</div>)}
-            <div />
+            <div className={`${PINNED} bg-subtle border-[var(--panel-border)]`} />
           </div>
           {groups.map(g => {
             const open = !collapsed.includes(g.date)
@@ -182,7 +185,7 @@ export function EntriesList({ rows, all, nowMs, cols, setCols, colsOpen, setCols
                         className={`grid items-center border-b border-[var(--row-rule)] ${flagged ? 'bg-[var(--warn-bg)]' : 'bg-white'} hover:bg-[var(--row-hover)] ${card ? 'cursor-pointer' : ''}`}
                         style={{ gridTemplateColumns: template }}>
                         {vis.map(c => <Cell key={c.key} k={c.key} r={r} all={all} nowMs={nowMs} onEdit={() => onEdit(r)} />)}
-                        <div className="flex justify-end items-center gap-px px-2">
+                        <div className={`${PINNED} bg-inherit border-[var(--row-rule)] flex justify-end items-center gap-px px-2`}>
                           {r.locked && r.rowType === 'entry' ? (
                             <>
                               <span title={`Locked: this period is ${r.lockWhy ?? 'locked'}`} className="text-muted flex px-1.5"><Icon d={ICON.lock} size={15} /></span>
