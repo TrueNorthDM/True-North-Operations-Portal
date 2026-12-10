@@ -10,7 +10,7 @@ describe('Schedule change (Tina and owner, 10 December 2026)', () => {
     expect(autoTitle({ reason: 'travel' })).toBe('Traveling (working)')
     expect(autoTitle({ reason: 'zone', zone: 'America/Los_Angeles' })).toBe('On Pacific time')
     expect(autoTitle({ reason: 'zone', zone: 'Africa/Lagos' })).toBe('On Lagos time')
-    expect(autoTitle({ reason: 'partial', from: 840, to: 1020 })).toBe('Out 2 to 5 PM')
+    expect(autoTitle({ reason: 'partial', from: 840, to: 1020 })).toBe('Out 2 to 5 PM ET')
     expect(autoTitle({ reason: 'away' })).toBe('Away')
     expect(shortSpan(660, 870)).toBe('11 AM to 2:30 PM')
     expect(zoneShort('America/New_York')).toBe('Eastern time')

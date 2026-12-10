@@ -329,7 +329,7 @@ export function EventDrawer({ setup, editing, preset, note, free = false, today,
             <div className="flex flex-col gap-2">
               <span className={LBL}>What changes</span>
               <div className="self-start max-w-full">
-                <Segmented label="What changes" value={reason} onChange={k => setReason(k)} options={reasonsFor(setup.contractor).map(r => ({ key: r.id, label: r.label }))} />
+                <Segmented label="What changes" value={reason} onChange={k => setReason(k)} options={reasonsFor(setup.contractor).map(r => ({ key: r.id, label: r.label, tag: r.contractors ? <span className="ml-1 text-[11px] font-extrabold rounded-[5px] px-1.5 py-px bg-[#fbf1cf] text-[#8a6d1a]">contractors only</span> : undefined }))} />
               </div>
             </div>
           )}

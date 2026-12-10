@@ -549,7 +549,8 @@ export function comingUp(items: readonly AgendaItem[], today: string): ComingGro
       const L = look(x)
       return {
         id: x.id, label: label(x).replace(', out', ''),
-        when: x.k === 'pto' || (x.k === 'chg' && x.a !== x.b) ? drng(x.a < today ? today : x.a, x.b).replace(/^(\w+), /, '') : fday(x.a),
+        // A schedule change within a week says its weekdays, so the name has room (mockup 6: "Mon to Wed").
+        when: x.k === 'chg' && x.a !== x.b && addDays(x.a, 6) >= x.b ? `${WD[dow(x.a < today ? today : x.a)]} to ${WD[dow(x.b)]}` : x.k === 'pto' || (x.k === 'chg' && x.a !== x.b) ? drng(x.a < today ? today : x.a, x.b).replace(/^(\w+), /, '') : fday(x.a),
         c: L.c, yrs: L.yrs, d: L.d, bg: L.bg, fg: L.fg,
       }
     }),

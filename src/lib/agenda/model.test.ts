@@ -233,7 +233,7 @@ describe('Schedule changes (owner, 10 December 2026)', () => {
   it('has its own chip, group in Coming up, all-day bar and timed block', () => {
     expect(KINDS).toContain('chg')
     expect(comingUp([travel, part], TODAY).map(g => [g.title, g.items.map(i => `${i.label} ${i.when}`)])).toEqual([
-      ['Schedule changes', ['Taylor Brooks: Traveling (working) Nov 4 to Fri, Nov 6', 'Taylor Brooks: Out 2 to 5 PM Thu, Nov 5']],
+      ['Schedule changes', ['Taylor Brooks: Traveling (working) Wed to Fri', 'Taylor Brooks: Out 2 to 5 PM Thu, Nov 5']],
     ])
     const wk = weekModel([travel, part], TODAY, TODAY, seesType)
     expect(wk.bars.map(b => b.label)).toEqual(['Taylor Brooks: Traveling (working)'])

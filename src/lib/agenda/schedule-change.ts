@@ -82,11 +82,12 @@ export function shortSpan(from: number, to: number): string {
   return ap(from) === ap(to) ? `${hm(from)} to ${hm(to)} ${ap(to)}` : `${hm(from)} ${ap(from)} to ${hm(to)} ${ap(to)}`
 }
 
-/** What the title says after the person's name: "Traveling (working)", "On Pacific time", "Out 2 to 5 PM". */
+/** What the title says after the person's name: "Traveling (working)", "On Pacific time", "Out 2 to 5 PM ET". */
 export function autoTitle(c: { reason: ChangeReason; zone?: string | null; from?: number; to?: number }): string {
   if (c.reason === 'travel') return 'Traveling (working)'
   if (c.reason === 'zone') return c.zone ? `On ${zoneShort(c.zone)}` : 'Different time zone'
-  if (c.reason === 'partial') return c.from != null && c.to != null ? `Out ${shortSpan(c.from, c.to)}` : 'Out part of the day'
+  // Washington time, as every event is set in it; each person's Agenda draws it in their own zone.
+  if (c.reason === 'partial') return c.from != null && c.to != null ? `Out ${shortSpan(c.from, c.to)} ET` : 'Out part of the day'
   if (c.reason === 'away') return 'Away'
   return 'Schedule change'
 }

@@ -14,7 +14,7 @@
 import { useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { SEG_ON, SEG_OFF } from '@/lib/ui/segmented'
 
-export interface SegmentedOption<K> { key: K; label: string; glyph?: ReactNode }
+export interface SegmentedOption<K> { key: K; label: string; glyph?: ReactNode; /** A small tag after the label (Schedule change: "contractors only"). */ tag?: ReactNode }
 
 export function Segmented<K extends string | number>({ options, value, onChange, label, disabled, disabledKeys, compact, warn, display }: {
   options: readonly SegmentedOption<K>[]
@@ -57,7 +57,7 @@ export function Segmented<K extends string | number>({ options, value, onChange,
           <button key={String(o.key)} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} disabled={disabled || off}
             onClick={() => onChange(o.key)}
             className={`${off ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'} inline-flex items-center gap-1.5 border-0 leading-[normal] font-(family-name:--font-display) font-bold whitespace-nowrap transition-colors ${compact ? 'rounded-[7px]' : 'rounded-[8px]'} ${display ?? (compact ? 'px-2.5 py-[5px] text-[12px]' : 'px-3.5 py-[7px] text-[12.5px]')} ${on ? SEG_ON : SEG_OFF}`}>
-            {o.glyph}{o.label}
+            {o.glyph}{o.label}{o.tag}
           </button>
         )
       })}
