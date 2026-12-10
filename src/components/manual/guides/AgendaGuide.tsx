@@ -23,7 +23,7 @@ export function AgendaGuide() {
       </Step>
 
       <Step n={3} title="Show only what you need">
-        <p className="m-0">Use <strong>Show</strong> to choose what appears: PTO, Birthdays, Anniversaries, Events, Milestones and Holidays. Pick a team to see only its people and its events.</p>
+        <p className="m-0">Use <strong>Show</strong> to choose what appears: PTO, Schedule changes, Birthdays, Anniversaries, Events, Milestones and Holidays. Pick a team to see only its people and its events.</p>
       </Step>
 
       <Step n={4} title="Open anything for the details">
@@ -33,6 +33,11 @@ export function AgendaGuide() {
       <Step n={5} title="Create an event">
         <p className="m-0">If your level can create events, <strong>New event</strong> opens a drawer: the title, the day and time, who it is for (everyone or some teams) and whether it also goes on the team Google Calendar. <strong>Find a time</strong> shows when the people you invite are free.</p>
         <p className="m-0">To create events with a Google Meet link and see when people are busy, connect your Google account first: see <Link href="/manual/guides/agenda-settings" className="font-bold text-tn-teal">Agenda settings and Google</Link>.</p>
+      </Step>
+
+      <Step n={6} title="Tell the team your schedule changed">
+        <p className="m-0">Traveling while you work, working from another time zone, or out for part of a day? Click <strong>New event</strong> and pick <strong>Schedule change</strong> as the type. Choose what changes (<strong>Traveling (working)</strong>, <strong>Different time zone</strong>, <strong>Part of a day</strong> or <strong>Other</strong>), the day or days, and the details: where you will be, the time zone and your hours there, or whether you will make the hours up or use PTO. Then <strong>Save schedule change</strong>.</p>
+        <p className="m-0">Nobody approves it: it is already agreed with your supervisor, who gets a note in the bell. Everyone sees it on the Agenda, on Home and on the team Google Calendar. It does not change your hours or your pay: PTO is still asked for in <strong>Time off</strong>. Contractors also have <strong>Away</strong> for the days they do not work.</p>
       </Step>
 
       <Tip title="Time off shows up by itself.">Once a time off request is approved, it appears in the Agenda and on the team Google Calendar. Everyone sees that the person is out; only they and the Super Admins see the type (vacation, sick).</Tip>

@@ -597,6 +597,12 @@ export type Database = {
       }
       agenda_events: {
         Row: {
+          change_reason: string | null
+          change_place: string | null
+          change_zone: string | null
+          change_zone_from: number | null
+          change_zone_to: number | null
+          change_hours: string | null
           online_via: string | null
           zoom_meeting_id: string | null
           zoom_person_id: string | null
@@ -635,6 +641,12 @@ export type Database = {
           title: string
         }
         Insert: {
+          change_reason?: string | null
+          change_place?: string | null
+          change_zone?: string | null
+          change_zone_from?: number | null
+          change_zone_to?: number | null
+          change_hours?: string | null
           online_via?: string | null
           zoom_meeting_id?: string | null
           zoom_person_id?: string | null
@@ -673,6 +685,12 @@ export type Database = {
           title: string
         }
         Update: {
+          change_reason?: string | null
+          change_place?: string | null
+          change_zone?: string | null
+          change_zone_from?: number | null
+          change_zone_to?: number | null
+          change_hours?: string | null
           online_via?: string | null
           zoom_meeting_id?: string | null
           zoom_person_id?: string | null

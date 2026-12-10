@@ -11,10 +11,11 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { accessTokenFor } from './google-app'
 import { DC, localOf } from './time'
 import { isZoomLink, withZoomLine } from './zoom-oauth'
+import { changeLines, changeOf, reasonLabel, type ChangeCols } from './schedule-change'
 
 const API = 'https://www.googleapis.com/calendar/v3/calendars/primary/events'
 
-export interface EventForGoogle {
+export interface EventForGoogle extends ChangeCols {
   id: number
   title: string
   start_date: string
@@ -29,6 +30,8 @@ export interface EventForGoogle {
   /** A series: its RRULE line, and the days taken out of it. */
   recurrence?: string | null
   skip_days?: string[] | null
+  /** A Schedule change: its type and details go in the description (10 December 2026). */
+  type?: string | null
 }
 
 /** Google's lines for a series: the rule, then one EXDATE per day taken out, at the series' own start time. */
@@ -61,9 +64,13 @@ export function eventBody(e: EventForGoogle, guests: string[], organizer: string
     seen.add(k)
     return true
   }).map(email => ({ email }))
+  // A Schedule change says what changes first, in Washington time (the team calendar's).
+  const change = e.type === 'schedule' && e.change_reason ? changeOf(e) : null
+  const changeText = change ? [`Schedule change: ${reasonLabel(change.reason)}`, ...changeLines(change, e.start_date, DC)].join('\n') : null
+  const text = [changeText, e.description, e.client ? `Client: ${e.client}` : null].filter(Boolean).join('\n\n')
   const body: Record<string, unknown> = {
     summary: e.title,
-    description: (opts.zoomLink ? withZoomLine([e.description, e.client ? `Client: ${e.client}` : null].filter(Boolean).join('\n\n'), opts.zoomLink) : [e.description, e.client ? `Client: ${e.client}` : null].filter(Boolean).join('\n\n')) || undefined,
+    description: (opts.zoomLink ? withZoomLine(text, opts.zoomLink) : text) || undefined,
     location: opts.zoomLink ? opts.zoomLink : e.how === 'in_person' && e.place ? e.place : undefined,
     start: timed ? { dateTime: e.starts_at, timeZone: e.time_zone ?? undefined } : { date: e.start_date },
     end: timed ? { dateTime: e.ends_at, timeZone: e.time_zone ?? undefined } : { date: nextDay(e.end_date) },
@@ -120,7 +127,7 @@ export async function removeFromGoogle(accountId: number, googleEventId: string)
 export async function sendToGoogle(eventId: number, before?: { accountId: number | null; googleEventId: string | null }): Promise<boolean> {
   const c = createAdminClient()
   const { data: e, error } = await c.from('agenda_events')
-    .select('id, title, start_date, end_date, starts_at, ends_at, time_zone, how, place, description, client, sent_from_account_id, google_event_id, meet_link, recurrence, skip_days, series_id, online_via')
+    .select('id, title, start_date, end_date, starts_at, ends_at, time_zone, how, place, description, client, sent_from_account_id, google_event_id, meet_link, recurrence, skip_days, series_id, online_via, type, change_reason, change_place, change_zone, change_zone_from, change_zone_to, change_hours')
     .eq('id', eventId).maybeSingle()
   if (error || !e) { console.error('[agenda google] event to send:', error?.message ?? 'missing'); return false }
   const fail = async (why: string) => {

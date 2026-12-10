@@ -89,3 +89,26 @@ describe('The next 5 events', () => {
     expect(r.events).toEqual([])
   })
 })
+
+describe('Schedule changes on Home (owner, 10 December 2026)', () => {
+  const chg = (id: string, a: string, b: string, title: string, s?: number, e?: number, hours: 'makeup' | 'pto' | null = null): AgendaItem => ({
+    id, k: 'chg', a, b, s, e, title, who: who('t', 'Taylor Brooks'), evType: 'schedule',
+    change: { reason: s != null ? 'partial' : 'travel', place: null, zone: null, zoneFrom: null, zoneTo: null, hours },
+  })
+  const items = [
+    chg('c1', TODAY, TODAY, 'Jordan Reyes: Out 1 to 4 PM', 13, 16, 'makeup'),
+    chg('c2', '2026-10-25', '2026-10-28', 'Taylor Brooks: Traveling (working)'),
+    chg('c3', '2026-10-27', '2026-10-29', 'Taylor Brooks: On Pacific time'),
+    chg('c4', '2026-10-29', '2026-10-29', 'Taylor Brooks: Out 2 to 5 PM', 14, 17),
+  ]
+  const { events, out } = homeAgenda(items, TODAY, NOW)
+  it('shows them in Today and Coming up, with the other events, never as out', () => {
+    expect(out).toEqual([])
+    expect(events.map(e => [e.section, e.title, e.sub])).toEqual([
+      ['today', 'Taylor Brooks: Traveling (working)', 'Today, until Wed, schedule change'],
+      ['today', 'Jordan Reyes: Out 1 to 4 PM', 'Today, schedule change, making the hours up'],
+      ['later', 'Taylor Brooks: On Pacific time', 'Tue to Thu, schedule change'],
+      ['later', 'Taylor Brooks: Out 2 to 5 PM', '2:00 PM, schedule change'],
+    ])
+  })
+})

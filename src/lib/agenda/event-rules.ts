@@ -3,18 +3,18 @@
  * event drawer). Pure: the server actions read the database and the access and
  * decide with these.
  *
- *   Type       Everyone: Meeting, Reminder and Block time. Team Leaders also
- *              Training, Deadline and Milestone; Admins and Super Admins every
- *              type but Absence. Absence only for contractors (owner, 10
- *              November 2026; on staging for everyone, to train).
+ *   Type       Everyone: Meeting, Reminder, Block time and Schedule change.
+ *              Team Leaders also Training, Deadline and Milestone; Admins and
+ *              Super Admins every type.
  *   Block time Time held on one's own calendar (owner, 10 November 2026): at a
  *              time or all day, nobody invited, seen by its creator alone, busy
  *              in Find a time and on the booking page, and on the creator's
  *              Google account when one is chosen.
- *   Absence    A contractor says they are away (owner, 10 November 2026): all
- *              day or a few days, seen by everyone as time off is, and on the
- *              team calendar (office@) like time off; never paid, never sent to
- *              Rippling.
+ *   Schedule change  A person tells the team their day is different (Tina
+ *              and owner, 10 December 2026; it took in the contractors' Absence
+ *              as its choice Away): no approval, seen by everyone, on the team
+ *              calendar (office@) with nobody invited, a note in the
+ *              supervisor's bell. Its details: lib/agenda/schedule-change.ts.
  *   Reminder   A note on the calendar (owner, 8 November 2026): all day or a
  *              few days, no time, no Online or In person, nobody invited.
  *              Seen by the creator only (Guests with nobody on it), the chosen
@@ -37,8 +37,9 @@
 import type { AccessLevel } from '@/lib/access/catalogue'
 import { DC, instantOf } from './time'
 import { cleanRepeat, lastDay, toRRule, type Repeat } from './recurrence'
+import { checkChange, type ScheduleChange } from './schedule-change'
 
-export type EventType = 'meeting' | 'training' | 'company' | 'deadline' | 'milestone' | 'celebration' | 'reminder' | 'block' | 'absence'
+export type EventType = 'meeting' | 'training' | 'company' | 'deadline' | 'milestone' | 'celebration' | 'reminder' | 'block' | 'schedule'
 /** The three groups the type picker shows, three types each (owner, 10 November 2026). */
 export type TypeGroup = 'meet' | 'date' | 'time'
 export const GROUPS: readonly { id: TypeGroup; label: string }[] = [
@@ -58,19 +59,16 @@ export const TYPES: readonly { id: EventType; label: string; sub: string; group:
   { id: 'celebration', label: 'Celebration', sub: 'Parties, big moments', group: 'date', guests: true, meet: true, client: false, when: 'time' },
   { id: 'reminder', label: 'Reminder', sub: 'A note, no invitations', group: 'time', guests: false, meet: false, client: false, when: 'day' },
   { id: 'block', label: 'Block time', sub: 'Focus time, shows busy', group: 'time', guests: false, meet: false, client: false, when: 'time' },
-  { id: 'absence', label: 'Absence', sub: 'Away, contractors only', group: 'time', guests: false, meet: false, client: false, when: 'day' },
+  { id: 'schedule', label: 'Schedule change', sub: 'Travel, time zone, part of a day', group: 'time', guests: false, meet: false, client: false, when: 'range' },
 ]
 export const typeOf = (t: EventType) => TYPES.find(x => x.id === t) ?? TYPES[0]
 
-/**
- * The types a person may create, in the picker's order. `contractor`: Absence is
- * for contractors only (the caller passes true on staging, so it can be tried).
- */
-export function typesFor(level: AccessLevel, contractor = false): EventType[] {
+/** The types a person may create, in the picker's order. */
+export function typesFor(level: AccessLevel): EventType[] {
   const all: EventType[] = level === 'super_admin' || level === 'admin' ? TYPES.map(t => t.id)
-    : level === 'team_leader' ? ['meeting', 'training', 'deadline', 'milestone', 'reminder', 'block', 'absence']
-      : ['meeting', 'reminder', 'block', 'absence']
-  return TYPES.map(t => t.id).filter(id => all.includes(id) && (id !== 'absence' || contractor))
+    : level === 'team_leader' ? ['meeting', 'training', 'deadline', 'milestone', 'reminder', 'block', 'schedule']
+      : ['meeting', 'reminder', 'block', 'schedule']
+  return TYPES.map(t => t.id).filter(id => all.includes(id))
 }
 
 /** Who-it's-for choices a person has: Teams needs a team to send to, True North a level the Super Admin chose. */
@@ -135,9 +133,11 @@ export interface DrawerInput {
   accountId: number | null
   /** Repeats (owner, 30 October 2026): null or absent for a single event. */
   repeat?: Repeat | null
+  /** A Schedule change: what changes, and its details. */
+  change?: Partial<ScheduleChange> | null
 }
 
-export interface DrawerRights { level: AccessLevel; led: ReadonlySet<string>; allLevels: readonly string[]; teamIds: readonly string[]; /** Absence is theirs to create (a contractor, or anyone on staging). */ contractor?: boolean }
+export interface DrawerRights { level: AccessLevel; led: ReadonlySet<string>; allLevels: readonly string[]; teamIds: readonly string[]; /** A contractor (or anyone on staging): a Schedule change may be Away. */ contractor?: boolean }
 
 export interface DrawerRow {
   kind: 'event' | 'milestone'
@@ -161,6 +161,13 @@ export interface DrawerRow {
   /** A series: its rule in Google's words, and its last day (null: never ends). */
   recurrence: string | null
   recur_until: string | null
+  /** A Schedule change's details (lib/agenda/schedule-change.ts); null on every other type. */
+  change_reason: string | null
+  change_place: string | null
+  change_zone: string | null
+  change_zone_from: number | null
+  change_zone_to: number | null
+  change_hours: string | null
 }
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/
@@ -169,21 +176,27 @@ const clean = (s: unknown, max: number) => String(s ?? '').trim().slice(0, max)
 /** What the drawer may save, or a sentence saying why not. */
 export function checkDrawer(input: DrawerInput, r: DrawerRights): { ok: true; row: DrawerRow; guests: GuestIn[] } | { ok: false; error: string } {
   const t = TYPES.find(x => x.id === input?.type)
-  if (!t || !typesFor(r.level, !!r.contractor).includes(t.id)) return { ok: false, error: t?.id === 'absence' ? 'Absence is for contractors.' : 'That type is not open to your access.' }
+  if (!t || !typesFor(r.level).includes(t.id)) return { ok: false, error: 'That type is not open to your access.' }
   const title = clean(input.title, 160)
   if (!title) return { ok: false, error: 'Give it a title.' }
   if (!ISO.test(input.date ?? '')) return { ok: false, error: 'Pick a date.' }
-  const reminder = t.id === 'reminder', block = t.id === 'block', absence = t.id === 'absence'
-  // These three invite nobody; whoever sees them comes from Who it's for (a Reminder), from the creator alone (Block time) or from everyone (Absence).
-  const noInvites = reminder || block || absence
-  // A Reminder and an Absence pick no account (the team calendar when for everyone); Block time may name its own, or stay in the portal.
-  const accountOptional = reminder || block || absence
+  const reminder = t.id === 'reminder', block = t.id === 'block', schedule = t.id === 'schedule'
+  // These three invite nobody; whoever sees them comes from Who it's for (a Reminder), from the creator alone (Block time) or from everyone (Schedule change).
+  const noInvites = reminder || block || schedule
+  // A Reminder and a Schedule change pick no account (the team calendar when for everyone); Block time may name its own, or stay in the portal.
+  const accountOptional = reminder || block || schedule
   if (!accountOptional && (input.accountId == null || !Number.isSafeInteger(input.accountId))) return { ok: false, error: 'Select the account to send from.' }
-  if ((reminder || absence) && input.when === 'time') return { ok: false, error: `${absence ? 'An absence' : 'A reminder'} is all day or a few days, never at a time.` }
+  if (reminder && input.when === 'time') return { ok: false, error: 'A reminder is all day or a few days, never at a time.' }
   if (block && input.when === 'range') return { ok: false, error: 'Block time is at a time or all day.' }
-  const audience: Audience = block ? 'guests' : absence ? 'all' : input.audience
+  let change: ScheduleChange | null = null
+  if (schedule) {
+    const c = checkChange(input.change, input.when, !!r.contractor)
+    if (!c.ok) return c
+    change = c.change
+  }
+  const audience: Audience = block ? 'guests' : schedule ? 'all' : input.audience
   const audiences = audiencesFor(r.level, r.led.size, r.allLevels)
-  if (!block && !absence && !audiences.includes(audience)) return { ok: false, error: audience === 'all' ? 'Inviting all of True North is not open to your access.' : 'Sending to teams is not open to your access.' }
+  if (!block && !schedule && !audiences.includes(audience)) return { ok: false, error: audience === 'all' ? 'Inviting all of True North is not open to your access.' : 'Sending to teams is not open to your access.' }
   const teams = audience === 'teams' ? [...new Set(input.teams ?? [])] : []
   if (audience === 'teams') {
     if (!teams.length) return { ok: false, error: 'Add at least one team.' }
@@ -227,8 +240,10 @@ export function checkDrawer(input: DrawerInput, r: DrawerRights): { ok: true; ro
       audience_team_ids: teams.length ? teams : null,
       client: t.client ? clean(input.client, 160) || null : null,
       description: clean(input.description, 2000) || null,
-      sent_from_account_id: (reminder || absence) ? null : (Number.isSafeInteger(input.accountId) ? input.accountId : null),
+      sent_from_account_id: (reminder || schedule) ? null : (Number.isSafeInteger(input.accountId) ? input.accountId : null),
       recurrence, recur_until,
+      change_reason: change?.reason ?? null, change_place: change?.place ?? null, change_zone: change?.zone ?? null,
+      change_zone_from: change?.zoneFrom ?? null, change_zone_to: change?.zoneTo ?? null, change_hours: change?.hours ?? null,
     },
   }
 }

@@ -641,7 +641,7 @@ function ItemCard({ item, me, today, holidays, onClose, manage, google, startCon
   }, [eventId])
   if (!client) return null
   const c = cardOf(item, { meId: me.id, superAdmin: me.superAdmin, today, zone: me.zone, holidays })
-  const what = item.k === 'ms' ? 'milestone' : 'event'
+  const what = item.k === 'ms' ? 'milestone' : item.k === 'chg' ? 'schedule change' : 'event'
   const remove = async (scope?: Scope) => {
     if (!manage || busy) return
     setBusy(true); setError(null)

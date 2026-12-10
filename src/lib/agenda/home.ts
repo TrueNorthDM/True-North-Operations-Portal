@@ -9,8 +9,9 @@
  *               not over yet ("Today, 30 min")
  *   Coming up   the days after, in date order, until there are 5
  *
- * Shown as events: company and team events, milestones, birthdays, work
- * anniversaries and the company holidays. Other countries' national
+ * Shown as events: company and team events, schedule changes (owner, 10
+ * December 2026), milestones, birthdays, work anniversaries and the company
+ * holidays. Other countries' national
  * holidays stay on /agenda: they would crowd five rows.
  */
 
@@ -41,7 +42,7 @@ export const HOME_EVENTS = 5
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const isWeekend = (iso: string) => dow(iso) % 6 === 0
 // The Agenda's own order within a day (model.ts SORT), less the kinds left out here.
-const ORDER: Partial<Record<AgendaItem['k'], number>> = { hol: 0, event: 1, ms: 2, bday: 3, anni: 4 }
+const ORDER: Partial<Record<AgendaItem['k'], number>> = { hol: 0, chg: 1, event: 2, ms: 3, bday: 4, anni: 5 }
 const shown = (x: AgendaItem) => x.k in ORDER && !(x.k === 'hol' && x.country && x.country !== 'US')
 
 /** "today only", "until Wed" within the week, "until Nov 9" past it. */
@@ -65,6 +66,10 @@ function kindSub(x: AgendaItem): string {
   if (x.k === 'bday') return 'Birthday'
   if (x.k === 'hol') return 'Company holiday'
   if (x.k === 'ms') return x.client ? `Milestone, ${x.client}` : 'Milestone'
+  if (x.k === 'chg') {
+    const days = x.a === x.b ? '' : addDays(x.a, 6) >= x.b ? `${WD[dow(x.a)]} to ${WD[dow(x.b)]}, ` : `${MON[Number(x.a.slice(5, 7)) - 1]} ${Number(x.a.slice(8))} to ${MON[Number(x.b.slice(5, 7)) - 1]} ${Number(x.b.slice(8))}, `
+    return `${x.s != null ? `${hourLabel(x.s)}, ` : days}schedule change`.replace(/^s/, 'S')
+  }
   const teams = !x.teams || x.teams === 'Everyone' ? 'everyone' : x.teams
   return `${x.s != null ? hourLabel(x.s) : 'All day'}, ${teams}`
 }
@@ -99,9 +104,11 @@ export function homeAgenda(items: readonly AgendaItem[], today: string, now: num
 
   const events: HomeEvent[] = [
     ...todays.map((x): HomeEvent => {
-      if (x.s == null) return { id: x.id, day: today, section: 'today', top: WD[dow(today)], big: String(Number(today.slice(8))), time: false, title: titleOf(x), sub: `Today, ${kindSub(x).replace(/^\w/, c => c.toLowerCase())}`, look: look(x) }
+      // A Schedule change today: until when, or how its hours are made up (owner, 10 December 2026; mockup 7).
+      const chg = x.k === 'chg' ? `Today, ${x.s == null && x.b > today ? `${untilLabel(x.b, today)}, ` : ''}schedule change${x.change?.hours === 'pto' ? ', using PTO' : x.change?.hours === 'makeup' ? ', making the hours up' : ''}` : null
+      if (x.s == null) return { id: x.id, day: today, section: 'today', top: WD[dow(today)], big: String(Number(today.slice(8))), time: false, title: titleOf(x), sub: chg ?? `Today, ${kindSub(x).replace(/^\w/, c => c.toLowerCase())}`, look: look(x) }
       const [clock, ap] = hourLabel(x.s).split(' ')
-      return { id: x.id, day: today, section: 'today', top: ap, big: clock, time: true, title: titleOf(x), sub: `Today, ${Math.round(((x.e ?? x.s + 1) - x.s) * 60)} min`, look: look(x) }
+      return { id: x.id, day: today, section: 'today', top: ap, big: clock, time: true, title: titleOf(x), sub: chg ?? `Today, ${Math.round(((x.e ?? x.s + 1) - x.s) * 60)} min`, look: look(x) }
     }),
     ...later.map((x): HomeEvent => ({ id: x.id, day: x.a, section: 'later', top: WD[dow(x.a)], big: String(Number(x.a.slice(8))), time: false, title: titleOf(x), sub: kindSub(x), look: look(x) })),
   ].slice(0, HOME_EVENTS)

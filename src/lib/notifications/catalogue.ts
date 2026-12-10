@@ -461,6 +461,16 @@ export const NOTIFICATION_TYPES: readonly NotificationType[] = [
     button: { label: 'Open Agenda', href: '/agenda' },
   },
   {
+    // Schedule change (Tina and owner, 10 December 2026; mockup "Schedule change", screen 8).
+    key: 'agenda-schedule-change', src: 'Agenda · schedule change', block: 'tools', icon: 'agenda', defaultTiming: 'instant', available: true,
+    timings: 'instant', section: 'Agenda', stat: 'schedule changes', statOne: 'schedule change',
+    example: { title: 'Taylor Brooks posted a schedule change: Traveling (working)', body: 'Mon, Dec 14 to Wed, Dec 16, from Orlando. Nothing to approve.' },
+    title: 'Someone you supervise posted a schedule change',
+    description: 'When someone who reports to you posts a schedule change on the Agenda (traveling, another time zone, part of a day). Nothing to approve: it is already agreed with you. In the bell only.',
+    who: 'Supervisors', audience: { kind: 'everyone' },
+    button: { label: 'Open Agenda', href: '/agenda' },
+  },
+  {
     key: 'clocky-late', src: 'North Time · reminders', block: 'tools', icon: 'clocky', defaultTiming: 'instant', available: true,
     timings: 'instant', section: 'Timesheets', stat: 'timesheets late', statOne: 'timesheet late',
     example: { title: 'Submit October: it is 3 days late', body: 'Saheed Fidimaye has not submitted.' },

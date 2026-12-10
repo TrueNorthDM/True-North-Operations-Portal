@@ -32,6 +32,9 @@ import { endBefore, fromRRule, instanceId, lastDay, restFrom, toRRule, type Scop
 import { occurrenceOf } from '@/lib/agenda/series'
 import { removeZoomMeeting, syncZoomMeeting, zoomAccountOf } from '@/lib/agenda/zoom-app'
 import { isZoomLink } from '@/lib/agenda/zoom-oauth'
+import { changeSentence, type ScheduleChange } from '@/lib/agenda/schedule-change'
+import { localOf, DC } from '@/lib/agenda/time'
+import { notifyAgendaScheduleChange } from '@/lib/notifications/run'
 
 /** `id`: the event, for a page that books one and links to it (the annual review). */
 type Done = { ok: true; toast: string; id?: number } | { ok: false; error: string }
@@ -62,19 +65,20 @@ async function save(input: DrawerInput, id: number | null, extra: Record<string,
   const { access, viewer } = w
   const c = createAdminClient()
   const dir = await loadDirectory()
-  // Absence is for contractors (owner, 10 November 2026); on staging anyone may try it, as with time off.
-  const contractor = IS_STAGING || (await loadRoutes([access.personId])).get(access.personId)?.isContractor === true
+  // A Schedule change may be Away for contractors only (owner, 10 November 2026); on staging anyone may try it, as with time off.
+  const route = (await loadRoutes([access.personId])).get(access.personId)
+  const contractor = IS_STAGING || route?.isContractor === true
   const r = checkDrawer(input, { level: viewer.level, led: viewer.led, allLevels: await allLevels(), teamIds: [...dir.teams.keys()], contractor })
   if (!r.ok) return no(r.error)
-  // A Reminder, Block time and an Absence invite nobody (owner, 8 and 10 November 2026).
-  //  - Reminder and Absence pick no account: for everyone (an Absence always is) the event goes to the team calendar (office@) with no
-  //    attendees, so nobody gets an email; a Reminder for teams or only the creator stays in the portal.
+  // A Reminder, Block time and a Schedule change invite nobody (owner, 8 and 10 November, 10 December 2026).
+  //  - Reminder and Schedule change pick no account: for everyone (a Schedule change always is) the event goes to the team calendar
+  //    (office@) with no attendees, so nobody gets an email; a Reminder for teams or only the creator stays in the portal.
   //  - Block time keeps the creator's own account, or none: then it stays in the portal (it still shows busy in Find a time).
   const type = r.row.type
-  const noInvites = type === 'reminder' || type === 'block' || type === 'absence'
+  const noInvites = type === 'reminder' || type === 'block' || type === 'schedule'
   let google: boolean
-  if (type === 'reminder' || type === 'absence') {
-    if (type === 'absence' || r.row.audience === 'all') {
+  if (type === 'reminder' || type === 'schedule') {
+    if (type === 'schedule' || r.row.audience === 'all') {
       const { data: team } = await c.from('agenda_accounts').select('id').eq('team_calendar', true).eq('source', 'google').eq('status', 'connected').maybeSingle()
       r.row.sent_from_account_id = (team?.id as number | undefined) ?? null
     }
@@ -135,11 +139,23 @@ async function save(input: DrawerInput, id: number | null, extra: Record<string,
   const sent = google ? await sendToGoogle(eventId as number, before) : true
   revalidatePath('/agenda')
   revalidatePath('/')
+  // A new Schedule change: a note in the supervisor's bell, nothing to approve (Tina and owner, 10 December 2026).
+  if (type === 'schedule' && id == null && !extra.series_id && route?.reportsTo && route.reportsTo !== access.personId) {
+    try {
+      const change: ScheduleChange = { reason: r.row.change_reason as ScheduleChange['reason'], place: r.row.change_place, zone: r.row.change_zone, zoneFrom: r.row.change_zone_from, zoneTo: r.row.change_zone_to, hours: r.row.change_hours as ScheduleChange['hours'] }
+      const s0 = r.row.starts_at ? localOf(Date.parse(r.row.starts_at), DC) : null, e0 = r.row.ends_at ? localOf(Date.parse(r.row.ends_at), DC) : null
+      await notifyAgendaScheduleChange({
+        eventId: eventId as number, personId: access.personId, to: route.reportsTo, day: r.row.start_date,
+        text: changeSentence(dir.nameOf(access.personId), change, { start: r.row.start_date, end: r.row.end_date, from: s0?.minutes ?? null, to: e0 ? (e0.date === s0?.date ? e0.minutes : 1440) : null }),
+      })
+    } catch (e) { console.error('[agenda drawer] schedule change bell:', e instanceof Error ? e.message : e) }
+  }
   const n = list.length
   if (noInvites) {
     const where = type === 'block' ? 'your Google calendar' : 'the team calendar'
     if (!sent) return { ok: true, id: eventId as number, toast: `${r.row.title} is on the Agenda, but ${where} did not take it. Open it and save again, or reconnect the account in Agenda settings.` }
-    return { ok: true, id: eventId as number, toast: `${r.row.title} is on the Agenda${google ? ` and on ${where}, with no invitations` : ''}.` }
+    const told = type === 'schedule' && id == null && route?.reportsTo && route.reportsTo !== access.personId ? ` ${dir.nameOf(route.reportsTo)} gets a note in the bell.` : ''
+    return { ok: true, id: eventId as number, toast: `${r.row.title} is on the Agenda${google ? ` and on ${where}, with no invitations` : ''}.${told}` }
   }
   if (zoomFailed) return { ok: true, id: eventId as number, toast: `${r.row.title} is on the Agenda, but Zoom did not make the meeting, so it has no link. Reconnect Zoom in Agenda settings, then open the event and save it again.` }
   if (!sent) return { ok: true, id: eventId as number, toast: `${r.row.title} is on the Agenda, but Google did not take it, so no invitation went out. Open it and save again, or reconnect the account in Agenda settings.` }

@@ -7,20 +7,15 @@ const lead = { level: 'team_leader' as const, led: new Set(['mk']), allLevels: [
 const member = { level: 'user' as const, led: new Set<string>(), allLevels: ['super_admin', 'admin'], teamIds: ['mk', 'gr'] }
 
 describe('who may create what', () => {
-  it('gives everyone Meeting, Reminder and Block time; Team Leaders four more; Admins all but Absence', () => {
-    expect(typesFor('user')).toEqual(['meeting', 'reminder', 'block'])
-    expect(typesFor('team_leader')).toEqual(['meeting', 'training', 'deadline', 'milestone', 'reminder', 'block'])
-    expect(typesFor('admin')).toEqual(['meeting', 'training', 'company', 'deadline', 'milestone', 'celebration', 'reminder', 'block'])
+  it('gives everyone Meeting, Reminder, Block time and Schedule change; Team Leaders three more; Admins all', () => {
+    expect(typesFor('user')).toEqual(['meeting', 'reminder', 'block', 'schedule'])
+    expect(typesFor('team_leader')).toEqual(['meeting', 'training', 'deadline', 'milestone', 'reminder', 'block', 'schedule'])
+    expect(typesFor('admin')).toEqual(TYPES.map(t => t.id))
     expect(typesFor('super_admin')).toEqual(typesFor('admin'))
-  })
-  it('offers Absence to contractors only, at any level, in the picker order', () => {
-    expect(typesFor('user', true)).toEqual(['meeting', 'reminder', 'block', 'absence'])
-    expect(typesFor('team_leader', true)).toContain('absence')
-    expect(typesFor('admin', true)).toEqual(TYPES.map(t => t.id))
   })
   it('lays the nine types out in three groups of three', () => {
     expect(GROUPS.map(g => TYPES.filter(t => t.group === g.id).map(t => t.id))).toEqual([
-      ['meeting', 'training', 'company'], ['deadline', 'milestone', 'celebration'], ['reminder', 'block', 'absence'],
+      ['meeting', 'training', 'company'], ['deadline', 'milestone', 'celebration'], ['reminder', 'block', 'schedule'],
     ])
   })
   it('opens True North to the levels the Super Admin chose, and Teams to whoever has teams', () => {
@@ -156,20 +151,32 @@ describe('Block time (owner, 10 November 2026)', () => {
   })
 })
 
-describe('Absence (owner, 10 November 2026)', () => {
-  const a: DrawerInput = { ...base, type: 'absence', when: 'range', end: '2026-11-06', title: 'Cy: Away', guests: [], accountId: 7, audience: 'guests' }
-  it('is for contractors: refused to anyone else', () => {
-    expect(checkDrawer(a, member)).toEqual({ ok: false, error: 'Absence is for contractors.' })
-    expect(checkDrawer(a, { ...member, contractor: true }).ok).toBe(true)
-  })
-  it('is seen by everyone, with no account and nobody invited, whatever the form says', () => {
-    const r = checkDrawer(a, { ...member, contractor: true })
-    expect(r.ok && r.row).toMatchObject({ type: 'absence', audience: 'all', how: null, sent_from_account_id: null, start_date: '2026-11-04', end_date: '2026-11-06' })
+describe('Schedule change (Tina and owner, 10 December 2026)', () => {
+  const a: DrawerInput = { ...base, type: 'schedule', when: 'range', end: '2026-11-06', title: 'Cy: Traveling (working)', guests: [{ email: 'x@y.org' }], accountId: 7, audience: 'guests', change: { reason: 'travel', place: ' Orlando, Florida ' } }
+  it('is open to everyone, seen by everyone, with no account and nobody invited, whatever the form says', () => {
+    const r = checkDrawer(a, member)
+    expect(r.ok && r.row).toMatchObject({ type: 'schedule', audience: 'all', how: null, sent_from_account_id: null, start_date: '2026-11-04', end_date: '2026-11-06', change_reason: 'travel', change_place: 'Orlando, Florida', change_hours: null })
     expect(r.ok && r.guests).toEqual([])
     const row = { audience: 'all' as const, audience_team_ids: null, created_by: 'cy', team_id: null }
     expect(seesEvent(row, { id: 'anyone', level: 'user', teamIds: [], led: new Set() }, new Set())).toBe(true)
   })
-  it('is all day or a few days, never at a time', () => {
-    expect(checkDrawer({ ...a, when: 'time' }, { ...member, contractor: true })).toEqual({ ok: false, error: 'An absence is all day or a few days, never at a time.' })
+  it('asks what changes, and keeps Away for contractors', () => {
+    expect(checkDrawer({ ...a, change: null }, member)).toEqual({ ok: false, error: 'Pick what changes.' })
+    expect(checkDrawer({ ...a, change: { reason: 'away' } }, member)).toEqual({ ok: false, error: 'Away is for contractors. Ask for time off in Requests.' })
+    expect(checkDrawer({ ...a, change: { reason: 'away' } }, { ...member, contractor: true }).ok).toBe(true)
+  })
+  it('is at a time for part of a day, and a day or days otherwise', () => {
+    expect(checkDrawer({ ...a, when: 'range', change: { reason: 'partial' } }, member)).toEqual({ ok: false, error: 'Part of a day is at a time: pick when you are out.' })
+    const p = checkDrawer({ ...a, when: 'time', from: 840, to: 1020, change: { reason: 'partial', hours: 'pto' } }, member)
+    expect(p.ok && p.row).toMatchObject({ change_reason: 'partial', change_hours: 'pto', change_place: null, starts_at: '2026-11-04T19:00:00.000Z' })
+    expect(checkDrawer({ ...a, when: 'time', from: 840, to: 1020 }, member)).toEqual({ ok: false, error: 'Pick the day or the days.' })
+  })
+  it('needs the zone for a different time zone, and hours there that end after they start', () => {
+    const z = { ...a, change: { reason: 'zone' as const } }
+    expect(checkDrawer(z, member)).toEqual({ ok: false, error: 'Pick the time zone.' })
+    expect(checkDrawer({ ...z, change: { reason: 'zone', zone: 'Mars/Base' } }, member)).toEqual({ ok: false, error: 'Pick the time zone.' })
+    expect(checkDrawer({ ...z, change: { reason: 'zone', zone: 'America/Los_Angeles', zoneFrom: 600, zoneTo: 540 } }, member)).toEqual({ ok: false, error: 'Your hours there: the end has to be after the start.' })
+    const ok = checkDrawer({ ...z, change: { reason: 'zone', zone: 'America/Los_Angeles', zoneFrom: 540, zoneTo: 1020 } }, member)
+    expect(ok.ok && ok.row).toMatchObject({ change_zone: 'America/Los_Angeles', change_zone_from: 540, change_zone_to: 1020 })
   })
 })

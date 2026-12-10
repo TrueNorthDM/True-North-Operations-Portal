@@ -224,3 +224,27 @@ describe('the small month', () => {
     expect(m[4].days.at(-1)).toMatchObject({ day: '2026-12-05', inMonth: false })
   })
 })
+
+describe('Schedule changes (owner, 10 December 2026)', () => {
+  const who = { id: 't', name: 'Taylor Brooks', teamId: 'mk', teamName: 'Marketing', color: '#1E7D7F' }
+  const ch = (reason: 'travel' | 'partial') => ({ reason, place: reason === 'travel' ? 'Orlando' : null, zone: null, zoneFrom: null, zoneTo: null, hours: reason === 'partial' ? 'makeup' as const : null })
+  const travel: AgendaItem = { id: 'ev:1', k: 'chg', a: '2026-11-04', b: '2026-11-06', title: 'Taylor Brooks: Traveling (working)', who, evType: 'schedule', change: ch('travel'), onGoogle: true }
+  const part: AgendaItem = { id: 'ev:2', k: 'chg', a: '2026-11-05', b: '2026-11-05', s: 14, e: 17, title: 'Taylor Brooks: Out 2 to 5 PM', who, evType: 'schedule', change: ch('partial') }
+  it('has its own chip, group in Coming up, all-day bar and timed block', () => {
+    expect(KINDS).toContain('chg')
+    expect(comingUp([travel, part], TODAY).map(g => [g.title, g.items.map(i => `${i.label} ${i.when}`)])).toEqual([
+      ['Schedule changes', ['Taylor Brooks: Traveling (working) Nov 4 to Fri, Nov 6', 'Taylor Brooks: Out 2 to 5 PM Thu, Nov 5']],
+    ])
+    const wk = weekModel([travel, part], TODAY, TODAY, seesType)
+    expect(wk.bars.map(b => b.label)).toEqual(['Taylor Brooks: Traveling (working)'])
+    expect(wk.cols[4].events.map(e => e.title)).toEqual(['Taylor Brooks: Out 2 to 5 PM'])
+    expect(filterItems([travel], all, 'mk')).toEqual([travel])
+    expect(filterItems([travel], all, 'other')).toEqual([])
+  })
+  it('opens a card that says what changes and that nobody approves it', () => {
+    const c = cardOf(travel, { meId: 'x', superAdmin: false, today: TODAY, zone: 'America/New_York', holidays: new Set() })
+    expect(c.kind).toBe('Schedule change · Traveling (working)')
+    expect(c.rows.map(r => r.b + r.t)).toEqual(['Wed, Nov 4 to Fri, Nov 6', 'Working from Orlando', 'Taylor Brooks · Marketing'])
+    expect(c.foot).toBe('No approval: a note for the team. Everyone sees it, and it is on the team Google Calendar.')
+  })
+})

@@ -17,6 +17,7 @@ import { isZoomLink } from './zoom-oauth'
 import type { EventEdit } from './events'
 import { typeOf, type EventType } from './event-rules'
 import type { Repeat } from './recurrence'
+import { changeLines, reasonLabel, type ScheduleChange } from './schedule-change'
 import type { Weekday, WorkingHours } from './working-hours'
 
 /** The drawer, filled from a stored event (Edit opens it with these). */
@@ -28,6 +29,8 @@ export interface DrawerEdit {
   repeat: Repeat | null
   /** Editing one occurrence of a series: its day, so Save asks This event, This and following, or All events. */
   occurrence: string | null
+  /** A Schedule change: what changes, and its details. */
+  change?: ScheduleChange | null
 }
 
 /** A guest's answer, as Google keeps it: accepted, declined, tentative, or none yet. */
@@ -95,7 +98,7 @@ export function otherZonesLabel(guests: readonly DetailGuest[], startsAt: string
   return parts.join(', ') + (more > 0 ? `, +${more} more time zone${more === 1 ? '' : 's'}` : '')
 }
 
-export type AgendaKind = 'pto' | 'bday' | 'anni' | 'event' | 'ms' | 'hol'
+export type AgendaKind = 'pto' | 'chg' | 'bday' | 'anni' | 'event' | 'ms' | 'hol'
 export type AgendaView = 'month' | 'week' | 'list'
 
 export interface AgendaWho { id: string; name: string; teamId: string | null; teamName: string | null; color: string }
@@ -138,11 +141,14 @@ export interface AgendaItem {
   drawerEdit?: DrawerEdit
   /** The open card's details of a drawer event. */
   detail?: EventDetail
+  /** A Schedule change (kind 'chg'): what changes, and its details; `who` is its person. */
+  change?: ScheduleChange
 }
 
 /** Each kind's chip in the filters: its colour and the icon its cards carry (owner, 31 October 2026). */
 export const KIND: Record<AgendaKind, { label: string; swatch: string; d: string }> = {
   pto: { label: 'PTO', swatch: '#8f7dc9', d: 'M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z' },
+  chg: { label: 'Schedule changes', swatch: '#c99a00', d: 'M20 11V5H4v16h7M4 10h16M9 3v4M15 3v4M21.5 17.5a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM17.5 15.6v2l1.3 1' },
   bday: { label: 'Birthdays', swatch: '#c99a00', d: 'M20 12v10H4V12M2 7h20v5H2zM12 22V7M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z' },
   anni: { label: 'Anniversaries', swatch: '#1E7D7F', d: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z' },
   event: { label: 'Events', swatch: '#012358', d: 'M4 5h16v16H4zM4 10h16M9 3v4M15 3v4' },
@@ -164,6 +170,7 @@ export const AG_ICON = {
   edit: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
   link: 'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1',
   ext: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
+  pin: 'M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
   agenda: 'M4 5h16v16H4zM4 10h16M9 3v4M15 3v4M8 14h2M14 14h2M8 17h2',
   repeat: 'M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3',
 } as const
@@ -290,7 +297,7 @@ export const TYPE_ICON: Record<EventType, string> = {
   celebration: 'M5.8 11.3L2 22l10.7-3.8M11 13c1.9 1.9 2.8 4.2 2 5s-3.1-.1-5-2-2.8-4.2-2-5 3.1.1 5 2zM15 2h.01M22 8h.01M22 20h.01M4 3h.01',
   reminder: 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0',
   block: 'M6 3h12M6 21h12M7 3v4l5 5-5 5v4M17 3v4l-5 5 5 5v4',
-  absence: 'M4 5h16v16H4zM4 10h16M9 3v4M15 3v4M10 14l4 4M14 14l-4 4',
+  schedule: 'M20 11V5H4v16h7M4 10h16M9 3v4M15 3v4M21.5 17.5a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM17.5 15.6v2l1.3 1',
 }
 export const TYPE_LOOK: Record<EventType, { bg: string; fg: string; c: string }> = {
   meeting: { bg: '#e8edf6', fg: '#012358', c: '#012358' },
@@ -301,7 +308,7 @@ export const TYPE_LOOK: Record<EventType, { bg: string; fg: string; c: string }>
   celebration: { bg: '#fdf3c4', fg: '#7a5c00', c: '#c99a00' },
   reminder: { bg: '#eaf4f4', fg: '#1E7D7F', c: '#1E7D7F' },
   block: { bg: '#f1efe8', fg: '#444441', c: '#888780' },
-  absence: { bg: '#fbeaf0', fg: '#993556', c: '#d4537e' },
+  schedule: { bg: '#fbf1cf', fg: '#8a6d1a', c: '#c99a00' },
 }
 
 export function look(x: AgendaItem): Look {
@@ -321,7 +328,7 @@ export function look(x: AgendaItem): Look {
 
 // The order of the kinds everywhere (owner, 31 October 2026): what changes who
 // works that day, then what needs doing, then the celebrations.
-const SORT: Record<AgendaKind, number> = { hol: 0, pto: 1, event: 2, ms: 3, bday: 4, anni: 5 }
+const SORT: Record<AgendaKind, number> = { hol: 0, pto: 1, chg: 2, event: 3, ms: 4, bday: 5, anni: 6 }
 const byKind = (a: AgendaItem, b: AgendaItem) => (SORT[a.k] - SORT[b.k]) || ((a.s ?? 0) - (b.s ?? 0))
 
 // ── Filters ───────────────────────────────────────────────────────────────────
@@ -451,7 +458,7 @@ export const AGENDA_H = 680
 
 export function weekModel(items: readonly AgendaItem[], anchor: string, today: string, seesType: (x: AgendaItem) => boolean): WeekModel {
   const { from } = viewDays('week', anchor), days = [...Array(7)].map((_, i) => addDays(from, i))
-  const timed = items.filter(x => x.k === 'event' && x.s != null && x.a >= days[0] && x.a <= days[6])
+  const timed = items.filter(x => (x.k === 'event' || x.k === 'chg') && x.s != null && x.a >= days[0] && x.a <= days[6])
   // The whole day, as Google Calendar draws it, in a box that scrolls and opens
   // on the morning or the current hour (owner, 31 October 2026): 8 AM to 5 PM
   // only left nothing to scroll to.
@@ -513,6 +520,7 @@ export function listDays(items: readonly AgendaItem[], start: string, today: str
         const L = look(x)
         const sub = x.k === 'pto' ? `${x.type && seesType(x) ? `${x.type} · ` : ''}${drng(x.a, x.b)}`
           : x.k === 'event' ? `${x.teams ?? 'Everyone'}${x.place ? ` · ${x.place.split(' · ')[0]}` : ''}`
+          : x.k === 'chg' ? `Schedule change · ${reasonLabel(x.change?.reason)}`
           : x.k === 'ms' ? `Milestone${x.client ? ` · ${x.client}` : ''}`
           : x.k === 'hol' ? (x.country && x.country !== 'US' ? `National holiday · ${countryName(x.country)}` : 'Company holiday')
           : x.k === 'anni' ? 'Anniversary' : KIND[x.k].label.replace(/s$/, '')
@@ -541,12 +549,12 @@ export function comingUp(items: readonly AgendaItem[], today: string): ComingGro
       const L = look(x)
       return {
         id: x.id, label: label(x).replace(', out', ''),
-        when: x.k === 'pto' ? drng(x.a < today ? today : x.a, x.b).replace(/^(\w+), /, '') : fday(x.a),
+        when: x.k === 'pto' || (x.k === 'chg' && x.a !== x.b) ? drng(x.a < today ? today : x.a, x.b).replace(/^(\w+), /, '') : fday(x.a),
         c: L.c, yrs: L.yrs, d: L.d, bg: L.bg, fg: L.fg,
       }
     }),
   })
-  return [grp('Who is out', ['pto']), grp('Events and milestones', ['event', 'ms']), grp('Birthdays and anniversaries', ['bday', 'anni'])].filter(g => g.items.length)
+  return [grp('Who is out', ['pto']), grp('Schedule changes', ['chg']), grp('Events and milestones', ['event', 'ms']), grp('Birthdays and anniversaries', ['bday', 'anni'])].filter(g => g.items.length)
 }
 
 // ── 8D The card ───────────────────────────────────────────────────────────────
@@ -604,6 +612,22 @@ export function cardOf(x: AgendaItem, v: { meId: string; superAdmin: boolean; to
       foot: `From the Directory: month and day only, never the year. ${(x.who?.name ?? '').split(' ')[0]} can hide it in their settings.` }
   }
   if (x.k === 'anni') return { ...base, rows: [day(x.a), ...(team ? [{ d: AG_ICON.people, b: '', t: team, bold: false }] : [])], foot: 'From the Directory (Work tab, start date).' }
+  if (x.k === 'chg') {
+    // A Schedule change (10 December 2026): when, what changes, and that nobody approves it.
+    const c = x.change
+    const timed = x.s != null
+    return {
+      ...base,
+      kind: `Schedule change · ${reasonLabel(c?.reason)}`,
+      rows: [
+        timed ? { d: AG_ICON.clock, b: `${fday(x.a)}, ${hourLabel(x.s!)} to ${hourLabel(x.e ?? x.s! + 1)}`, t: ` in your time zone (${cityOf(v.zone)})`, bold: true } : when(),
+        ...(c ? changeLines(c, x.a, v.zone).map(t => ({ d: c.reason === 'partial' ? AG_ICON.clock : AG_ICON.pin, b: '', t, bold: false })) : []),
+        ...(x.detail?.repeat ? [{ d: AG_ICON.repeat, b: '', t: x.detail.repeat, bold: false }] : []),
+        { d: AG_ICON.people, b: '', t: `${x.who?.name ?? 'Someone'}${team ? ` · ${team}` : ''}`, bold: false },
+      ],
+      foot: `No approval: a note for the team. Everyone sees it${x.onGoogle ? ', and it is on the team Google Calendar' : ''}.`,
+    }
+  }
   if (x.k === 'event' && x.detail) {
     const dt = x.detail, meet = meetOf(x)
     const timed = x.s != null

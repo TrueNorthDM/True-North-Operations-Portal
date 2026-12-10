@@ -667,6 +667,12 @@ export function agendaBookingDrafts(ctx: Ctx, x: { bookingId: number; hostId: st
   return draftFor(ctx, 'agenda-booking', ctx.aud.byId.get(x.hostId), { title: x.title, body: x.body, href: '/agenda', dedupeKey: String(x.bookingId) })
 }
 
+/** A Schedule change posted: to the person's supervisor (who they report to), once per change. */
+export function agendaScheduleChangeDrafts(ctx: Ctx, x: { eventId: number; personId: string; to: string; text: string; day: string }): Draft[] {
+  if (x.to === x.personId) return []
+  return draftFor(ctx, 'agenda-schedule-change', ctx.aud.byId.get(x.to), { title: x.text, body: '', href: `/agenda?view=week&d=${x.day}&e=${encodeURIComponent(`ev:${x.eventId}`)}`, dedupeKey: String(x.eventId) })
+}
+
 /** Someone 3 days late or more: to the Super Admins (ck-reopen), once a day per person. */
 export function clockyLateDrafts(ctx: Ctx, x: { personId: string; key: string; text: string }): Draft[] {
   return ctx.aud.withTool('ck-reopen').filter(r => r.personId !== x.personId).flatMap(r => draftFor(ctx, 'clocky-late', r, { title: x.text, body: '', href: '/clocky-hours', dedupeKey: x.key }))

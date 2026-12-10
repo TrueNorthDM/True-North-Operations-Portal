@@ -44,6 +44,9 @@ export interface DrawerSetup {
   clients: string[]
   /** Zoom beside Google Meet (owner, 12 November 2026): offered when the app is set up; `preferred` is the person's default link. */
   zoom: { ready: boolean; connected: boolean; preferred: 'meet' | 'zoom' }
+  /** A Schedule change (10 December 2026): Away is for contractors (anyone on staging), and the supervisor told in the bell. */
+  contractor: boolean
+  supervisor: string | null
 }
 
 type PersonRow = { id: string; full_name: string; status: string | null; email_true_north: string | null; email_goodnews: string | null; email_coe: string | null; email_personal: string | null }
@@ -89,7 +92,9 @@ export async function loadDrawerSetup(access: Pick<Access, 'personId' | 'level'>
   if (!access.personId) return null
   const me = access.personId, level = access.level as AccessLevel
   const dir = await loadDirectory()
-  const contractor = (await loadRoutes([me])).get(me)?.isContractor === true
+  const route = (await loadRoutes([me])).get(me)
+  const contractor = route?.isContractor === true
+  const boss = route?.reportsTo && route.reportsTo !== me ? route.reportsTo : null
   const [{ people, accounts }, levels, teamRes, zoom] = await Promise.all([addressBook(dir), allLevels(),
     createAdminClient().from('agenda_accounts').select('id, email').eq('team_calendar', true).maybeSingle(), zoomChoiceOf(me)])
   const led = dir.led.get(me) ?? new Set<string>()
@@ -99,8 +104,7 @@ export async function loadDrawerSetup(access: Pick<Access, 'personId' | 'level'>
   const zone = dir.zoneOf(me)
   return {
     me: { id: me, name: dir.nameOf(me), zone, zoneName: zoneLabel(zone), emails: people.find(p => p.id === me)?.emails ?? [] },
-    // Absence is for contractors (owner, 10 November 2026); on staging anyone may try it, as with time off.
-    types: typesFor(level, IS_STAGING || contractor),
+    types: typesFor(level),
     audiences: audiencesFor(level, led.size, levels),
     teams: allTeams.filter(t => mine.has(t.id)).map(t => ({ id: t.id, name: t.name, color: teamColour(t.color, t.name), count: count(t.id) })),
     people: people.filter(p => p.id !== me && p.emails.length).map(p => ({ personId: p.id, name: p.name, teamIds: p.teamIds, emails: p.emails })),
@@ -109,6 +113,9 @@ export async function loadDrawerSetup(access: Pick<Access, 'personId' | 'level'>
     allCount: people.filter(p => p.id !== me).length,
     clients,
     zoom,
+    // Away is for contractors (owner, 10 November 2026); on staging anyone may try it, as with time off.
+    contractor: IS_STAGING || contractor,
+    supervisor: boss ? dir.nameOf(boss) : null,
   }
 }
 
@@ -138,8 +145,8 @@ export async function loadAvailability(personIds: string[], fromDay: string, day
     // Repeating events at a time that run in these days: each occurrence is busy for its creator and its guests.
     c.from('agenda_events').select('id, created_by, start_date, end_date, starts_at, ends_at, time_zone, recurrence, skip_days, agenda_event_guests(person_id)')
       .not('recurrence', 'is', null).not('starts_at', 'is', null).lte('start_date', hiDay).or(`recur_until.is.null,recur_until.gte.${fromDay}`).limit(500),
-    // Block time for whole days (owner, 10 November 2026): the creator is busy those days in their zone.
-    c.from('agenda_events').select('created_by, start_date, end_date').eq('type', 'block').is('starts_at', null).in('created_by', ids).lte('start_date', hiDay).gte('end_date', fromDay),
+    // Block time for whole days (owner, 10 November 2026), and a contractor's Away: the creator is busy those days in their zone.
+    c.from('agenda_events').select('created_by, start_date, end_date').or('type.eq.block,and(type.eq.schedule,change_reason.eq.away)').is('starts_at', null).in('created_by', ids).lte('start_date', hiDay).gte('end_date', fromDay),
   ])
   for (const r of [acc, set, off, created, series, allDay]) if (r.error) throw new Error(`Availability could not be read: ${r.error.message}`)
   const accounts = (acc.data ?? []) as { id: number; person_id: string; source: string }[]
