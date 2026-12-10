@@ -124,7 +124,8 @@ export function QuestionsSection({ v, api, onSaved, onError, open: shown, onTogg
   // When the page opened: a meeting over by then has its questions closed (the server checks again on saving).
   const [now] = useState(() => Date.now())
   const open = (p: { step: string; meeting: { endsAt: string | null } }) => p.step === 'review' || (p.step === 'meeting' && !(p.meeting.endsAt && Date.parse(p.meeting.endsAt) <= now))
-  const personOpen = isPerson && (v.step === 'self' || v.parts.some(open))
+  // Also while the review is with them for adjustments (owner, 10 December 2026).
+  const personOpen = isPerson && (v.step === 'self' || v.parts.some(open) || v.parts.some(p => p.adjusting))
   return (
     <Section id="questions" title="Questions for the meeting" sub={`What each of you wants to talk about, written ahead so both can prepare. Each writes in their own box and reads the other's.`} open={shown} onToggle={onToggle}>
       <div className="grid gap-4 grid-cols-[minmax(0,1fr)] md:grid-cols-2">

@@ -54,6 +54,9 @@ export interface ReviewApi extends GoalApi, ExtrasApi {
   saveMeetingNotes(i: { reviewId: number; notes: string; part?: PartNo }): Promise<Res>
   sendToAgree(i: { reviewId: number; part?: PartNo }): Promise<Res>
   tellGoalsReady(i: { reviewId: number }): Promise<Res>
+  sendForAdjustments(i: { reviewId: number; part?: PartNo; note?: string }): Promise<Res>
+  returnAdjustments(i: { reviewId: number; note?: string }): Promise<Res>
+  takeBackAdjustments(i: { reviewId: number; part?: PartNo }): Promise<Res>
   agreeReview(i: { reviewId: number; part?: PartNo }): Promise<Res>
   returnReview(i: { reviewId: number; reason: string; part?: PartNo }): Promise<Res>
   retryReviewDrive(i: { reviewId: number }): Promise<Res>
@@ -92,6 +95,9 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
   const [submitting, setSubmitting] = useState(false)
   const [sending, setSending] = useState(false)
   const [telling, setTelling] = useState(false)
+  // "Send for adjustments" (owner, 10 December 2026): the reviewer's window, and the note sent with either way.
+  const [adjusting, setAdjusting] = useState(false)
+  const [adjustNote, setAdjustNote] = useState('')
   const [history, setHistory] = useState(true)
   const [returning, setReturning] = useState<PV | null>(null)
   const [booking2, setBooking2] = useState(false)
@@ -137,13 +143,14 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
   // The person marks the year's goals from the self-review until the meeting, also after sending it (owner, 7 December 2026).
   const beforeMeeting = (p: { step: string; meeting: { endsAt: string | null } }) => p.step === 'review' || (p.step === 'meeting' && !(p.meeting.endsAt && Date.parse(p.meeting.endsAt) <= openedAt))
   const marksPast = isPerson && (v.step === 'self' || v.parts.some(beforeMeeting))
-  const writesGoals = writesSelf || (isReviewer && (mp?.step === 'review' || mp?.step === 'meeting'))
+  const writesGoals = writesSelf || (isReviewer && (mp?.step === 'review' || (mp?.step === 'meeting' && !mp.adjusting)))
   // The person changes and removes their own goals at the meeting step, then tells their reviewer (owner, 8 December 2026).
-  const personMeets = isPerson && v.parts.some(p => p.step === 'meeting')
+  // The person changes their goals while the review is with them for adjustments (owner, 10 December 2026).
+  const personMeets = isPerson && v.parts.some(p => p.adjusting)
   const goalChanges = v.goals.filter(g => g.personChangedAt || g.removed)
   const lastGoalChange = goalChanges.map(g => (g.removed?.at ?? '') > (g.personChangedAt ?? '') ? g.removed!.at : g.personChangedAt!).sort().pop() ?? null
   const tellAgain = !!lastGoalChange && (!v.goalsToldAt || lastGoalChange > v.goalsToldAt)
-  const meetReviewers = v.parts.filter(p => p.step === 'meeting').map(p => p.reviewer.name.split(' ')[0]).join(' and ')
+  const meetReviewers = v.parts.filter(p => p.adjusting).map(p => p.reviewer.name.split(' ')[0]).join(' and ')
   const first = v.person.name.split(' ')[0]
   const rFirst = focus.reviewer.name.split(' ')[0]
   const reviewerNames = v.parts.map(p => p.reviewer.name).join(' and ')
@@ -264,7 +271,7 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
   const closedGoals = writesSelf && !v.goalsOpen
   const goalsSection = (
     <Section key="goals" id="goals" title={after ? `Agreed goals for ${v.year + 1}` : goalsTitle}
-      sub={after ? `${proposed} goal${proposed === 1 ? '' : 's'} from ${first}${v.goals.length - proposed ? ` and ${v.goals.length - proposed} added by ${reviewerNames}` : ''}.${mp?.step === 'meeting' && isReviewer ? ' Change a goal here if the meeting changes it.' : ''}${personMeets ? ` Change or remove your goals as you agreed at the meeting; ${reviewerNames} ${two ? 'see' : 'sees'} every change. Then tell ${meetReviewers} at the bottom of the page.` : ''}`
+      sub={after ? `${proposed} goal${proposed === 1 ? '' : 's'} from ${first}${v.goals.length - proposed ? ` and ${v.goals.length - proposed} added by ${reviewerNames}` : ''}.${mp?.step === 'meeting' && isReviewer ? ' Change a goal here if the meeting changes it.' : ''}${personMeets ? ` Add, change or remove your goals as you agreed; ${meetReviewers} ${meetReviewers.includes(' and ') ? 'see' : 'sees'} every change. Then send it back at the bottom of the page.` : ''}`
         : writesReview ? `${first} proposed ${proposed}. Change or add what you need${two ? ' for your part' : ''}; every change is marked for ${first}.` : `One item each: what, how it is measured, by when (month and year), the term, and which of the priorities above it serves${two ? ', and which of your two reviewers it is for' : ''}.`}
       right={<span className="font-(family-name:--font-display) font-extrabold text-[12.5px] text-muted">{v.goals.length} {v.goals.length === 1 ? 'goal' : 'goals'}</span>}
       open={after ? opened('goals', true) : undefined} onToggle={after ? () => toggle('goals', true) : undefined}>
@@ -286,7 +293,7 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
       )}
       <GoalList goals={v.goals} priorities={v.priorities} api={api} editable={(writesGoals || personMeets) && !closedGoals} mode={writesSelf ? 'person' : writesGoals ? 'reviewer' : personMeets ? 'personMeeting' : 'read'} who={v.person.name}
         onSaved={onSaved} onError={onError} onChanged={() => router.refresh()} editingId={editingGoal} setEditingId={setEditingGoal} owners={owners} myPart={mp?.no ?? null} />
-      {writesGoals && !closedGoals && <div><button type="button" disabled={busy} className={BTN.smallWhite} onClick={() => run(() => api.addGoal({ reviewId: v.id, part: mp?.no }), r => { if (r.ok && r.id && !writesSelf) setEditingGoal(r.id) })}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={BTN_ICON.white} strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>Add a goal</button></div>}
+      {(writesGoals || personMeets) && !closedGoals && <div><button type="button" disabled={busy} className={BTN.smallWhite} onClick={() => run(() => api.addGoal({ reviewId: v.id, part: mp?.no }), r => { if (r.ok && r.id && !writesSelf) setEditingGoal(r.id) })}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={BTN_ICON.white} strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>Add a goal</button></div>}
     </Section>
   )
   const priNav: Nav = { id: 'pri', label: 'Priorities', state: 'info', count: String(v.priorities.length) }
@@ -374,7 +381,7 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
   const notesOf = (p: PV) => (typed[`notes:${p.no}`] ?? p.meeting.notes).trim()
 
   // The two blocks of 6 December 2026: what was expected and did not happen, and the questions for the meeting.
-  const expEditable = writesSelf || (isReviewer && (mp?.step === 'review' || mp?.step === 'meeting'))
+  const expEditable = writesSelf || (isReviewer && (mp?.step === 'review' || (mp?.step === 'meeting' && !mp.adjusting)))
   const expectedSection = <ExpectedSection key="expected" v={v} editable={expEditable} api={api} run={run} onSaved={onSaved} onError={onError}
     open={after ? opened('expected', true) : undefined} onToggle={after ? () => toggle('expected', true) : undefined} />
   const showExpected = expEditable || v.expected.length > 0
@@ -494,11 +501,17 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
         <button type="button" disabled={busy} className={`${BTN.navy} disabled:opacity-50`} onClick={() => run(() => api.finishReview({ reviewId: v.id, part: mp.no }))}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={BTN_ICON.navy} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>Save the review</button>
       </>,
     }
-  } else if (isReviewer && mp?.step === 'meeting') bar = {
+  } else if (isReviewer && mp?.step === 'meeting' && mp.adjusting) bar = {
+    text: `With ${first} for adjustments`,
+    sub: `${first} can change the ${v.year + 1} goals, the meeting notes and the questions. You are told when it comes back; until then you only read.`,
+    actions: <button type="button" disabled={busy} className={BTN.white} onClick={() => run(() => api.takeBackAdjustments({ reviewId: v.id, part: mp.no }))}><Back />Take it back</button>,
+  }
+  else if (isReviewer && mp?.step === 'meeting') bar = {
     text: mp.meeting.held ? `Add your final remarks, then send it to ${first}` : mp.meeting.startsAt ? `Meeting booked for ${fmtWhen(mp.meeting.startsAt, zone)}` : 'Book the meeting',
     sub: `You and ${first} each write your own meeting notes. After the meeting, add your final remarks to yours, change what the meeting changed, and send the review to ${first} to read and agree.`,
     actions: <>
       <button type="button" disabled={busy} className={BTN.white} onClick={() => setBackOpen(true)}>Send back to the review</button>
+      <button type="button" disabled={busy} className={BTN.white} onClick={() => { setAdjustNote(''); setAdjusting(true) }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={BTN_ICON.white} strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>Send for adjustments</button>
       <button type="button" disabled={busy || !mp.meeting.startsAt} title={mp.meeting.startsAt ? undefined : 'Book the meeting first'} className={`${BTN.navy} disabled:opacity-50`} onClick={() => setSending(true)}><Send />Send to {first} to read and agree</button>
     </>,
   }
@@ -518,16 +531,14 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
 
   else if (personMeets) {
     const n = goalChanges.length
-    const toldLine = v.goalsToldAt ? `${meetReviewers} ${meetReviewers.includes(' and ') ? 'were' : 'was'} told on ${fmtWhen(v.goalsToldAt, zone)}` : null
+    const note = v.parts.find(p => p.adjusting && p.adjustNote)?.adjustNote
     bar = {
-      text: toldLine && !tellAgain ? toldLine : n ? `${n} ${n === 1 ? 'change' : 'changes'} to your goals` : 'Your goals',
-      sub: toldLine && !tellAgain
-        ? `${meetReviewers} sends you the finished review to read and agree. Changed something else? Tell ${meetReviewers} again.`
-        : n ? `Saved as you go. When you are done, tell ${meetReviewers}: they look at the changes, add the final remarks and send you the finished review.`
-        : `Change or remove your goals as you agreed at the meeting, then tell ${meetReviewers}. You both write your own meeting notes.`,
-      actions: <button type="button" disabled={busy || !tellAgain} title={tellAgain ? undefined : n ? 'Nothing new since you told them' : 'Change your goals first'} className={`${toldLine ? BTN.white : BTN.navy} disabled:opacity-50`} onClick={() => setTelling(true)}><Send />{toldLine ? `Tell ${meetReviewers} again` : `Done, tell ${meetReviewers}`}</button>,
+      text: `${meetReviewers} sent it to you for adjustments`,
+      sub: `${note ? `"${note}" ` : ''}Change your ${v.year + 1} goals, your meeting notes and your questions${n ? ` (${n} ${n === 1 ? 'change' : 'changes'} so far)` : ''}, then send it back to ${meetReviewers}. Saved as you go.`,
+      actions: <button type="button" disabled={busy} className={BTN.navy} onClick={() => { setAdjustNote(''); setTelling(true) }}><Send />Send back to {meetReviewers}</button>,
     }
   }
+
 
   const savedLabel = savedAt ? `Saved · ${fmtTime(savedAt)}` : null
   const stepPill = toAgree.length ? STEP_LABEL.approval : v.step === 'approved' ? STEP_LABEL.approved : v.step === 'self' ? STEP_LABEL.self : isReviewer && mp ? STEP_LABEL[mp.step === 'waiting' ? 'self' : mp.step] : STEP_LABEL[v.step]
@@ -689,16 +700,29 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
       )}
 
       {telling && (
-        <Modal label={`Tell ${meetReviewers} your goals are ready?`} width={500} gap={12} onClose={() => setTelling(false)}><div className="contents" style={APR_COLORS}>
-          <h2 className="m-0 font-(family-name:--font-display) font-extrabold text-[18px] text-tn-ink">Tell {meetReviewers} your goals are ready?</h2>
-          <p className="m-0 text-[13.5px] leading-[1.6] text-[#435066]">{meetReviewers} {meetReviewers.includes(' and ') ? 'get' : 'gets'} an email and a row in Needs you, with what changed:</p>
-          <ul className="m-0 pl-5 text-[13.5px] leading-[1.6] text-tn-ink">
+        <Modal label={`Send it back to ${meetReviewers}?`} width={500} gap={12} onClose={() => setTelling(false)}><div className="contents" style={APR_COLORS}>
+          <h2 className="m-0 font-(family-name:--font-display) font-extrabold text-[18px] text-tn-ink">Send it back to {meetReviewers}?</h2>
+          <p className="m-0 text-[13.5px] leading-[1.6] text-[#435066]">{meetReviewers} {meetReviewers.includes(' and ') ? 'get' : 'gets'} an email and a note in the bell{goalChanges.length ? ', and sees what changed:' : '.'}</p>
+          {goalChanges.length > 0 && <ul className="m-0 pl-5 text-[13.5px] leading-[1.6] text-tn-ink">
             {goalChanges.map(g => <li key={g.id}>Goal {g.n} {g.removed ? 'removed' : 'changed'}: {g.what || 'Untitled goal'}</li>)}
-          </ul>
-          <p className="m-0 text-[13px] text-[#8593a4]">You can still change your goals until {meetReviewers} {meetReviewers.includes(' and ') ? 'send' : 'sends'} you the review.</p>
+          </ul>}
+          <label className="flex flex-col gap-1.5"><span className="font-(family-name:--font-display) font-extrabold text-[10.5px] tracking-[.08em] uppercase text-muted">A note (optional)</span>
+            <textarea value={adjustNote} onChange={e => setAdjustNote(e.target.value)} maxLength={2000} rows={3} className="rounded-[10px] border border-[#e4e7ec] px-3 py-2 text-[13.5px] text-tn-ink outline-none focus:border-tn-teal" /></label>
           <div className="flex justify-end gap-2 pt-1">
             <button type="button" className={BTN.white} onClick={() => setTelling(false)}>Keep changing</button>
-            <button type="button" disabled={busy} className={`${BTN.navy} disabled:opacity-50`} onClick={() => { setTelling(false); void run(() => api.tellGoalsReady({ reviewId: v.id })) }}><Send />Tell {meetReviewers}</button>
+            <button type="button" disabled={busy} className={`${BTN.navy} disabled:opacity-50`} onClick={() => { setTelling(false); void run(() => api.returnAdjustments({ reviewId: v.id, note: adjustNote })) }}><Send />Send back to {meetReviewers}</button>
+          </div>
+        </div></Modal>
+      )}
+      {adjusting && mp && (
+        <Modal label={`Send it to ${first} for adjustments?`} width={500} gap={12} onClose={() => setAdjusting(false)}><div className="contents" style={APR_COLORS}>
+          <h2 className="m-0 font-(family-name:--font-display) font-extrabold text-[18px] text-tn-ink">Send it to {first} for adjustments?</h2>
+          <p className="m-0 text-[13.5px] leading-[1.6] text-[#435066]">{first} can change the {v.year + 1} goals, the meeting notes and the questions; the rest stays as it is. You only read until {first} sends it back, and you can send it again as often as needed. {first} gets an email and a note in the bell.</p>
+          <label className="flex flex-col gap-1.5"><span className="font-(family-name:--font-display) font-extrabold text-[10.5px] tracking-[.08em] uppercase text-muted">A note for {first} (optional)</span>
+            <textarea value={adjustNote} onChange={e => setAdjustNote(e.target.value)} maxLength={2000} rows={3} placeholder="What to adjust" className="rounded-[10px] border border-[#e4e7ec] px-3 py-2 text-[13.5px] text-tn-ink outline-none focus:border-tn-teal" /></label>
+          <div className="flex justify-end gap-2 pt-1">
+            <button type="button" className={BTN.white} onClick={() => setAdjusting(false)}>Cancel</button>
+            <button type="button" disabled={busy} className={`${BTN.navy} disabled:opacity-50`} onClick={() => { setAdjusting(false); void run(() => api.sendForAdjustments({ reviewId: v.id, part: mp.no, note: adjustNote })) }}><Send />Send for adjustments</button>
           </div>
         </div></Modal>
       )}
@@ -891,7 +915,7 @@ function MeetingNotes({ v, p, two, isPerson, api, onSaved, onError, onTyped, flo
 }) {
   const first = v.person.name.split(' ')[0], rFirst = p.reviewer.name.split(' ')[0]
   const open = p.step === 'meeting'
-  const mine = p.mine && open, own = isPerson && open
+  const mine = p.mine && open && !p.adjusting, own = isPerson && open
   const showPerson = !(p.step === 'approved' && !p.dates.finalSent && !p.meeting.personNotes)
   const save = (n: string) => api.saveMeetingNotes({ reviewId: v.id, notes: n, part: p.no })
   const sub = mine ? `You and ${first} each write in your own box, during or after the meeting. Your final remarks go in yours, before you send the review to ${first}.`

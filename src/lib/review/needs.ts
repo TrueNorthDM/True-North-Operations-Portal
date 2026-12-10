@@ -83,6 +83,10 @@ export async function reviewNeedsRows(access: { personId: string | null; isSuper
           const due = dueOf('self', r.phase, cycle)
           out.push(row(`${r.id}:self`, r.sent_back_at ? 'Your self-review came back' : 'Write your self-review', r.sent_back_at ? `${nameIn(roster, r.sent_back_by)} sent it back with a reason` : dueSub('Due', due, today) || `Your ${cycle.year} review`, due ? dueOnDay(due, today) : null, href, 'Open'))
         }
+        // Sent back to them for adjustments (owner, 10 December 2026).
+        for (const p of parts) {
+          if (p.step === 'meeting' && p.adjustingSince) out.push(row(`${r.id}:adjust:${p.no}:${p.adjustingSince.slice(0, 16)}`, 'Adjust your review', `${nameIn(roster, p.reviewerId)} sent it back to you: your goals for ${cycle.year + 1}, your notes and your questions`, null, href, 'Open'))
+        }
         for (const p of parts) {
           if (p.step !== 'approval') continue
           const due = dueOf('approval', p.lane, cycle)
@@ -95,13 +99,15 @@ export async function reviewNeedsRows(access: { personId: string | null; isSuper
       }
       for (const p of parts) {
         if (p.reviewerId !== me || p.step === 'waiting' || p.step === 'approved') continue
+        // With the person for adjustments: nothing for the reviewer to do until it comes back.
+        if (p.step === 'meeting' && p.adjustingSince) continue
         if (partWaitsFor(p, r.person_id) !== me) continue
         const due = dueOf(p.step, p.lane, cycle)
         const d = due ? dueOnDay(due, today) : null
         const area = parts.length > 1 && p.area ? ` (${p.area})` : ''
         if (p.step === 'review') out.push(row(`${r.id}:review:${p.no}`, `Review ${who}${area} and book the meeting`, dueSub('Due', due, today) || 'Their self-review is in', d, href, 'Review'))
         // The person changed their goals at the meeting step and told the reviewer (owner, 8 December 2026).
-        else if (p.step === 'meeting' && r.goals_told_at && !(r.final_sent_at && r.final_sent_at > r.goals_told_at)) out.push(row(`${r.id}:goals:${p.no}:${r.goals_told_at.slice(0, 16)}`, `${who} changed their goals: look at them and send the review to read and agree${area}`, ['Add your final remarks to your meeting notes first', dueSub('By', due, today)].filter(Boolean).join(' · '), d, href, 'Open'))
+        else if (p.step === 'meeting' && r.goals_told_at && !(r.final_sent_at && r.final_sent_at > r.goals_told_at)) out.push(row(`${r.id}:goals:${p.no}:${r.goals_told_at.slice(0, 16)}`, `${who} sent the review back: look at the changes, then send it to read and agree or for more adjustments${area}`, ['Add your final remarks to your meeting notes first', dueSub('By', due, today)].filter(Boolean).join(' · '), d, href, 'Open'))
         // The meeting is over: the final remarks go in the notes, and the finished review goes to the person.
         else if (p.step === 'meeting' && meetingHeld(p, now)) out.push(row(`${r.id}:send:${p.no}`, `Send ${who}'s review to read and agree${area}`, ['Add your final remarks to your meeting notes first', dueSub('By', due, today)].filter(Boolean).join(' · '), d, href, 'Open'))
         else if (p.step === 'meeting' && p.meetingStartsAt) out.push(row(`${r.id}:meeting:${p.no}`, `Meeting with ${who}${area}`, `Booked for ${fmtInstantDay(p.meetingStartsAt, false, zone)} · you both write notes`, null, href, 'Open'))

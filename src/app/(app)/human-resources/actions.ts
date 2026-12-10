@@ -195,11 +195,15 @@ async function loadGoal(id: unknown): Promise<Goal | null> {
 }
 
 /** Who may change a goal of this review now: the person in step 1, a reviewer while their part is at the review or the meeting. */
-function goalWriter(x: { isPerson: boolean; isReviewer: boolean; r: ReviewRow; p: { step: PartStep } }): 'person' | 'reviewer' | null {
+function goalWriter(x: { isPerson: boolean; isReviewer: boolean; r: ReviewRow; p: { step: PartStep; adjustingSince?: string | null } }): 'person' | 'reviewer' | null {
   if (x.isPerson && x.r.step === 'self') return 'person'
-  if (x.isReviewer && (x.p.step === 'review' || x.p.step === 'meeting')) return 'reviewer'
+  // With the person for adjustments, the reviewer only reads (owner, 10 December 2026).
+  if (x.isReviewer && (x.p.step === 'review' || (x.p.step === 'meeting' && !x.p.adjustingSince))) return 'reviewer'
   return null
 }
+
+/** "Send for adjustments" (owner, 10 December 2026): this part is at the meeting step and with the person. */
+const withPerson = (pt: Pick<Part, 'step' | 'adjustingSince'>) => pt.step === 'meeting' && !!pt.adjustingSince
 
 /**
  * The person at the meeting step (owner, 8 December 2026): they change and remove their own goals as
@@ -207,25 +211,28 @@ function goalWriter(x: { isPerson: boolean; isReviewer: boolean; r: ReviewRow; p
  * reviewer added.
  */
 function personAtMeeting(x: OnReview, g: Pick<Goal, 'part' | 'added_by_reviewer'>): boolean {
-  if (!x.isPerson || g.added_by_reviewer) return false
+  if (!x.isPerson) return false
+  // Since 10 December 2026, only while the reviewer sent it for adjustments, and any goal for next year then.
   const pt = x.parts.find(p => p.no === (g.part ?? 0)) ?? x.parts[0]
-  return pt.step === 'meeting'
+  return withPerson(pt)
 }
 
 /** "Add a goal" (the coming year) or "Add a 2026 goal" (the year being reviewed, typed from last year's file). */
 export async function addGoal(input: { reviewId: number; past?: boolean; part?: PartNo }): Promise<Done> {
   const x = await onReview(input?.reviewId, input?.part)
   if ('error' in x) return no(x.error!)
-  const who = goalWriter(x)
+  // The person adds goals too while the review is with them for adjustments (owner, 10 December 2026).
+  const adjusting = x.isPerson && x.parts.some(withPerson)
+  const who = goalWriter(x) ?? (adjusting ? 'person' : null)
   if (!who) return no('This part is locked now.')
   // The year under review is closed (the owner, 4 November 2026): its goals are only marked, never added.
   if (input.past) return no('The year being reviewed is closed: only how each goal went can change.')
   // The goals for next year wait for the priorities (owner, 10 November 2026).
-  if (who === 'person' && !goalsOpen(x.cycle, reviewToday())) return no(`Your goals for ${x.cycle.year + 1} open when the Company Priorities and the VP of Operations' priorities are ready${x.cycle.vp_due ? `, by ${fmtDay(x.cycle.vp_due)} at the latest` : ''}.`)
+  if (who === 'person' && !adjusting && !goalsOpen(x.cycle, reviewToday())) return no(`Your goals for ${x.cycle.year + 1} open when the Company Priorities and the VP of Operations' priorities are ready${x.cycle.vp_due ? `, by ${fmtDay(x.cycle.vp_due)} at the latest` : ''}.`)
   const count = (await rdb().from('review_goals').select('id', { count: 'exact', head: true }).eq('person_id', x.r.person_id).eq('goal_year', x.cycle.year + 1)).count ?? 0
   if (count >= 20) return no('Twenty goals is the most a year can have.')
   // With two reviewers each goal is for one of them: a reviewer's new goal starts as theirs, and either reviewer or the person can give it to the other.
-  const part = x.parts.length < 2 ? null : who === 'reviewer' ? x.part : (input.part === 1 ? 1 : 0)
+  const part = x.parts.length < 2 ? null : who === 'reviewer' ? x.part : adjusting ? (x.parts.find(withPerson)?.no ?? 0) : (input.part === 1 ? 1 : 0)
   const row = { person_id: x.r.person_id, review_id: x.r.id, goal_year: x.cycle.year + 1, position: count, added_by: x.a.me, added_by_reviewer: who === 'reviewer', term: '1y', part }
   const r = await rdb().from('review_goals').insert(row).select('id').single()
   if (r.error) { console.error('[review] add goal:', r.error.message); return no(NOT_SAVED) }
@@ -414,6 +421,7 @@ export async function sendBack(input: { reviewId: number; reason: string; part?:
   if (!reason) return no('Write the reason: the other person sees it.')
   const back = partBack(x.p.step)
   if (!back) return no('This review cannot go back from here.')
+  if (x.p.adjustingSince) return no('The review is with the person for adjustments. Take it back first.')
   if (!x.isReviewer) return no(`Only ${nameIn(x.a.roster, x.p.reviewerId) || 'the reviewer'} sends this back.`)
   const mark = { sent_back_at: stamp(), sent_back_by: x.a.me, sent_back_reason: reason, sent_back_from: x.p.step }
   if (back === 'self') {
@@ -513,10 +521,9 @@ export async function recordMeeting(input: { reviewId: number; part?: PartNo; st
   const u = x.part === 0 ? await rdb().from('reviews').update(when).eq('id', x.r.id) : await rdb().from('review_parts').update(when).eq('id', x.extra!.id)
   if (u.error) return no(NOT_SAVED)
   const other = x.parts.find(pt => pt.no !== x.part)
-  let joint: string | null = null
   if (input?.both && other?.reviewerId && other.step === 'meeting') {
-    const w = other.no === 0 ? await rdb().from('reviews').update(when).eq('id', x.r.id) : await rdb().from('review_parts').update(when).eq('id', x.extra!.id)
-    if (!w.error) joint = other.reviewerId
+    if (other.no === 0) await rdb().from('reviews').update(when).eq('id', x.r.id)
+    else await rdb().from('review_parts').update(when).eq('id', x.extra!.id)
   }
   const me = nameIn(x.a.roster, x.a.me)
   await addLog({ cycle_id: x.cycle.id, review_id: x.r.id, actor_id: x.a.me, kind: 'meeting_booked', text: `${me} booked the meeting outside the Agenda${where ? `, ${where}` : ''}.` })
@@ -574,6 +581,7 @@ export async function saveMeetingNotes(input: { reviewId: number; notes: string;
   if ('error' in x) return no(x.error!)
   if (!x.isReviewer && !x.isPerson) return no('Only the person and their reviewer write the meeting notes.')
   if (x.p.step !== 'meeting') return no(x.p.step === 'approval' || x.p.step === 'approved' ? 'The meeting notes are locked now.' : 'The meeting notes are written at the meeting step.')
+  if (x.isReviewer && x.p.adjustingSince) return no(`The review is with ${firstName(nameIn(x.a.roster, x.r.person_id))} for adjustments. Take it back to change your notes.`)
   const now = stamp()
   const col = x.isReviewer ? 'meeting_notes' : 'person_notes'
   const u = x.part === 0
@@ -581,6 +589,69 @@ export async function saveMeetingNotes(input: { reviewId: number; notes: string;
     : await rdb().from('review_parts').update({ [col]: clean(input?.notes, 20000), updated_at: now }).eq('id', x.extra!.id).eq('step', 'meeting').select('id')
   if (u.error || !u.data?.length) return no('The review moved on. Reload the page.')
   return { ok: true, savedAt: now }
+}
+
+/** Where the adjustments state lives: the review row for the first part, review_parts for the second. */
+async function setAdjusting(x: OnReview, pt: Pick<Part, 'no'>, patch: { adjusting_since: string | null; adjust_note: string | null }): Promise<boolean> {
+  const at = stamp()
+  const u = pt.no === 0
+    ? await rdb().from('reviews').update({ ...patch, updated_at: at }).eq('id', x.r.id).eq('step', 'meeting').select('id')
+    : await rdb().from('review_parts').update({ ...patch, updated_at: at }).eq('id', x.extra!.id).eq('step', 'meeting').select('id')
+  return !u.error && (u.data?.length ?? 0) > 0
+}
+
+/**
+ * "Send for adjustments" (owner, 10 December 2026): at the meeting step the reviewer sends the review to the
+ * person, who changes their goals for next year, their meeting notes and their questions, and sends it back.
+ * Back and forth as often as needed; the reviewer only reads while it is with the person, and ends it with
+ * "Send to ... to read and agree".
+ */
+export async function sendForAdjustments(input: { reviewId: number; part?: PartNo; note?: string }): Promise<Done> {
+  const x = await onReview(input?.reviewId, input?.part)
+  if ('error' in x) return no(x.error!)
+  if (!x.isReviewer || x.p.step !== 'meeting') return no('This review is not at your meeting step.')
+  const first = firstName(nameIn(x.a.roster, x.r.person_id))
+  if (x.p.adjustingSince) return no(`It is already with ${first} for adjustments.`)
+  const note = clean(input?.note, 2000).trim() || null
+  const at = stamp()
+  if (!(await setAdjusting(x, x.p, { adjusting_since: at, adjust_note: note }))) return no('The review moved on. Reload the page.')
+  const me = nameIn(x.a.roster, x.a.me)
+  await addLog({ cycle_id: x.cycle.id, review_id: x.r.id, actor_id: x.a.me, kind: 'adjust_sent', text: `${me} sent the review to ${first} for adjustments${note ? `: "${note.slice(0, 200)}"` : '.'}` })
+  await tellMoved(x, { key: `review:${x.r.id}:adjust:${x.part}:${at.slice(0, 16)}`, at, to: [x.r.person_id], text: () => `${me} sent your review back to you for adjustments: your ${x.cycle.year + 1} goals, your notes and your questions`,
+    mail: o => reviewMails.adjustments({ year: x.cycle.year, by: me, note, url: reviewUrl(o, x.r.id) }) })
+  refresh()
+  return { ok: true, toast: `Sent to ${first} for adjustments. You are told when it comes back.` }
+}
+
+/** "Send back to <reviewer>" (owner, 10 December 2026): the person sends the adjusted review back to every reviewer who sent it. */
+export async function returnAdjustments(input: { reviewId: number; note?: string }): Promise<Done> {
+  const x = await onReview(input?.reviewId)
+  if ('error' in x) return no(x.error!)
+  if (!x.isPerson) return no('Only the person reviewed sends it back.')
+  const open = x.parts.filter(withPerson)
+  if (!open.length) return no('Your review is not with you for adjustments.')
+  const note = clean(input?.note, 2000).trim() || null
+  const at = stamp()
+  for (const pt of open) await setAdjusting(x, pt, { adjusting_since: null, adjust_note: note })
+  await rdb().from('reviews').update({ goals_told_at: at }).eq('id', x.r.id)
+  const me = nameIn(x.a.roster, x.a.me)
+  const names = open.map(p => nameIn(x.a.roster, p.reviewerId)).filter(Boolean)
+  await addLog({ cycle_id: x.cycle.id, review_id: x.r.id, actor_id: x.a.me, kind: 'adjust_back', text: `${me} sent the adjusted review back to ${names.join(' and ')}${note ? `: "${note.slice(0, 200)}"` : '.'}` })
+  await tellMoved(x, { key: `review:${x.r.id}:adjusted:${at.slice(0, 16)}`, at, to: open.map(p => p.reviewerId), text: () => `${me} sent the review back after the adjustments. Look at the changes, then send it to read and agree or for more adjustments`,
+    mail: o => reviewMails.adjusted({ year: x.cycle.year, person: me, note, url: reviewUrl(o, x.r.id) }) })
+  refresh()
+  return { ok: true, toast: `Sent back to ${names.map(n => firstName(n)).join(' and ')}.` }
+}
+
+/** "Take it back" while it is with the person for adjustments: the reviewer has it again, without waiting. */
+export async function takeBackAdjustments(input: { reviewId: number; part?: PartNo }): Promise<Done> {
+  const x = await onReview(input?.reviewId, input?.part)
+  if ('error' in x) return no(x.error!)
+  if (!x.isReviewer || !withPerson(x.p)) return no('It is not with the person for adjustments.')
+  if (!(await setAdjusting(x, x.p, { adjusting_since: null, adjust_note: x.p.adjustNote ?? null }))) return no('The review moved on. Reload the page.')
+  await addLog({ cycle_id: x.cycle.id, review_id: x.r.id, actor_id: x.a.me, kind: 'adjust_taken', text: `${nameIn(x.a.roster, x.a.me)} took the review back from the adjustments.` })
+  refresh()
+  return { ok: true, toast: 'Taken back. You can change it again.' }
 }
 
 /**
@@ -593,6 +664,7 @@ export async function sendToAgree(input: { reviewId: number; part?: PartNo }): P
   if ('error' in x) return no(x.error!)
   if (!x.isReviewer || x.p.step !== 'meeting') return no('This review is not at your meeting step.')
   const first = firstName(nameIn(x.a.roster, x.r.person_id))
+  if (x.p.adjustingSince) return no(`The review is with ${first} for adjustments. Wait for it to come back, or take it back.`)
   // Owner, 4 December 2026: the review can be sent as soon as the meeting is booked (it may be held before its booked time).
   if (!x.p.meetingStartsAt) return no(`Book the meeting with ${first} first.`)
   if (!(await setPart(x, 'meeting', { step: 'approval', final_sent_at: stamp(), agreed_at: null }))) return no(NOT_SAVED)
@@ -765,7 +837,7 @@ export async function saveQuestions(input: { reviewId: number; part?: PartNo; bo
   if ('error' in x) return no(x.error!)
   const body = clean(input?.body, 5000)
   let row: { key: string; part: PartNo } | null = null
-  if (x.isPerson && (x.r.step === 'self' || x.parts.some(beforeMeeting))) row = { key: 'person_questions', part: 0 }
+  if (x.isPerson && (x.r.step === 'self' || x.parts.some(beforeMeeting) || x.parts.some(withPerson))) row = { key: 'person_questions', part: 0 }
   else if (x.isReviewer && beforeMeeting(x.p)) row = { key: 'reviewer_questions', part: x.part }
   if (!row) return no(x.isPerson || x.isReviewer ? 'The meeting is over: the questions are closed.' : 'Only the person and their reviewer write questions here.')
   const now = stamp()

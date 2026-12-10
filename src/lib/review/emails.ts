@@ -107,6 +107,18 @@ export const reviewMails = {
     body: [`${v.person} changed their goals for ${v.year + 1} after your meeting, as you agreed, and says they are ready. Each change is marked on the review, with the original, and a removed goal stays struck through so you can bring it back.`, `Next: add your final remarks to your notes and send the review to ${v.person.split(' ')[0]} to read and agree.`],
     button: 'Open the review', url: v.url, footer: FOOT(v.year),
   }),
+  /** "Send for adjustments" (owner, 10 December 2026): to the person. */
+  adjustments: (v: { year: number; by: string; note: string | null; url: string }): ReviewMail => ({
+    subject: 'Your review is back with you for adjustments', pre: `${v.by} sent it after your meeting.`, title: 'Adjust your review',
+    body: [`${v.by} sent your ${v.year} review back to you after your meeting. You can change your goals for ${v.year + 1}, your meeting notes and your questions; the rest stays as it is.${v.note ? ` ${v.by.split(' ')[0]} wrote: "${v.note}"` : ''}`, `When you are done, click "Send back to ${v.by.split(' ')[0]}".`],
+    button: 'Open your review', url: v.url, footer: FOOT(v.year),
+  }),
+  /** The person sent the adjusted review back (owner, 10 December 2026): to the reviewer. */
+  adjusted: (v: { year: number; person: string; note: string | null; url: string }): ReviewMail => ({
+    subject: `${v.person} sent the review back after the adjustments`, pre: 'Look at the changes.', title: `${v.person} sent it back`,
+    body: [`${v.person} made the adjustments to the ${v.year} review and sent it back to you. Each goal change is marked on the review, with the original.${v.note ? ` ${v.person.split(' ')[0]} wrote: "${v.note}"` : ''}`, `Next: send it for more adjustments, or send it to ${v.person.split(' ')[0]} to read and agree.`],
+    button: 'Open the review', url: v.url, footer: FOOT(v.year),
+  }),
   /** The meeting booked, in the Agenda or by hand (owner, 6 December 2026): to the person, and to a second reviewer in it. */
   meetingBooked: (v: { year: number; by: string; when: string; where: string; checkin: boolean; url: string }): ReviewMail => ({
     subject: `${v.checkin ? 'Your 6-month check-in' : 'Your review meeting'}: ${v.when}`, pre: `${v.by} booked it.`, title: v.checkin ? 'Your 6-month check-in is booked' : 'Your review meeting is booked',

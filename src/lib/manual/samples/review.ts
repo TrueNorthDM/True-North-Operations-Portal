@@ -101,7 +101,7 @@ function view(step: ReviewView['step'], role: ReviewView['role']): ReviewView {
       answers: Object.fromEntries(Object.entries(answers).filter(([k]) => mgr.has(k))),
       questions: role === 'person' && (partStep === 'review' || partStep === 'waiting') ? null : '1. How do you see your role with the Writers in 2027?\n2. What would help you hand in every article by its due date?',
       dates: { reviewSent: dates.reviewSent, finalSent: dates.finalSent, agreed: dates.agreed, approved: dates.approved, approvedBy: dates.approvedBy },
-      meeting, sentBack: null,
+      meeting, sentBack: null, adjusting: false, adjustNote: null,
     }],
     myPart: role === 'reviewer' ? 0 : null, goalsOpen: true, approvedSeen: true, checkin: null,
     person: { id: 'p-alex', name: 'Alex Rivera', title: 'Writer', teamName: 'Writers', hireDate: '2024-11-18', avatarUrl: null, teamLeaderName: 'Jordan Lee' },

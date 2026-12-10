@@ -380,7 +380,8 @@ export function GoalList({ goals, priorities, api, editable, mode, who, onSaved,
   /** Two reviewers: who each goal is for; either reviewer changes any of them (owner, 6 December 2026). */
   owners?: GoalOwner[]; /** Kept for the callers; either reviewer now changes any goal. */ myPart?: 0 | 1 | null
 }) {
-  const mayEdit = (g: GoalView) => editable && !g.removed && (mode !== 'personMeeting' || !g.addedByReviewer)
+  // With the person for adjustments (owner, 10 December 2026): every goal for next year, the reviewer's too.
+  const mayEdit = (g: GoalView) => editable && !g.removed
   return (
     <div className="flex flex-col">
       {/* Each goal has its place, for the priority cards' links (owner, 6 December 2026). */}

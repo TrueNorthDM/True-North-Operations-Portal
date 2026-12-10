@@ -77,6 +77,9 @@ export interface PartView {
   /** notes are the reviewer's; personNotes the person's own (each edits only theirs, both read both). */
   meeting: { eventId: string | null; startsAt: string | null; endsAt: string | null; notes: string; personNotes: string; held: boolean; how: 'online' | 'in_person' | null; place: string | null }
   sentBack: { at: string; by: string; reason: string; from: string | null } | null
+  /** "Send for adjustments" (owner, 10 December 2026): with the person now, and the last note sent with it. */
+  adjusting: boolean
+  adjustNote: string | null
 }
 
 export interface ReviewView {
@@ -233,6 +236,7 @@ export async function loadReviewView(id: number, viewer: ReviewViewer | 'server'
       meeting: { eventId: x.meetingEventId, startsAt: x.meetingStartsAt, endsAt: x.meetingEndsAt, notes: x.meetingNotes, personNotes: x.personNotes, held: !!x.meetingEndsAt && new Date(x.meetingEndsAt) <= now,
         how: pe?.how === 'online' || pe?.how === 'in_person' ? pe.how : null, place: pe?.place ?? null },
       sentBack: x.sentBack ? { at: x.sentBack.at, by: nameIn(roster, x.sentBack.by), reason: x.sentBack.reason, from: x.sentBack.from } : null,
+      adjusting: x.step === 'meeting' && !!x.adjustingSince, adjustNote: x.adjustNote ?? null,
     }
   }))
   let checkin: ReviewView['checkin'] = null

@@ -207,6 +207,8 @@ export interface ReviewRow {
   meeting_event_id: string | null; meeting_starts_at: string | null; meeting_ends_at: string | null; meeting_notes: string
   /** Migration 174: the person's own meeting notes, and when the reviewer sent the finished review to read and agree. */
   person_notes?: string | null; final_sent_at?: string | null
+  /** Migration 177: with the person for adjustments since, and the last note (the first reviewer's part). */
+  adjusting_since?: string | null; adjust_note?: string | null
   agreed_at: string | null; approved_at: string | null; approved_by: string | null
   sent_back_at: string | null; sent_back_by: string | null; sent_back_reason: string | null; sent_back_from: string | null
   pdf_path: string | null; pdf_name: string | null; drive_status: 'waiting' | 'saved' | 'failed' | null; drive_file_id: string | null; drive_error: string | null
