@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { inGroup, inPeriod, periodOfPaid } from './approval-filters'
+import { inGroup, inPeriod, periodOfPaid, spanOf } from './approval-filters'
 
 const anchors = [{ anchor: '2026-11-08', effectiveFrom: null }]
 
@@ -21,5 +21,24 @@ describe('the Approvals filters (Tina, 8 December 2026)', () => {
     const p = periodOfPaid('2w', '2026-11-25', anchors)
     expect(inPeriod({ contractor: false, cadence: 'biweekly', day: '2026-11-22' }, '2w', 'all', p)).toBe(true)
     expect(inPeriod({ contractor: false, cadence: 'biweekly', day: '2026-12-06' }, '2w', 'all', p)).toBe(false)
+  })
+})
+
+describe('See all and its period (owner, 10 December 2026)', () => {
+  it('takes both schedules', () => {
+    expect(inGroup({ cadence: 'biweekly' }, 'all', 'all')).toBe(true)
+    expect(inGroup({ cadence: 'monthly', contractor: true }, 'all', 'emp')).toBe(false)
+  })
+  it('covers whole months back from today', () => {
+    expect(spanOf('m1', '2026-12-10')).toMatchObject({ start: '2026-12-01', end: '2026-12-31' })
+    expect(spanOf('m3', '2026-12-10')).toMatchObject({ start: '2026-10-01', end: '2026-12-31' })
+    expect(spanOf('m6', '2026-02-10')).toMatchObject({ start: '2025-09-01', end: '2026-02-28', label: 'Sep 1, 2025 to Feb 28, 2026' })
+    expect(spanOf('y', '2026-12-10')).toMatchObject({ start: '2026-01-01', end: '2026-12-31' })
+    expect(spanOf('ly', '2026-12-10')).toMatchObject({ start: '2025-01-01', end: '2025-12-31', label: 'Jan 1 to Dec 31, 2025' })
+  })
+  it('uses the two days picked, or this month when they do not make a period', () => {
+    expect(spanOf('pick', '2026-12-10', '2026-03-05', '2026-04-20')).toMatchObject({ start: '2026-03-05', end: '2026-04-20' })
+    expect(spanOf('pick', '2026-12-10', '2026-05-01', '2026-04-01')).toMatchObject({ start: '2026-12-01' })
+    expect(spanOf('pick', '2026-12-10', '', '')).toMatchObject({ start: '2026-12-01' })
   })
 })

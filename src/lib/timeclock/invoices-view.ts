@@ -79,6 +79,8 @@ export interface InvoiceListRow {
   period: string
   /** A whole month is a monthly invoice; otherwise every 2 weeks (the Paid filter, 9 December 2026). */
   cadence: 'monthly' | 'biweekly'
+  /** The period's first day, for the "See all" period (owner, 10 December 2026). */
+  start?: string
   /** "$20.00/h", "Fixed monthly", "Fixed, no timesheet" */
   pays: string
   total: string
@@ -113,6 +115,8 @@ export interface InvoiceList {
   defaultPeriod: string
   /** "October": the month of the "Paid in" card (the month before this one). */
   paidMonth: { label: string; ym: string }
+  /** Today in the company's zone, for the "See all" period (owner, 10 December 2026). */
+  today?: string
   /** Clicking "Paid in <month>" shows the period paid in it (the one before). */
   paidPeriod: string
   /** "Tina Gennette": who marks invoices paid (Company settings, Invoices). */
@@ -169,7 +173,7 @@ export function buildInvoiceList(src: ListSource): InvoiceList {
     return {
       id: i.id, number: i.number, personId: i.person_id, who: p.name, initials: initialsOf(p.name), team: p.team, teamColor: p.color,
       period: periodLabel({ start: i.period_start, end: i.period_end }).full, pays: paysOf(i.kind, src.rates.get(i.id), i.source),
-      cadence: isWholeMonth({ start: i.period_start, end: i.period_end }) ? 'monthly' : 'biweekly',
+      cadence: isWholeMonth({ start: i.period_start, end: i.period_end }) ? 'monthly' : 'biweekly', start: i.period_start,
       total: usd(Number(i.total)), amount: Number(i.total), st, where, paidOn: i.paid_on, csvWhere,
       canPay: src.finance && st === 'appr',
     }
@@ -184,7 +188,7 @@ export function buildInvoiceList(src: ListSource): InvoiceList {
     people: [...new Set(rows.map(r => r.who))].sort((a, b) => a.localeCompare(b)),
     periods,
     defaultPeriod: periods[0] ?? 'All periods',
-    paidMonth: { label: monthLong(`${prev}-01`), ym: prev },
+    paidMonth: { label: monthLong(`${prev}-01`), ym: prev }, today: src.today,
     paidPeriod: monthYear(before),
     financeNames: src.settings.finance.map(src.nameOf).join(' and '),
   }

@@ -17,7 +17,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useUrlState } from '@/lib/ui/url-state'
 import { Segmented } from '@/components/ui/Segmented'
 import { FIELD_LABEL } from '@/lib/ui/type'
-import { PAID_KEY, PAID_OPTIONS, type Paid } from '@/lib/timeclock/approval-filters'
+import { PAID_KEY, PAID_OPTIONS_ALL, type PaidOrAll } from '@/lib/timeclock/approval-filters'
+import { useSpan } from '../approvals/SpanPicker'
 import { failText } from '@/lib/ui/action-error'
 import { useRouter } from 'next/navigation'
 import { withViewAs } from '@/components/ViewAsKeeper'
@@ -68,10 +69,13 @@ export function InvoicesList({ data, api, initial, extra }: {
   // How the contractor is paid comes first, then the period (Tina and the owner, 9 December 2026).
   // Opened on a state (Home's cards) or by a design check, every invoice shows, as before.
   const required = data.mode === 'all' && !initial
-  const [paid, setPaidRaw] = useUrlState<'' | Paid>('paid', '', ['', '2w', 'mo'])
+  const [paid, setPaidRaw] = useUrlState<'' | PaidOrAll>('paid', '', ['', '2w', 'mo', 'all'])
+  // "See all" (owner, 10 December 2026): both schedules, over the period picked.
+  const all = paid === 'all'
+  const span = useSpan(data.today ?? '')
   const cadence = paid === 'mo' ? 'monthly' : 'biweekly'
   const paidPeriods = data.periods.filter(p => data.rows.some(r => r.period === p && r.cadence === cadence))
-  const setPaid = (v: Paid) => {
+  const setPaid = (v: PaidOrAll) => {
     setPaidRaw(v)
     const c = v === 'mo' ? 'monthly' : 'biweekly'
     setPeriod(data.periods.find(p => data.rows.some(r => r.period === p && r.cadence === c)) ?? ALL_PERIODS)
@@ -79,7 +83,7 @@ export function InvoicesList({ data, api, initial, extra }: {
   }
   useEffect(() => {
     if (!required || paid) return
-    try { const v = localStorage.getItem(PAID_KEY); if (v === '2w' || v === 'mo') setPaidRaw(v) } catch { /* none kept */ }
+    try { const v = localStorage.getItem(PAID_KEY); if (v === '2w' || v === 'mo' || v === 'all') setPaidRaw(v) } catch { /* none kept */ }
   }, [required, paid, setPaidRaw])
   // A period of the other schedule does not stay picked: the latest of this one instead.
   const periodShown = required && paid && period !== ALL_PERIODS && !paidPeriods.includes(period) ? (paidPeriods[0] ?? ALL_PERIODS) : period
@@ -98,8 +102,10 @@ export function InvoicesList({ data, api, initial, extra }: {
     timer.current = setTimeout(() => setToast(null), 4200)
   }
 
-  const shown = mine ? data.rows : data.rows.filter(r =>
-    (!required || (!!paid && r.cadence === cadence)) && (periodShown === ALL_PERIODS || r.period === periodShown) && (person === EVERYONE || r.who === person) && matches(r.st, st))
+  const inSpan = (r: InvoiceListRow) => !span.range || (!!r.start && r.start >= span.range.start && r.start <= span.range.end)
+  const shown0 = mine ? data.rows : data.rows.filter(r =>
+    (!required || (!!paid && (all ? inSpan(r) : r.cadence === cadence))) && (all || periodShown === ALL_PERIODS || r.period === periodShown) && (person === EVERYONE || r.who === person) && matches(r.st, st))
+  const shown = all ? [...shown0].sort((a, b) => (b.start ?? '').localeCompare(a.start ?? '')) : shown0
   const sum = (rows: InvoiceListRow[]) => rows.reduce((n, r) => n + r.amount, 0)
   const wait = data.rows.filter(r => r.st === 'wait' || r.st === 'hrs')
   const appr = data.rows.filter(r => r.st === 'appr')
@@ -170,7 +176,7 @@ export function InvoicesList({ data, api, initial, extra }: {
             {required && (
               <div className="flex flex-col gap-[5px]">
                 <span className={FIELD_LABEL}>Paid {!paid && <span className="text-[#c8323d] normal-case tracking-normal font-semibold">(pick one first)</span>}</span>
-                <Segmented label="How they are paid" options={PAID_OPTIONS} value={paid || null} onChange={setPaid} />
+                <Segmented label="How they are paid" options={PAID_OPTIONS_ALL} value={paid || null} onChange={setPaid} />
               </div>
             )}
             <StateSwitch options={SEG} value={st} onChange={setSt} />
@@ -178,12 +184,14 @@ export function InvoicesList({ data, api, initial, extra }: {
               <LabeledSelect label="Person" value={person} onChange={setPerson} search
                 options={[EVERYONE, ...data.people].map(p => ({ value: p, label: p }))} />
             </div>
-            <div className="w-[190px]">
+            {!all && <div className="w-[190px]">
               <LabeledSelect label={paid === 'mo' ? 'Month' : paid === '2w' ? 'Pay period' : 'Period'} value={periodShown} onChange={setPeriod}
                 options={[...(required ? paidPeriods : data.periods), ALL_PERIODS].map(p => ({ value: p, label: p }))} />
-            </div>
+            </div>}
             <ExportCsvButton onClick={exportCsv} />
           </div>
+          {all && span.picker}
+          {all && span.range && <p className="m-0 text-[13px] text-muted"><strong className="text-tn-ink">{shown.length} {shown.length === 1 ? 'invoice' : 'invoices'}</strong> for periods from {span.range.label} · {money(sum(shown))} · paid every 2 weeks and monthly</p>}
         </>
       )}
 
