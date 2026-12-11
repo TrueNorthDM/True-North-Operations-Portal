@@ -7,6 +7,7 @@
  * the same table style. One search at the top filters both.
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { pillClass } from '@/components/ui/Pill'
 import { INPUT } from '@/lib/ui/fields'
 import { useState, type ReactNode } from 'react'
@@ -38,7 +39,7 @@ export function WhichJob2026View({ projects, activities, switcher }: { projects:
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div>
         <Breadcrumb parents={['/clocky-hours']} now="Which job?" />
-        <h1 className={PAGE_TITLE}>Which job?</h1>
+        <h1 className={PAGE_TITLE}>Which job?<PageHelp /></h1>
         <p className="m-0 mt-1 text-[13.5px] text-muted [text-wrap:pretty]">Every client, division and project, with when to use it. Billable is set by the project. The same lines show when you clock in.</p>
         {switcher}
       </div>

@@ -9,6 +9,7 @@
 // My team rides along as a second tab: both answer "what is mine". The tab is a
 // search param so the page stays a server component and each tab is linkable.
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { requireSurface, loadAccess } from '@/lib/access/resolve'
 import { myTeamLevel } from '@/lib/access/surfaces'
 import { createClient } from '@/lib/supabase/server'
@@ -77,7 +78,7 @@ export default async function MyWorkPage(
         <div>
           <h1 className={PAGE_TITLE}>
             {heading.title}
-          </h1>
+          <PageHelp /></h1>
           <p className="text-[14.5px] text-muted mt-1.5 m-0">{heading.desc}</p>
         </div>
 

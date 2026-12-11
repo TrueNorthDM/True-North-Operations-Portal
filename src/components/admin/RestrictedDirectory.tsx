@@ -15,6 +15,7 @@
  * this lean shape so nothing sensitive reaches the browser at all.
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import Link from 'next/link'
 import { SearchField } from '@/components/ui/SearchField'
 import { useState } from 'react'
@@ -93,7 +94,7 @@ export function RestrictedDirectory({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className={PAGE_TITLE}>People</h1>
+        <h1 className={PAGE_TITLE}>People<PageHelp /></h1>
         <p className="mt-1.5 text-[15px] text-muted leading-relaxed">
           {people.length > 1
             ? 'Your team, and your own page. A name with an arrow opens that person\u2019s page; everyone else shows name, role and team.'

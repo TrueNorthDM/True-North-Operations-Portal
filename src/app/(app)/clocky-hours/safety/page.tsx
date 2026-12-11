@@ -3,6 +3,7 @@
 // (ck-safety; read only below Super Admin). At a level without it the page is
 // not in Clocky's menu, and its address opens the person's own Time entries.
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { redirect } from 'next/navigation'
 import { requireSurface } from '@/lib/access/resolve'
 import { previewHref } from '@/lib/auth/view-as-server'
@@ -22,7 +23,7 @@ export default async function ClockSafetyPage() {
     return (
       <div className="space-y-2">
         <Breadcrumb parents={['/clocky-hours']} now="Clock safety" />
-        <h1 className={PAGE_TITLE}>Clock safety</h1>
+        <h1 className={PAGE_TITLE}>Clock safety<PageHelp /></h1>
         <p role="alert" className="m-0 text-[13.5px] text-[#c8323d]">{res.error}</p>
       </div>
     )

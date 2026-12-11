@@ -9,6 +9,7 @@
 // (lib/topic-studio/views.ts). A topic a writer may not open is "not found",
 // so a link cannot tell them a hidden topic exists.
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { notFound, redirect } from 'next/navigation'
 import { Breadcrumb } from '@/components/ui/Breadcrumb'
 import { Pill } from '@/components/ui/Pill'
@@ -138,7 +139,7 @@ export default async function TopicPage({ params, searchParams }: { params: Prom
             {b.client.code} · {b.client.name}
             {p.monday && /^https?:\/\//i.test(p.monday) && <> · <a href={p.monday} target="_blank" rel="noopener noreferrer" className="text-tn-teal hover:underline">Open Monday task</a></>}
           </p>
-          <h1 className={PAGE_TITLE}>{p.topic}</h1>
+          <h1 className={PAGE_TITLE}>{p.topic}<PageHelp /></h1>
           {p.primary && <p className="m-0 mt-1.5"><span className="text-muted">Primary keyphrase</span> <b className="text-tn-ink">{p.primary}</b></p>}
         </div>
         {!writer && (b.archived ? <Pill tone="amber" text="Archived" /> : <ShareControl id={id} shared={p.shared} />)}

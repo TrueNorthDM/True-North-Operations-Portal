@@ -3,6 +3,7 @@
 // the page's full width (owner, 12 November 2026). Not found while the
 // new Agenda is closed (migration 134), for Super Admins too.
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { notFound } from 'next/navigation'
 import { requireSurface } from '@/lib/access/resolve'
 import { agendaViewer } from '@/lib/agenda/data'
@@ -31,7 +32,7 @@ export default async function AgendaSettingsRoute({ searchParams }: Props) {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-1">
-        <h1 className={PAGE_TITLE}>Agenda settings</h1>
+        <h1 className={PAGE_TITLE}>Agenda settings<PageHelp /></h1>
         <p className="m-0 text-[14px] text-foreground">Your accounts, your availability and how the portal uses them.</p>
       </div>
       <AgendaSettings data={data} notice={notice} api={{ connectAccount, disconnectAccount, setInviteAccount, saveWorkingHours, connectTeamCalendar, disconnectTeamCalendar, setAllLevels, saveBookingLink, disconnectZoom, saveMeetingLink }} />

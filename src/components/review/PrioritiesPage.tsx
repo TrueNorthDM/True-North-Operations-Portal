@@ -9,6 +9,7 @@
  * changes.
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { BTN, BTN_ICON } from '@/lib/ui/buttons'
@@ -59,7 +60,7 @@ export function PrioritiesPage({ cycleId, year, intro, notice, blocks, teams, no
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-5">
         <div className="flex-1 min-w-[260px] flex flex-col gap-1.5">
-          <h1 className={PAGE_TITLE}>Priorities for {year + 1}</h1>
+          <h1 className={PAGE_TITLE}>Priorities for {year + 1}<PageHelp /></h1>
           <p className="m-0 text-[15px] text-muted leading-relaxed">{intro}</p>
         </div>
         {saved && <span className="flex items-center gap-1.5 text-[12.5px] text-muted whitespace-nowrap"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1E9E6A" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>Saved · {fmtTime(saved)}</span>}

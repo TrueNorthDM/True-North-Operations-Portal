@@ -56,6 +56,7 @@ export function GettingAroundGuide() {
         <p className="m-0">Your initials (or your photo) sit at the foot of the rail. Click them for a menu with your name and email, <strong>My profile</strong>, <strong>My Team</strong>, <strong>Settings</strong> and <strong>Sign out</strong>. Each is explained in <Link href="/manual/guides/profile-and-settings" className={LINK}>Your profile &amp; settings</Link>.</p>
       </Step>
 
+      <Tip title="Help on the page itself.">A page that has a guide in this manual shows an info icon beside its title. Click it and the guide opens floating over the page, so you can follow the steps while you work: drag it by its top bar, make it bigger or smaller from its corner, and close it with ×. It stays open while you move around until you close it. From a guide, <strong>Open on the ... page</strong> does the same the other way: it takes you to the page with the guide over it. On a phone, the guide rises from the bottom of the screen.</Tip>
       <Tip title="On a phone?">The rail is hidden to leave room for the page. Your avatar moves to the top right of the top bar, beside the search and the bell, and the search reaches every page the rail would.</Tip>
     </div>
   )

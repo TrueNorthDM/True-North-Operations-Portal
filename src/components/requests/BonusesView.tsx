@@ -16,6 +16,7 @@
  *                    carries it.
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/ui/Breadcrumb'
@@ -68,7 +69,7 @@ export function BonusesView({ data, api, initial }: { data: BonusesPage; api: Bo
       <div>
         <Breadcrumb parents={['/requests']} now="Bonuses" />
         <div className="flex items-center justify-between gap-3.5 flex-wrap mt-1.5">
-          <h1 className={PAGE_TITLE}>Bonuses</h1>
+          <h1 className={PAGE_TITLE}>Bonuses<PageHelp /></h1>
           {data.record && (
             <button type="button" onClick={() => setForm({ edit: null })} className={BTN.navy}>
               <Icon d="M12 5v14M5 12h14" size={14} color={BTN_ICON.navy} width={3} />Record a bonus

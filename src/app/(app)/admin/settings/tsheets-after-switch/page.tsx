@@ -6,6 +6,7 @@
 // Admins and Admins read them (cs-rollout) and decide them (cs-rollout-decide,
 // checked again in skipped-actions.ts).
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { redirect } from 'next/navigation'
 import { requireSurface } from '@/lib/access/resolve'
 import { previewHref } from '@/lib/auth/view-as-server'
@@ -42,7 +43,7 @@ export default async function TsheetsAfterSwitchPage() {
               {undecided} to decide
             </span>
           )}
-        </h1>
+        <PageHelp /></h1>
         <p className="mt-1.5 text-[15px] text-muted leading-normal">
           TSheets entries dated on or after their person&apos;s North Time start date. The import did not write them as hours: each one is kept here, whole, until someone decides what it was. Count it makes it a Time entry for that person, open; Discard it makes none. Times in {abbr}.
         </p>

@@ -21,6 +21,7 @@
  * "Description of expense"; the date may be typed 10/31/2026.
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { INPUT as FIELD } from '@/lib/ui/fields'
 import { Fragment, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -137,7 +138,7 @@ export function ReimbursementsView({ data, send, markRmbPaid, withdraw, initial 
       <div>
         <Breadcrumb parents={['/requests']} now="Reimbursements" />
         <div className="flex items-center justify-between gap-3.5 flex-wrap mt-1.5">
-          <h1 className={PAGE_TITLE}>Reimbursements</h1>
+          <h1 className={PAGE_TITLE}>Reimbursements<PageHelp /></h1>
           <button type="button" onClick={() => setForm(true)} className={BTN.navy}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={BTN_ICON.navy} strokeWidth="3" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>New request
           </button>

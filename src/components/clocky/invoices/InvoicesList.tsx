@@ -13,6 +13,7 @@
  * PDF in the portal does; Mark paid opens the 6G dialog.
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useUrlState } from '@/lib/ui/url-state'
 import { Segmented } from '@/components/ui/Segmented'
@@ -157,7 +158,7 @@ export function InvoicesList({ data, api, initial, extra }: {
     <div className="grid grid-cols-[minmax(0,1fr)] auto-rows-max content-start gap-4 leading-[normal]">
       <div>
         <Breadcrumb parents={['/clocky-hours']} now="Invoices" />
-        <h1 className={`${PAGE_TITLE} mt-1.5`}>{title}</h1>
+        <h1 className={`${PAGE_TITLE} mt-1.5`}>{title}<PageHelp /></h1>
         {sub && <p className="m-0 mt-1 text-[13.5px] text-muted [text-wrap:pretty]">{sub}</p>}
       </div>
 

@@ -4,6 +4,7 @@
 // Check a person, Exceptions, and the Change log. The rule behind every tick is
 // lib/access/decide.ts; the design is docs/access/01-design.md.
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { Breadcrumb, adminCrumb } from '@/components/ui/Breadcrumb'
 import { AccessLevels, type AccessPageData } from '@/components/access/AccessLevels'
 import { requireSurface } from '@/lib/access/resolve'
@@ -92,7 +93,7 @@ export default async function AccessLevelsPage({ searchParams }: { searchParams:
     <div className="space-y-5">
       <div>
         <Breadcrumb parents={[adminCrumb(access.can('admin'))]} now="Access levels" />
-        <h1 className={PAGE_TITLE}>Access levels</h1>
+        <h1 className={PAGE_TITLE}>Access levels<PageHelp /></h1>
         <p className="mt-1.5 text-muted leading-relaxed m-0">
           Who can open what, in one place. Four levels, one list of every module, page, tool, tab and action, and for tools, which teams may use them. Only Super Admins see this page.
         </p>

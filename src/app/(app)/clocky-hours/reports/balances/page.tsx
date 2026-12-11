@@ -2,6 +2,7 @@
 // sick leave. Finance loads Rippling's report here; the portal takes off the time off approved since
 // (lib/timeclock/time-off-rules.ts). Super Admins and Finance only, as the payroll summary.
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { redirect } from 'next/navigation'
 import { previewHref } from '@/lib/auth/view-as-server'
 import { requireSurface } from '@/lib/access/resolve'
@@ -51,7 +52,7 @@ export default async function BalancesRoute() {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div>
         <Breadcrumb parents={['/clocky-hours', { href: '/clocky-hours/reports', label: 'Reports' }]} now="Time off balances" />
-        <h1 className={PAGE_TITLE}>Time off balances</h1>
+        <h1 className={PAGE_TITLE}>Time off balances<PageHelp /></h1>
         <p className="m-0 mt-1 text-[13.5px] text-muted">
           What each US employee has left. The numbers come from Rippling&apos;s Time off balances report{latest ? `, last loaded for ${dateLabel(latest)}` : ''}; the portal takes off the time off approved since, and adds nothing: what was earned since comes with the next report.
         </p>

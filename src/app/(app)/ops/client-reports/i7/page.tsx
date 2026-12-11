@@ -12,6 +12,7 @@
 // could see every client added later, without anyone deciding that. Grant Pass
 // now lives at ./grant-pass with its own key.
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import Link from 'next/link'
 import { previewHref } from '@/lib/auth/view-as-server'
 import { redirect } from 'next/navigation'
@@ -96,7 +97,7 @@ export default async function ClientsReportsPage({ searchParams }: Props) {
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <Breadcrumb parents={[ROUTES.clientReports]} self={ROUTES.i7} />
-          <h1 className={PAGE_TITLE}>Client Report · i7</h1>
+          <h1 className={PAGE_TITLE}>Client Report · i7<PageHelp /></h1>
           <p className="mt-1.5 text-muted leading-relaxed">
             Hours, cost and budget usage for i7 Marketing.
           </p>

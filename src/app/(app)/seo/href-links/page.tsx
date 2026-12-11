@@ -3,6 +3,7 @@
 // (getProjectsOverview), not from this file (audit, 10 October 2026); only
 // each card's branding is written here.
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import Link from 'next/link'
 import { previewHref } from '@/lib/auth/view-as-server'
 import Image from 'next/image'
@@ -82,7 +83,7 @@ export default async function ProjectsPage() {
           site pages hang off it. */}
       <div>
         <Breadcrumb self={ROUTES.hrefLinks} />
-        <h1 className={PAGE_TITLE}>Href Links</h1>
+        <h1 className={PAGE_TITLE}>Href Links<PageHelp /></h1>
         <p className="text-muted mt-1">
           Manage hreflang tag workflows for AAAF and HFA WordPress sites.
         </p>

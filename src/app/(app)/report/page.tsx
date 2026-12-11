@@ -8,6 +8,7 @@
 // differs by directory level is whose work: level 1 sees themselves, level 2
 // the teams they lead, level 3 everybody (lib/report/view.ts).
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { requireSurface, loadAccess } from '@/lib/access/resolve'
 import { createClient } from '@/lib/supabase/server'
 import { WorkViewSwitch, VIEW_SURFACE, type WorkView } from '@/components/monday/WorkViewSwitch'
@@ -76,7 +77,7 @@ export default async function ReportPage(
       <div className="flex items-start justify-between gap-5 flex-wrap pb-[18px] border-b border-[var(--panel-border)]">
         <div>
           <h2 className={PAGE_TITLE}>
-            Report
+            Report<PageHelp />
           </h2>
           <p className="text-[14.5px] text-muted mt-1.5 m-0">
             What got delivered, how long it sat with each person, and what came in late.

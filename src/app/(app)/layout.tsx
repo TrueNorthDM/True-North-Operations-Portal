@@ -12,6 +12,7 @@ import { Launcher } from '@/components/Launcher'
 import { AccessPing } from '@/components/AccessPing'
 import { NavTracker } from '@/components/BackLink'
 import { UpdateNotice } from '@/components/UpdateNotice'
+import { GuideFloat } from '@/components/manual/GuideFloat'
 import { buildId } from '@/lib/build-id'
 import { redirect } from 'next/navigation'
 import { getCurrentPerson, getSessionUser } from '@/lib/auth/session'
@@ -82,6 +83,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <Suspense fallback={null}><NavTracker /></Suspense>
       {/* A page older than the version on the server says so, with Reload (owner, 10 December 2026). */}
       <UpdateNotice build={buildId()} />
+      {/* A guide of the System manual floating over the page, from the manual or the page's info icon (owner, 11 December 2026). */}
+      <GuideFloat />
       {/* Keeps a View Stage preview impersonating across navigation. */}
       {/* Top bar, brand on the left. On the right, since the navigation
           redesign of 22 September 2026: search (the Cmd+K launcher), Messages

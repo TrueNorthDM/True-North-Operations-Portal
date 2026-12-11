@@ -14,6 +14,7 @@
  *     empty list
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { getSitePageData, loadSite } from '@/lib/href-links/data'
 import { siteHost, type SiteCode } from '@/lib/href-links/rules'
 import { PageList } from '@/components/PageList'
@@ -44,7 +45,7 @@ export async function SiteListPage({ code }: { code: SiteCode }) {
         <Breadcrumb parents={[ROUTES.hrefLinks]} now={brand.label} />
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>
-            <h1 className={`text-3xl font-extrabold ${brand.heading}`}>{s.name || brand.fallbackName}</h1>
+            <h1 className={`text-3xl font-extrabold ${brand.heading}`}>{s.name || brand.fallbackName}<PageHelp /></h1>
             {host && <p className="text-muted text-sm mt-1">{host}</p>}
           </div>
           <div className="flex items-center gap-3">

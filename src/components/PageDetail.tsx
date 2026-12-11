@@ -18,6 +18,7 @@
  *     flags the page, so the new tags get pasted
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { INPUT_SHAPE } from '@/lib/ui/fields'
 import { useId, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
@@ -182,7 +183,7 @@ export function PageDetail({
         />
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div className="min-w-0">
-            <h1 className={PAGE_TITLE}>{pageName}</h1>
+            <h1 className={PAGE_TITLE}>{pageName}<PageHelp /></h1>
           </div>
           <div className="flex gap-2 flex-wrap items-center">
             <span className={pillClass(liveTone)}>

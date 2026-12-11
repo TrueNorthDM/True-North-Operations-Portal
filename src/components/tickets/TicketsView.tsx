@@ -15,6 +15,7 @@
  *                For everyone else: the ticket to read, no fields.
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/ui/Breadcrumb'
@@ -95,7 +96,7 @@ export function TicketsView({ data, api, initial }: { data: TicketsPage; api: Ti
       <div className="flex items-end justify-between gap-3.5 flex-wrap">
         <div className="min-w-0">
           <Breadcrumb self="/tickets" />
-          <h1 className={PAGE_TITLE}>Tickets</h1>
+          <h1 className={PAGE_TITLE}>Tickets<PageHelp /></h1>
           <p className="m-0 mt-1 text-[13.5px] text-muted [text-wrap:pretty]">Every fix and change to the portal, open to everyone.</p>
         </div>
         <div className="flex flex-wrap gap-2">

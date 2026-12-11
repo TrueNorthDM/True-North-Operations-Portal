@@ -19,6 +19,7 @@
  * `api` handed in); the rules are the server's, and this only draws them.
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { INPUT } from '@/lib/ui/fields'
 import { useEffect, useRef, useState } from 'react'
 import { failText } from '@/lib/ui/action-error'
@@ -490,7 +491,7 @@ export function TimeEntries({ initialData, catalog, api, initial, clock, clockHr
     <div className="flex flex-col gap-4 leading-[normal]">
       <div>
         <Breadcrumb parents={['/clocky-hours']} now="Time entries" />
-        <h1 className={`${PAGE_TITLE} mt-0.5`}>Time entries</h1>
+        <h1 className={`${PAGE_TITLE} mt-0.5`}>Time entries<PageHelp /></h1>
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5">

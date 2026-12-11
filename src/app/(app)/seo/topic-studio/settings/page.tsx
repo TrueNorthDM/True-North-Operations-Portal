@@ -3,6 +3,7 @@
 // the prompts, and the usage log. Super Admins only for now; the owner decides
 // who else may edit the rules (plan task p4-grant).
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { notFound } from 'next/navigation'
 import { Breadcrumb } from '@/components/ui/Breadcrumb'
 import { requireSurface } from '@/lib/access/resolve'
@@ -26,7 +27,7 @@ export default async function TopicStudioSettings() {
     <div className="space-y-5">
       <div>
         <Breadcrumb self={`${ROUTES.topicStudio}/settings`} />
-        <h1 className={PAGE_TITLE}>Topic Studio settings</h1>
+        <h1 className={PAGE_TITLE}>Topic Studio settings<PageHelp /></h1>
       </div>
       <SettingsForm settings={settings} clients={clients} connected={claudeConfigured()} usage={usage} />
     </div>

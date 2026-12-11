@@ -15,6 +15,7 @@
  *                      paid not yet, on its own, or with an invoice
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/ui/Breadcrumb'
@@ -66,7 +67,7 @@ export function AdvancesView({ data, api, initial }: { data: AdvancesPage; api: 
       <div>
         <Breadcrumb parents={['/requests']} now="Advances" />
         <div className="flex items-center justify-between gap-3.5 flex-wrap mt-1.5">
-          <h1 className={PAGE_TITLE}>Advances</h1>
+          <h1 className={PAGE_TITLE}>Advances<PageHelp /></h1>
           <span className="flex gap-2 flex-wrap">
             {data.record && (
               <button type="button" onClick={() => setRecord(true)} className={BTN.white}>

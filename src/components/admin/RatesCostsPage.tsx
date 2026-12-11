@@ -10,6 +10,7 @@
 // setting as their page's Work tab. Columns (owner, 25 October 2026): each
 // person hides the columns they do not need, kept in their account.
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import type { ComponentProps } from 'react'
 import { Breadcrumb } from '@/components/ui/Breadcrumb'
 import { PeopleTab, type CadenceColumn, type PayColumn, type PersonWithAssignments } from '@/components/tsheets/settings/PeopleTab'
@@ -46,7 +47,7 @@ export function RatesCostsPage({ people, allClients, cadence = null, pay = null,
           {/* On a phone the words take the row and the buttons go under them. */}
           <div className="min-w-0 basis-full md:basis-auto md:flex-1">
             <Breadcrumb parents={['/directory']} now="Rates & Costs" />
-            <h1 className={PAGE_TITLE}>Rates &amp; Costs</h1>
+            <h1 className={PAGE_TITLE}>Rates &amp; Costs<PageHelp /></h1>
           </div>
           <div className="ml-auto">{actions}</div>
         </div>

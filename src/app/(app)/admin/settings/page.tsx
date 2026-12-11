@@ -5,6 +5,7 @@
 // 2026 this was /settings, in the avatar menu; that address now redirects here
 // until the personal Settings takes it.
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { HrSettings } from '@/components/review/HrSettings'
 import { loadHrSettingsData } from '@/lib/review/settings-data'
 import { saveHrSettings, saveHrDriveFolder, hrPicker, pickImportFiles, setImportPerson, importFiles, saveImportGoal, removeImportGoal } from '@/app/(app)/human-resources/actions'
@@ -499,7 +500,7 @@ export default async function SettingsPage() {
     <div className="space-y-[22px]">
       <div>
         <Breadcrumb parents={[adminCrumb(access.can('admin'))]} self="/admin/settings" />
-        <h1 className={PAGE_TITLE}>Company settings</h1>
+        <h1 className={PAGE_TITLE}>Company settings<PageHelp /></h1>
       </div>
 
       {sections.some(Boolean)

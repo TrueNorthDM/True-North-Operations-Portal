@@ -7,6 +7,7 @@
  * Codes by brand.
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { pillClass } from '@/components/ui/Pill'
 import { INPUT } from '@/lib/ui/fields'
 import { useState, type ReactNode } from 'react'
@@ -38,7 +39,7 @@ export function WhichJobView({ groups, codes, switcher }: { groups: GuideGroup[]
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div>
         <Breadcrumb parents={['/clocky-hours']} now="Which job?" />
-        <h1 className={PAGE_TITLE}>Which job?</h1>
+        <h1 className={PAGE_TITLE}>Which job?<PageHelp /></h1>
         <p className="m-0 mt-1 text-[13.5px] text-muted [text-wrap:pretty]">Every job, when to use it, and whether it is billable by default. The same lines show under each job when you clock in.</p>
         {switcher}
       </div>

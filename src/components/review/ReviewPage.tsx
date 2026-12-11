@@ -15,6 +15,7 @@
  * and the action bar at the end of the page (it does not float).
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
@@ -565,7 +566,7 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
             <span className="w-14 h-14 rounded-full bg-[#F2C40A] text-tn-primary flex items-center justify-center font-(family-name:--font-display) font-black text-[18px] flex-none">{initials(v.person.name)}</span>
             <div className="flex-1 min-w-[220px] flex flex-col gap-1">
               <div className="flex items-center gap-2.5 flex-wrap">
-                <h1 className="m-0 font-(family-name:--font-display) font-black text-[28px] leading-tight text-[#ffffff]">{v.person.name}</h1>
+                <h1 className="m-0 font-(family-name:--font-display) font-black text-[28px] leading-tight text-[#ffffff]">{v.person.name}<PageHelp /></h1>
                 <span className="rounded-full bg-[#ffffff] text-tn-primary px-2 py-[2px] font-(family-name:--font-display) font-extrabold text-[10px] tracking-[.08em] uppercase">{stepPill}</span>
               </div>
               <span className="text-[14px] text-[rgba(255,255,255,.78)]">{isPerson ? 'Your' : ''} {v.year} review · {[v.person.title, v.person.teamName].filter(Boolean).join(', ')}</span>

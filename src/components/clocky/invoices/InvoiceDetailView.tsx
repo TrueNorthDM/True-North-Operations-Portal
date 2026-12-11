@@ -8,6 +8,7 @@
  * their own invoice), with its History under them, every version sent included.
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { STATUS_ICON } from '@/lib/ui/status-icons'
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
@@ -59,7 +60,7 @@ export function InvoiceDetailView({ d, api, initial }: {
       <div>
         <Breadcrumb parents={['/clocky-hours', { href: '/clocky-hours/invoices', label: 'Invoices' }]} now={d.doc.number} />
         <div className="flex items-center gap-3.5 flex-wrap mt-1.5">
-          <h1 className={PAGE_TITLE}>{d.doc.number}</h1>
+          <h1 className={PAGE_TITLE}>{d.doc.number}<PageHelp /></h1>
           <Pill tone={pill.tone} text={pill.label} />
           <span className="text-[13px] text-muted">{d.who} · {d.doc.period}</span>
           {d.review && (

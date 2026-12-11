@@ -12,6 +12,7 @@
  * them and it names who changed what. The same action allows writing them.
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { redirect } from 'next/navigation'
 import { previewHref } from '@/lib/auth/view-as-server'
 import { requireSurface } from '@/lib/access/resolve'
@@ -54,7 +55,7 @@ export default async function DonationRecordsPage(
           <Breadcrumb parents={[ROUTES.clientReports, ROUTES.projectHours]} now="Donation records" />
           <h1 className={PAGE_TITLE}>
             Donation records
-          </h1>
+          <PageHelp /></h1>
           {/* One line on a normal screen. Nothing constrains its width, so it
               breaks at the edge of the display and nowhere else, but a sentence
               long enough to wrap twice at 1500px is a sentence, not a subtitle. */}

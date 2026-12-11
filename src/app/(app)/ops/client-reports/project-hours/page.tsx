@@ -9,6 +9,7 @@
 // stored against, and renaming it would silently revoke access for whoever has
 // it today.
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { redirect } from 'next/navigation'
 import { previewHref } from '@/lib/auth/view-as-server'
 import { requireSurface } from '@/lib/access/resolve'
@@ -112,7 +113,7 @@ export default async function ProjectHoursPage({
         <Breadcrumb parents={[ROUTES.clientReports]} self={ROUTES.projectHours} />
         <h1 className={PAGE_TITLE}>
           Client Report · Project Hours &amp; Others
-        </h1>
+        <PageHelp /></h1>
         <p className="mt-1.5 text-muted leading-relaxed">
           AskAnAdventistFriend.com, Grants Pass Church and School, and Hope for Africa. Hours by
           person and by month, the same shape as the tracking sheet.

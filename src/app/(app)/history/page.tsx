@@ -3,6 +3,7 @@
 // portal's own story (components/history/PortalHistory.tsx, content in
 // lib/history/portal.ts); other histories, True North's first, join as tabs.
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { Breadcrumb } from '@/components/ui/Breadcrumb'
 import { PortalHistory } from '@/components/history/PortalHistory'
 import { TAB, TAB_LIST, tabClass } from '@/lib/ui/tabs'
@@ -16,7 +17,7 @@ export default function HistoryPage() {
       <div className="space-y-4">
         <div>
           <Breadcrumb self="/history" />
-          <h1 className={PAGE_TITLE}>History</h1>
+          <h1 className={PAGE_TITLE}>History<PageHelp /></h1>
           <p className="text-[14px] text-muted mt-1 m-0">How things came to be at True North, told with dates. The portal&apos;s story comes first; more histories will join it here.</p>
         </div>
         <nav aria-label="Histories" className={TAB_LIST}>

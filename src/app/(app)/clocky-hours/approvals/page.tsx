@@ -3,6 +3,7 @@
 // in three tabs (Waiting for you, With others, Decided), decided by the
 // routing of README_PART2. The data and every decision are approvals/actions.ts.
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { requireSurface } from '@/lib/access/resolve'
 import { ApprovalsLive } from '@/components/clocky/approvals/ApprovalsLive'
 import { Breadcrumb } from '@/components/ui/Breadcrumb'
@@ -22,7 +23,7 @@ export default async function ApprovalsPage() {
       <div className="flex flex-col gap-4">
         <div>
           <Breadcrumb parents={['/clocky-hours']} now="Approvals" />
-          <h1 className={`${PAGE_TITLE} mt-0.5`}>Approvals</h1>
+          <h1 className={`${PAGE_TITLE} mt-0.5`}>Approvals<PageHelp /></h1>
         </div>
         <p role="alert" className="m-0 text-[13px] font-semibold text-[#c8323d]">{r.error}</p>
       </div>

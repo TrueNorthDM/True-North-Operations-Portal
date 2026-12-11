@@ -4,6 +4,7 @@
  * No portal shell and no login: anyone, Google's reviewers included, reads them.
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import Image from 'next/image'
 import Link from 'next/link'
 import { PAGE_TITLE, SECTION_TITLE } from '@/lib/ui/type'
@@ -17,7 +18,7 @@ export function LegalPage({ title, children }: { title: string; children: React.
       <Image src="/logos/true-north.png" alt="True North Digital Marketing" width={1352} height={705} priority className="h-10 w-auto" />
       <article className="bg-white rounded-[20px] shadow-[0_10px_30px_rgba(1,35,88,.10)] w-full max-w-[860px] px-6 py-8 md:px-10 flex flex-col gap-4 text-[15px] leading-[1.6] text-foreground">
         <header className="flex flex-col gap-1">
-          <h1 className={PAGE_TITLE}>{title}</h1>
+          <h1 className={PAGE_TITLE}>{title}<PageHelp /></h1>
           <p className="m-0 text-[13px] text-muted">True North Operations Portal. Last updated {UPDATED}.</p>
         </header>
         {children}

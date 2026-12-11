@@ -2,6 +2,7 @@
 // each US employee's REG and PTO hours for a pay period (or a month, quarter or any days), and the file Tina
 // sends to Rippling. Super Admins and Finance only (payroll-summary-data.ts).
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { redirect } from 'next/navigation'
 import { previewHref } from '@/lib/auth/view-as-server'
 import { requireSurface } from '@/lib/access/resolve'
@@ -61,7 +62,7 @@ export default async function PayrollRoute({ searchParams }: { searchParams: Pro
       <div className="flex items-end justify-between gap-3.5 flex-wrap">
         <div>
           <Breadcrumb parents={['/clocky-hours', { href: '/clocky-hours/reports', label: 'Reports' }]} now="Payroll summary" />
-          <h1 className={PAGE_TITLE}>Payroll summary</h1>
+          <h1 className={PAGE_TITLE}>Payroll summary<PageHelp /></h1>
           <p className="m-0 mt-1 text-[13.5px] text-muted">The hours each US employee recorded, as they go to Rippling. Nothing is topped up or capped: a row that is not {page.expected} hours is marked to check (less for someone whose week is shorter than 40 hours: the Weekly hours on their Work tab).</p>
         </div>
         <a href={`/clocky-hours/reports/payroll/csv?${payrollSearch(page.query)}`} className={BTN.white} download>Download CSV</a>

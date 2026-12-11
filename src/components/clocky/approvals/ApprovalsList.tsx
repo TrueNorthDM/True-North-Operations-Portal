@@ -15,6 +15,7 @@
  * columns line up across rows.
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { failText } from '@/lib/ui/action-error'
 import { useRouter } from 'next/navigation'
@@ -240,7 +241,7 @@ export function ApprovalsList({ initialData, api, initial }: {
     <div className="grid grid-cols-[minmax(0,1fr)] auto-rows-max content-start gap-4 leading-[normal]">
       <div>
         <Breadcrumb parents={['/clocky-hours']} now="Approvals" />
-        <h1 className={`${PAGE_TITLE} mt-1.5`}>Approvals</h1>
+        <h1 className={`${PAGE_TITLE} mt-1.5`}>Approvals<PageHelp /></h1>
         <p className="m-0 mt-1 text-[13.5px] text-muted [text-wrap:pretty]">{data.subtitle}</p>
       </div>
 

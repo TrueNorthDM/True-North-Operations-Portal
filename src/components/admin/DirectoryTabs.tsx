@@ -8,6 +8,7 @@
  * choice when another one was open in between.
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { pillClass } from '@/components/ui/Pill'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -92,7 +93,7 @@ export function DirectoryTabs({
       {/* heading row */}
       <div className="flex items-start justify-between gap-5 flex-wrap">
         <div className="max-w-[880px]">
-          <h1 className={PAGE_TITLE}>Directory</h1>
+          <h1 className={PAGE_TITLE}>Directory<PageHelp /></h1>
           <p className="mt-1.5 text-[15px] text-muted leading-relaxed">
             Add or edit people, and manage teams and who is in them.
           </p>

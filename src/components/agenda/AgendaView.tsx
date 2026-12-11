@@ -12,6 +12,7 @@
  * hide what is here.
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { createPortal } from 'react-dom'
@@ -129,7 +130,7 @@ export function AgendaView({ data, api, edit, drawerApi, linked = true }: { data
       <div className="flex items-end justify-between gap-3.5 flex-wrap">
         <div>
           <Breadcrumb self="/agenda" />
-          <h1 className={PAGE_TITLE}>Agenda</h1>
+          <h1 className={PAGE_TITLE}>Agenda<PageHelp /></h1>
         </div>
         {(drawer || data.create) && (
           <button type="button" onClick={() => setCreating(true)} className={BTN.navy}>

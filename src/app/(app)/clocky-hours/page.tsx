@@ -13,6 +13,7 @@
 // Team Leader) with that Team member picked, when the viewer's scope covers
 // them; otherwise it is ignored and the page opens on the viewer's own week.
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { requireSurface } from '@/lib/access/resolve'
 import { addDays } from '@/lib/timeclock/periods'
 import { TimeEntriesLive } from '@/components/clocky/entries/TimeEntriesLive'
@@ -49,7 +50,7 @@ export default async function TimeEntriesPage({ searchParams }: { searchParams: 
       <div className="flex flex-col gap-4">
         <div>
           <Breadcrumb parents={['/clocky-hours']} now="Time entries" />
-          <h1 className={`${PAGE_TITLE} mt-0.5`}>Time entries</h1>
+          <h1 className={`${PAGE_TITLE} mt-0.5`}>Time entries<PageHelp /></h1>
         </div>
         <p role="alert" className="m-0 text-[13px] font-semibold text-[#c8323d]">{error}</p>
       </div>

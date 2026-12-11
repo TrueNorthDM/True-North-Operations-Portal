@@ -3,6 +3,7 @@
 // accounts). Each card shows only to who may open it. Tickets was retired on
 // 10 October 2026 (audit). Card layout and animated icons match the handoff.
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import Link from 'next/link'
 import { requireSurface } from '@/lib/access/resolve'
 import { SystemHealthBanner } from '@/components/admin/SystemHealthBanner'
@@ -133,7 +134,7 @@ export default async function AdminPage() {
       <SystemHealthBanner />
       <div>
         <Breadcrumb self="/admin" />
-        <h1 className={PAGE_TITLE}>Admin</h1>
+        <h1 className={PAGE_TITLE}>Admin<PageHelp /></h1>
         <p className="mt-1.5 text-muted">Access, settings, notifications and the portal&apos;s own health.</p>
       </div>
 

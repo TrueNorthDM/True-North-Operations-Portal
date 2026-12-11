@@ -11,6 +11,7 @@
  *         pay period, as their Hours limit counts.
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { INPUT as FIELD } from '@/lib/ui/fields'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -43,7 +44,7 @@ export function ExtraHoursView({ data, api, initial }: { data: ExtraPage; api: E
       <div>
         <Breadcrumb parents={['/requests']} now="Extra hours" />
         <div className="flex items-center justify-between gap-3.5 flex-wrap mt-1.5">
-          <h1 className={PAGE_TITLE}>Extra hours</h1>
+          <h1 className={PAGE_TITLE}>Extra hours<PageHelp /></h1>
           <button type="button" onClick={() => setForm(true)} className={BTN.navy}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={BTN_ICON.navy} strokeWidth="3" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>Ask for extra hours
           </button>

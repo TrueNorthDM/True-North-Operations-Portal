@@ -13,6 +13,7 @@
  * the prototype's sample data.
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { staleOr } from '@/lib/ui/action-error'
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
@@ -111,7 +112,7 @@ export function ClockSafety({ initial, load = getClockSafety as SafetyLoad }: {
     <div className="flex flex-col gap-[18px] leading-[normal]">
       <div>
         <Breadcrumb parents={['/clocky-hours']} now="Clock safety" />
-        <h1 className={`${PAGE_TITLE} mt-0.5`}>Clock safety</h1>
+        <h1 className={`${PAGE_TITLE} mt-0.5`}>Clock safety<PageHelp /></h1>
         <p className="m-0 mt-1 text-[13.5px] text-muted">Every time North Time stopped a clock: a forgotten one at the 12-hour check, or one that reached its hours allowance. Times in your time zone ({zoneCity(data.zone)}).</p>
       </div>
 

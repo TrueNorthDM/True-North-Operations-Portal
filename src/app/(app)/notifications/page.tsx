@@ -5,6 +5,7 @@
 // who arrives here without being an admin, or without ?tab=rules, is sent
 // there. The catalogue is src/lib/notifications/catalogue.ts.
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { redirect } from 'next/navigation'
 import { previewHref } from '@/lib/auth/view-as-server'
 import { Breadcrumb, adminCrumb } from '@/components/ui/Breadcrumb'
@@ -44,7 +45,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
     <div className="space-y-5">
       <div>
         <Breadcrumb parents={[adminCrumb(access.can('admin'))]} now="Notification rules" />
-        <h1 className={PAGE_TITLE}>Notification rules</h1>
+        <h1 className={PAGE_TITLE}>Notification rules<PageHelp /></h1>
         <p className="mt-1.5 text-muted leading-relaxed m-0">The default for everyone, and which choices people may change. Your own notifications are in Settings.</p>
       </div>
       {!ready && (

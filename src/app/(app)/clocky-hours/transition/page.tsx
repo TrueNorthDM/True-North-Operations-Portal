@@ -11,6 +11,7 @@
 //   ?person=<id>                     one person
 //   ?problems=1                      only the entries with a problem
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { redirect } from 'next/navigation'
 import { requireSurface } from '@/lib/access/resolve'
 import { previewHref } from '@/lib/auth/view-as-server'
@@ -32,7 +33,7 @@ export default async function TransitionPage({ searchParams }: { searchParams: P
     return (
       <div className="space-y-2">
         <Breadcrumb parents={['/clocky-hours']} now="TSheets transition" />
-        <h1 className={PAGE_TITLE}>TSheets transition</h1>
+        <h1 className={PAGE_TITLE}>TSheets transition<PageHelp /></h1>
         <p role="alert" className="m-0 text-[13.5px] text-[#c8323d]">The TSheets entries could not be read. Try again in a moment.</p>
       </div>
     )

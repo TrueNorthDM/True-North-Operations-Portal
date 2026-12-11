@@ -8,6 +8,7 @@
  * block on top shows each step, who did it, and its date.
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { Fragment, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -117,7 +118,7 @@ export function ReviewList({ me = null, year, years, intro, rows, imports, canPr
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end gap-4">
         <div className="flex-1 min-w-[260px] flex flex-col gap-1.5">
-          <h1 className={PAGE_TITLE}>{tabs ? 'Human Resources' : 'Reviews'}</h1>
+          <h1 className={PAGE_TITLE}>{tabs ? 'Human Resources' : 'Reviews'}<PageHelp /></h1>
           <p className="m-0 text-[15px] text-muted leading-relaxed">{intro}</p>
         </div>
         {years.length > 1 && <Segmented label="Year" value={year} options={years.map(y => ({ key: y, label: String(y) }))} onChange={y => router.push(withViewAs(`/human-resources/reviews?year=${y}`))} />}

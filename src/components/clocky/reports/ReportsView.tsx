@@ -6,6 +6,7 @@
  * the address and the server reads the report again (lib/timeclock/reports-data.ts).
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { DATE_FIELD_CLASS } from '@/lib/ui/fields'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
@@ -101,7 +102,7 @@ export function ReportsView({ page, made, startPdf = false, linked = true, canEx
       <div className="flex items-end justify-between gap-3.5 flex-wrap">
         <div>
           <Breadcrumb parents={['/clocky-hours']} now="Reports" />
-          <h1 className={PAGE_TITLE}>Reports</h1>
+          <h1 className={PAGE_TITLE}>Reports<PageHelp /></h1>
           <p className="m-0 mt-1 text-[13.5px] text-muted">{page.scopeLine}</p>
         </div>
         {(canExport || payroll) && <div className="flex gap-2">

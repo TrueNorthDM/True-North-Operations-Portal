@@ -7,6 +7,7 @@
  * Finance's, once.
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { Fragment, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/ui/Breadcrumb'
@@ -53,7 +54,7 @@ export function RmbDocView({ d, api, initial }: { d: RmbDocPage; api: RmbDocApi;
       <div>
         <Breadcrumb parents={['/requests', { href: '/requests/reimbursements', label: 'Reimbursements' }]} now={d.number} />
         <div className="flex items-center gap-3.5 flex-wrap mt-1.5">
-          <h1 className={PAGE_TITLE}>{d.number}</h1>
+          <h1 className={PAGE_TITLE}>{d.number}<PageHelp /></h1>
           <span className={pillClass(d.st.tone)}>{d.st.label}</span>
         </div>
         <p className="m-0 mt-1 text-[13.5px] text-muted [text-wrap:pretty]">{d.who} · {d.items.length} approved item{d.items.length === 1 ? '' : 's'} · made by the portal for Finance to pay.</p>

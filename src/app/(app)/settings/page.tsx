@@ -5,6 +5,7 @@
 // Shown for the person this page renders as: in a View Stage preview, the
 // previewed person's choices, and the actions refuse to save from a preview.
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import Link from 'next/link'
 import { Breadcrumb } from '@/components/ui/Breadcrumb'
 import { NotificationSettings } from '@/components/NotificationSettings'
@@ -63,7 +64,7 @@ export default async function SettingsPage() {
     <div className="space-y-5">
       <div>
         <Breadcrumb self="/settings" />
-        <h1 className={PAGE_TITLE}>Settings</h1>
+        <h1 className={PAGE_TITLE}>Settings<PageHelp /></h1>
         <p className="mt-1.5 text-muted leading-relaxed m-0">
           How the portal works for you. Your choices follow you to any computer or phone.
           {access.can('settings') && <> Company settings are in <Link href="/admin/settings" className="text-tn-teal font-semibold">Admin &gt; Configuration</Link>.</>}

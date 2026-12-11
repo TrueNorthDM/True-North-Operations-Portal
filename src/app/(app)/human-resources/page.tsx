@@ -5,6 +5,7 @@
 // to them) and Anniversaries (the badge gallery, by its own tick). HR, the VP
 // of Operations, the CISO and managers also get the year's list (Reviews).
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import type { Metadata } from 'next'
 import { PAGE_TITLE } from '@/lib/ui/type'
 import { Breadcrumb } from '@/components/ui/Breadcrumb'
@@ -63,7 +64,7 @@ export default async function HumanResourcesPage({ searchParams }: { searchParam
     <div className="flex flex-col gap-[22px]">
       <div className="flex flex-wrap items-end gap-4">
         <div className="flex-1 min-w-[260px] flex flex-col gap-1.5">
-          <h1 className={PAGE_TITLE}>Human Resources</h1>
+          <h1 className={PAGE_TITLE}>Human Resources<PageHelp /></h1>
           <p className="m-0 text-[15px] text-muted leading-relaxed">Your review, and the anniversary badges: every service milestone and who currently holds it.</p>
         </div>
       </div>
@@ -81,7 +82,7 @@ export default async function HumanResourcesPage({ searchParams }: { searchParam
       <div className="flex flex-wrap items-end gap-4">
         <div className="flex-1 min-w-[260px] flex flex-col gap-1.5">
           <Breadcrumb parents={['/human-resources']} now={crumb} />
-          <h1 className={PAGE_TITLE}>Human Resources</h1>
+          <h1 className={PAGE_TITLE}>Human Resources<PageHelp /></h1>
           <p className="m-0 text-[15px] text-muted leading-relaxed">{sub}</p>
         </div>
       </div>

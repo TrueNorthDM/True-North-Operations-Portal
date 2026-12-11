@@ -41,7 +41,7 @@ export function ManualShell({ tab, page, viewer, children }: { tab: ManualTab; p
       <ManualFrame tab={tab} page={{ slug: page.slug, group: page.group, title: page.title }}
         tabs={tabs.map(t => ({ key: t, label: TAB_LABEL[t], href: pageHref(first(t)), on: t === tab }))}
         drawer={drawerFor(tab, viewer).map(g => ({ group: g.group, pages: g.pages.map(p => ({ slug: p.slug, title: p.title, href: pageHref(p), children: p.children.map(c => ({ slug: c.slug, title: c.title, href: pageHref(c), children: [] })) })) }))}>
-        <GuideVideosProvider videos={page.videos ?? []} title={page.title}>{children}</GuideVideosProvider>
+        <GuideVideosProvider videos={page.videos ?? []} title={page.title} slug={page.tab === 'guides' ? page.slug : undefined}>{children}</GuideVideosProvider>
         <NextPrev tab={tab} page={page} viewer={viewer} />
       </ManualFrame>
     </div>

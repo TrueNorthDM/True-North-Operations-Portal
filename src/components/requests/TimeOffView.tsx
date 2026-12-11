@@ -13,6 +13,7 @@
  *   7E   Cancel an approved request still to come: whoever decides their time off approves it.
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
@@ -194,7 +195,7 @@ function Header({ onNew }: { onNew: (() => void) | null }) {
     <div>
       <Breadcrumb parents={['/requests']} now="Time off" />
       <div className="flex items-center justify-between gap-3.5 flex-wrap mt-1.5">
-        <h1 className={PAGE_TITLE}>Time off</h1>
+        <h1 className={PAGE_TITLE}>Time off<PageHelp /></h1>
         {onNew && (
           <button type="button" onClick={onNew} className={`${BTN_NAVY} shadow-[0_6px_16px_-8px_rgba(1,35,88,.55)]`}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={BTN_ICON.navy} strokeWidth="3" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>Request time off

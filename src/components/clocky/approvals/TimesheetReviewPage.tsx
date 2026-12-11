@@ -9,6 +9,7 @@
  * (lib/timeclock/timesheet-review.ts); this draws it and sends the decision.
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { STATUS_ICON } from '@/lib/ui/status-icons'
 import { TEXTAREA_SHAPE } from '@/lib/ui/fields'
 import { useEffect, useRef, useState } from 'react'
@@ -181,7 +182,7 @@ export function TimesheetReviewPage({ review: r, api, initial }: {
       <div>
         <Breadcrumb parents={['/clocky-hours', { href: '/clocky-hours/approvals', label: 'Approvals' }]} now={r.who} />
         <div className="flex items-center gap-3.5 flex-wrap">
-          <h1 className={`${PAGE_TITLE} whitespace-nowrap`}>{r.title}</h1>
+          <h1 className={`${PAGE_TITLE} whitespace-nowrap`}>{r.title}<PageHelp /></h1>
           <span className={pillClass(r.state.tone)}>{r.state.label}</span>
           <span className="text-[13px] text-muted tabular-nums lining-nums">{r.submitted}</span>
         </div>

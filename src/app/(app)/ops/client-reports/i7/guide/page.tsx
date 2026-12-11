@@ -1,3 +1,4 @@
+import { PageHelp } from '@/components/manual/PageHelp'
 import Link from 'next/link'
 import { previewHref } from '@/lib/auth/view-as-server'
 import { redirect } from 'next/navigation'
@@ -61,7 +62,7 @@ export default async function ReportGuidePage() {
             <InfoMark className="w-6 h-6" />
           </span>
           <div>
-            <h1 className={PAGE_TITLE}>How the i7 Budget Usage Report is built</h1>
+            <h1 className={PAGE_TITLE}>How the i7 Budget Usage Report is built<PageHelp /></h1>
             <p className="mt-1 text-slate-500">
               The report never invents a number. It combines <strong className="text-slate-700">the hours from QuickBooks Time</strong> with{' '}
               <strong className="text-slate-700">three things you set</strong>, then only adds and subtracts.

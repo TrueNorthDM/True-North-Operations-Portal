@@ -7,6 +7,7 @@
 // tells you it finished, not that it is right; this ends in their number beside
 // ours, month by month, for every month since 2017.
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { requireSurface } from '@/lib/access/resolve'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ImportRunner } from '../ImportRunner'
@@ -66,7 +67,7 @@ export default async function ClockyImportPage() {
   if (settingsRes.error) {
     return (
       <div className="space-y-4">
-        <h1 className={PAGE_TITLE}>Import</h1>
+        <h1 className={PAGE_TITLE}>Import<PageHelp /></h1>
         <div className="rounded-[12px] border border-amber-300/60 bg-amber-50 p-5 text-sm text-[#8a6d1a] space-y-1">
           <p className="font-semibold m-0">Migration 057 has not been applied yet.</p>
           <p className="m-0">Run <code className="font-mono">supabase/migrations/057_time_clock_schema.sql</code> in the SQL editor, then reload this page.</p>
@@ -96,7 +97,7 @@ export default async function ClockyImportPage() {
     <div className="space-y-8">
       <div>
         <Breadcrumb parents={['/clocky-hours']} now="Import" />
-        <h1 className={PAGE_TITLE}>Import</h1>
+        <h1 className={PAGE_TITLE}>Import<PageHelp /></h1>
         <p className="mt-1.5 text-muted leading-relaxed">
           The rules, the import from QuickBooks Time, and the reconciliation. QuickBooks Time is still
           the system of record, and nothing here writes back to it or to payroll.

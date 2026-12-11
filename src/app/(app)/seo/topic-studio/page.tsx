@@ -6,6 +6,7 @@
 // sees only the topics shared with writers. SEOs start a topic here (phase 1)
 // or import one from the Artifact.
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { BTN } from '@/lib/ui/buttons'
@@ -48,7 +49,7 @@ export default async function TopicStudioPage({ searchParams }: { searchParams: 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <Breadcrumb self={ROUTES.topicStudio} />
-          <h1 className={PAGE_TITLE}>Topic Studio</h1>
+          <h1 className={PAGE_TITLE}>Topic Studio<PageHelp /></h1>
           <p className="text-muted mt-1">
             {writer
               ? 'SEO topic briefs and the writer workshop. You see the topics an SEO has shared with writers.'

@@ -7,6 +7,7 @@
  * its own fields and saves them on its own (app/(app)/directory/[id]/actions.ts).
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { pillClass } from '@/components/ui/Pill'
 import { StatusIcon } from '@/components/ui/StatusIcon'
 import Link from 'next/link'
@@ -145,7 +146,7 @@ function Cover({ data }: { data: PersonPageData }) {
           <span title={data.active ? 'Active' : 'Inactive'} className={`absolute left-1 bottom-1 w-[18px] h-[18px] rounded-full border-[3px] border-white ${data.active ? 'bg-[#1E9E6A]' : 'bg-[#c9cfd8]'}`} />
         </div>
         <div className="min-w-0">
-          <h1 className={`${PAGE_TITLE} max-sm:text-[26px] [text-wrap:balance]`}>{data.name}</h1>
+          <h1 className={`${PAGE_TITLE} max-sm:text-[26px] [text-wrap:balance]`}>{data.name}<PageHelp /></h1>
           {line && <p className="m-0 mt-1 text-muted font-semibold">{line}</p>}
           <div className="flex flex-wrap gap-2 mt-2.5">
             {cover.teams.map(t => (

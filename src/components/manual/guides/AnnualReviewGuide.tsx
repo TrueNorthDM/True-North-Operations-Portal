@@ -8,6 +8,7 @@
 // lib/review, app/(app)/human-resources). The pictures are those screens with
 // made-up data.
 
+import { partId } from '@/lib/manual/page-help'
 import Link from 'next/link'
 import { GuideHeader, Picture, Step, Tip } from '../GuideParts'
 import { SectionVideo } from '../GuideVideos'
@@ -19,7 +20,8 @@ const DISPLAY = 'font-(family-name:--font-display)'
 
 function Part({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-1.5 pt-2 border-t border-[var(--panel-border)]">
+    // The anchor the floating guide's Jump to goes to (lib/manual/page-help.ts).
+    <div id={partId(title)} className="flex flex-col gap-1.5 pt-2 border-t border-[var(--panel-border)] scroll-mt-2">
       <h2 className={`m-0 pt-4 ${DISPLAY} font-black text-[21px] text-tn-ink`}>{title}</h2>
       <p className="m-0 text-[14.5px] leading-[1.6] text-foreground">{children}</p>
       <SectionVideo section={title} />

@@ -3,6 +3,7 @@
 // monitor it. Renders straight from the code registry (lib/automations/registry)
 // so the list can't silently drift from what's actually deployed.
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { requireSurface } from '@/lib/access/resolve'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { AUTOMATIONS, type AutomationKind } from '@/lib/automations/registry'
@@ -83,7 +84,7 @@ export default async function AutomationsPage() {
     <div className="space-y-8">
       <div>
         <Breadcrumb parents={[adminCrumb(access.can('admin'))]} now="Automations" />
-        <h1 className={PAGE_TITLE}>Automations</h1>
+        <h1 className={PAGE_TITLE}>Automations<PageHelp /></h1>
         <p className="mt-1.5 text-muted">
           Every automated moving part in the portal, and whether it is working. This list is the source of truth: it is defined in code and updated whenever an automation is added or changed.
         </p>

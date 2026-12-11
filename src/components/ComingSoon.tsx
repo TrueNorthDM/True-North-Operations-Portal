@@ -6,6 +6,7 @@
 // It no longer offers "Suggest what it should do" (audit, 10 October 2026):
 // that link led to Admin > Tickets, which was retired.
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { pillClass } from '@/components/ui/Pill'
 import Link from 'next/link'
 import { Breadcrumb } from '@/components/ui/Breadcrumb'
@@ -32,7 +33,7 @@ export function ComingSoon({ icon, title, description, parents, self }: {
           <NavIcon name={icon} size={32} strokeWidth={1.8} />
         </span>
         <span className={pillClass('gray')}>COMING SOON</span>
-        <h1 className={PAGE_TITLE}>{title}</h1>
+        <h1 className={PAGE_TITLE}>{title}<PageHelp /></h1>
         <p className="text-[14px] leading-relaxed text-foreground m-0">{description}</p>
         <div className="flex gap-2.5 mt-2 flex-wrap justify-center">
           <Link href="/" className={BTN.navy}>

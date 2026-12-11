@@ -12,6 +12,7 @@
  * lib/ui/buttons; the intro runs the full width.
  */
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { TEXTAREA } from '@/lib/ui/fields'
 import { useEffect, useMemo, useState } from 'react'
 import { TEST_AREAS } from '@/lib/tests/data'
@@ -141,7 +142,7 @@ export function TestChecklist({ canOpenAdmin = true }: { canOpenAdmin?: boolean 
       <div className="flex items-start justify-between gap-5 flex-wrap">
         <div className="flex-1 min-w-0">
           <Breadcrumb parents={[adminCrumb(canOpenAdmin)]} now="Tests" />
-          <h1 className={PAGE_TITLE}>Tests</h1>
+          <h1 className={PAGE_TITLE}>Tests<PageHelp /></h1>
           <p className="mt-1.5 text-muted">A pre-launch checklist to verify the whole system end-to-end. Walk each area, tick off what works, flag what doesn’t.</p>
         </div>
         <button

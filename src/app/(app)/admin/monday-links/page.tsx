@@ -4,6 +4,7 @@
 // four hundred assignments is the first thing on the screen and the one with
 // two is at the bottom where it belongs.
 
+import { PageHelp } from '@/components/manual/PageHelp'
 import { requireSurface } from '@/lib/access/resolve'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { loadLinkBoard } from '@/lib/monday/worklist/links'
@@ -30,7 +31,7 @@ export default async function MondayLinksPage() {
     <div className="space-y-6">
       <div>
         <Breadcrumb parents={[adminCrumb(access.can('admin'))]} now="Monday accounts" />
-        <h1 className={PAGE_TITLE}>Monday accounts</h1>
+        <h1 className={PAGE_TITLE}>Monday accounts<PageHelp /></h1>
         <p className="text-muted mt-1.5 leading-relaxed">
           Every assignment in My Work carries a Monday account. Until that account is attached to somebody in
           the Directory, their work still shows but falls outside every team filter. Two answers finish the
