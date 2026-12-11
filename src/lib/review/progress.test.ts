@@ -123,3 +123,16 @@ describe('the 6-month check-in block', () => {
     expect(p.lateCount).toBe(1)
   })
 })
+
+describe('a team with no priorities this year (Tina and owner, 11 December 2026)', () => {
+  it('counts as done, and says so', () => {
+    const p = computeProgress(base('2026-11-17', { leaders: [{ personId: 'tina', name: 'Tina', reviewId: 3, teams: [{ id: 'aa', name: 'Admin Assistants', written: 0, skipped: true }] }] }))
+    const team = p.rows.find(r => r.key === 'team')!
+    expect([team.done, team.total]).toEqual([1, 1])
+    expect(team.items[0].where).toBe('No priorities this year')
+  })
+  it('still asks while it is neither written nor skipped', () => {
+    const p = computeProgress(base('2026-11-17', { leaders: [{ personId: 'tina', name: 'Tina', reviewId: 3, teams: [{ id: 'aa', name: 'Admin Assistants', written: 0 }] }] }))
+    expect(p.rows.find(r => r.key === 'team')!.items[0].where).toBe('None yet for Admin Assistants')
+  })
+})

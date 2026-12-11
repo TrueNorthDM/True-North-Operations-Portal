@@ -26,7 +26,7 @@
 import { revalidatePath } from 'next/cache'
 import { allowedTo, writerAccess } from '@/lib/access/resolve'
 import {
-  addLog, cleanOverrides, defaultYear, ensureYearCycle, loadCurrentCycle, loadCycle, loadGoals, loadHrSettings, loadImports, loadParts, loadPriorities, loadReview, loadReviews, loadRoster, nameIn,
+  addLog, cleanOverrides, defaultYear, ensureYearCycle, loadCurrentCycle, loadCycle, loadGoals, loadHrSettings, loadImports, loadParts, loadPriorities, loadReview, loadReviews, loadRoster, nameIn, teamsWithPriorities,
   currentReviewerOf, rdb, reviewToday, rosterParticipants, syncCycle, viewerOf, type Cycle, type Goal, type ReviewRow,
 } from '@/lib/review/data'
 import { ownKeys, managerKeys, templateFor, JOB_KEYS } from '@/lib/review/template'
@@ -390,7 +390,8 @@ export async function submitSelf(input: { reviewId: number }): Promise<Done> {
   // A Team Leader writes the team's priorities first, in this self-review (owner, 10 November 2026): no approval, but not empty.
   const leads = x.a.parts.find(p => p.personId === x.a.me)?.leads ?? []
   if (leads.length) {
-    const written = new Set((await loadPriorities(x.cycle.id)).filter(p => p.team_id && p.title.trim()).map(p => p.team_id!))
+    // ... or say the team has none this year (Tina and owner, 11 December 2026).
+    const written = await teamsWithPriorities(x.cycle.id)
     const empty = leads.filter(t => !written.has(t))
     if (empty.length) return no(`Write at least one priority for ${empty.length === 1 ? `the ${x.a.roster.teams.get(empty[0])?.name ?? 'team'}` : 'each of your teams'} first: your team builds its goals on them.`)
   }
@@ -786,7 +787,7 @@ export async function remindPeople(input: { year: number; personIds: string[] })
   const extra = await loadParts(reviews.map(r => r.id))
   const now = new Date()
   const today = reviewToday(now)
-  const written = new Set(priorities.filter(p => p.team_id && p.title.trim()).map(p => p.team_id))
+  const written = await teamsWithPriorities(cycle.id, priorities)
   const owed = new Map<string, string[]>()
   const add = (id: string, what: string) => owed.set(id, [...(owed.get(id) ?? []), what])
   for (const r of reviews) {
@@ -1016,6 +1017,26 @@ export async function savePriority(input: { cycleId: number; id?: number | null;
   await addLog({ cycle_id: x.c.id, actor_id: x.a.me, kind: 'priority_added', text: `${nameIn(x.a.roster, x.a.me)} added a ${teamId ? `${x.a.roster.teams.get(teamId)?.name ?? 'team'} ` : kind === 'vp' ? 'VP of Operations ' : 'whole-company '}priority.` })
   refresh()
   return { ok: true, id: r.data.id }
+}
+
+/**
+ * A Team Leader whose team needs no priorities this year (Tina and owner, 11 December 2026: the same
+ * tasks every month), or who changes their mind: the self-review can be sent without them.
+ */
+export async function skipTeamPriorities(input: { cycleId: number; teamId: string; skip: boolean }): Promise<Done> {
+  const x = await onCycle(input?.cycleId)
+  if ('error' in x) return no(x.error!)
+  const teamId = String(input?.teamId ?? '')
+  if (!x.a.roster.teams.has(teamId)) return no('That team is not there any more. Reload the page.')
+  const refused = await writesPriorities(x.a, x.c, 'team', teamId)
+  if (refused) return no(refused)
+  const at = stamp()
+  const r = await rdb().from('review_team_priorities').upsert({ cycle_id: x.c.id, team_id: teamId, skipped_at: input.skip ? at : null, skipped_by: input.skip ? x.a.me : null }, { onConflict: 'cycle_id,team_id' })
+  if (r.error) { console.error('[review] skip team priorities:', r.error.message); return no(NOT_SAVED) }
+  const team = x.a.roster.teams.get(teamId)?.name ?? 'team'
+  await addLog({ cycle_id: x.c.id, actor_id: x.a.me, kind: 'priority_changed', text: `${nameIn(x.a.roster, x.a.me)} ${input.skip ? 'said the' : 'will write priorities for the'} ${team}${input.skip ? ' has no priorities this year' : ' after all'}.` })
+  refresh()
+  return { ok: true, savedAt: at }
 }
 
 export async function removePriority(input: { id: number }): Promise<Done> {

@@ -50,7 +50,7 @@ export interface ExpectedView {
   addedBy: string; mine: boolean
 }
 
-export interface TeamBlock { teamId: string; teamName: string; state: TeamPriorityState['state']; reason: string | null; sentAt: string | null; priorities: { id: number; title: string; body: string; supportsId: number | null }[] }
+export interface TeamBlock { teamId: string; teamName: string; state: TeamPriorityState['state']; reason: string | null; sentAt: string | null; /** No priorities this year (migration 179). */ skipped: boolean; priorities: { id: number; title: string; body: string; supportsId: number | null }[] }
 
 /** One reviewer's part of the review (two reviewers, owner, 10 November 2026). */
 export interface PartView {
@@ -202,7 +202,7 @@ export async function loadReviewView(id: number, viewer: ReviewViewer | 'server'
   const teamBlocks: TeamBlock[] = leads.filter(t => roster.teams.has(t)).map(t => {
     const st = states.get(t)
     return {
-      teamId: t, teamName: roster.teams.get(t)!.name, state: st?.state ?? 'draft', reason: st?.state === 'returned' ? st.return_reason : null, sentAt: st?.sent_at ?? null,
+      teamId: t, teamName: roster.teams.get(t)!.name, state: st?.state ?? 'draft', reason: st?.state === 'returned' ? st.return_reason : null, sentAt: st?.sent_at ?? null, skipped: !!st?.skipped_at,
       priorities: priorities.filter(x => x.team_id === t).map(x => ({ id: x.id, title: x.title, body: x.body, supportsId: x.supports_id })),
     }
   })

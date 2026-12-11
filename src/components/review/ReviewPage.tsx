@@ -70,6 +70,8 @@ export interface ReviewApi extends GoalApi, ExtrasApi {
   finishCheckin(i: { reviewId: number; part?: PartNo }): Promise<Res>
   savePriority(i: { cycleId: number; id?: number | null; teamId?: string | null; title?: string; body?: string }): Promise<Res>
   removePriority(i: { id: number }): Promise<Res>
+  /** A team with no priorities this year (migration 179), or back to writing them. */
+  skipTeamPriorities(i: { cycleId: number; teamId: string; skip: boolean }): Promise<Res>
 }
 
 const STEP_ORDER = ['self', 'review', 'meeting', 'approval'] as const
@@ -297,7 +299,7 @@ export function ReviewPage({ v, api, booking, drawerApi, today, zone = 'America/
     </Section>
   )
   const priNav: Nav = { id: 'pri', label: 'Priorities', state: 'info', count: String(v.priorities.length) }
-  const teamNavs: Nav[] = writesSelf ? v.teamBlocks.map(t => ({ id: `team-${t.teamId}`, label: v.teamBlocks.length > 1 ? `Team priorities · ${t.teamName}` : 'Team priorities', state: t.priorities.some(p => priTitle(p).trim()) ? 'done' : 'todo', count: String(t.priorities.length) })) : []
+  const teamNavs: Nav[] = writesSelf ? v.teamBlocks.map(t => ({ id: `team-${t.teamId}`, label: v.teamBlocks.length > 1 ? `Team priorities · ${t.teamName}` : 'Team priorities', state: t.skipped || t.priorities.some(p => priTitle(p).trim()) ? 'done' : 'todo', count: t.skipped ? '0' : String(t.priorities.length) })) : []
 
   // ── Each reviewer's feedback: one block per part ──
   const mgrTitle = (p: PV) => (two ? `Review by ${p.reviewer.name}` : "Manager's Feedback")
@@ -862,6 +864,14 @@ function TeamPriorities({ t, cycleId, year, editable, api, busy, run, onSaved, o
   titleOf: (p: { id: number; title: string }) => string; onTitle: (id: number, title: string) => void
 }) {
   const written = t.priorities.filter(p => titleOf(p).trim()).length
+  // A team with nothing to prioritise (Tina and owner, 11 December 2026): said once, and the self-review can go without them.
+  if (t.skipped && !written) return (
+    <Section id={`team-${t.teamId}`} title={`${t.teamName}: priorities for ${year + 1}`}
+      sub={`No team priorities this year. ${teamOf(t.teamName).replace(/^the/, 'The')} builds its goals on the Company Priorities and the VP of Operations'.`}
+      right={<Pill tone="gray" text="None this year" />}>
+      {editable && <div><button type="button" disabled={busy} className={BTN.smallWhite} onClick={() => run(() => api.skipTeamPriorities({ cycleId, teamId: t.teamId, skip: false }))}>Write priorities after all</button></div>}
+    </Section>
+  )
   return (
     <Section id={`team-${t.teamId}`} tone={editable ? 'teal' : undefined} title={`${t.teamName}: priorities for ${year + 1}`}
       sub={`Write these first. ${teamOf(t.teamName).replace(/^the/, 'The')} sees them at the top of their reviews, with the Company Priorities and the VP of Operations', and builds their goals on them.`}
@@ -870,7 +880,12 @@ function TeamPriorities({ t, cycleId, year, editable, api, busy, run, onSaved, o
         {t.priorities.map((p, i) => <TeamPriority key={p.id} n={i + 1} p={p} editable={editable} cycleId={cycleId} api={api} onSaved={onSaved} onError={onError} run={run} onTitle={onTitle} />)}
         {!t.priorities.length && <p className="m-0 text-[13px] text-muted">No team priorities yet.</p>}
       </div>
-      {editable && <div><button type="button" disabled={busy} className={BTN.smallWhite} onClick={() => run(() => api.savePriority({ cycleId, teamId: t.teamId, title: '', body: '' }))}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={BTN_ICON.white} strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>Add a priority</button></div>}
+      {editable && (
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button type="button" disabled={busy} className={BTN.smallWhite} onClick={() => run(() => api.savePriority({ cycleId, teamId: t.teamId, title: '', body: '' }))}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={BTN_ICON.white} strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>Add a priority</button>
+          {!written && <button type="button" disabled={busy} className={BTN.smallWhite} onClick={() => run(() => api.skipTeamPriorities({ cycleId, teamId: t.teamId, skip: true }))}>No team priorities this year</button>}
+        </div>
+      )}
     </Section>
   )
 }

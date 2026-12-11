@@ -255,7 +255,9 @@ export interface Priority {
   /** At the 6-month check-in: kept, changed (what and why) or added. */
   mid_status: 'same' | 'changed' | 'added' | null; mid_note: string; mid_at: string | null; mid_by: string | null
 }
-export interface TeamPriorityState { cycle_id: number; team_id: string; state: 'draft' | 'sent' | 'approved' | 'returned'; sent_at: string | null; sent_by: string | null; decided_at: string | null; decided_by: string | null; return_reason: string | null; opened_at: string | null }
+export interface TeamPriorityState { cycle_id: number; team_id: string; state: 'draft' | 'sent' | 'approved' | 'returned'; sent_at: string | null; sent_by: string | null; decided_at: string | null; decided_by: string | null; return_reason: string | null; opened_at: string | null
+  /** The Team Leader said this team has no priorities this year (migration 179): the self-review can go without them. */
+  skipped_at?: string | null; skipped_by?: string | null }
 
 export async function loadPriorities(cycleId: number): Promise<Priority[]> {
   const r = await rdb().from('review_priorities').select('*').eq('cycle_id', cycleId).order('position').order('id')
@@ -265,6 +267,17 @@ export async function loadPriorities(cycleId: number): Promise<Priority[]> {
 export async function loadTeamStates(cycleId: number): Promise<Map<string, TeamPriorityState>> {
   const r = await rdb().from('review_team_priorities').select('*').eq('cycle_id', cycleId)
   return new Map(must<TeamPriorityState[]>(r, 'The team priorities could not be read').map(t => [t.team_id, t]))
+}
+
+/**
+ * The teams whose priorities are taken care of: at least one written, or the
+ * Team Leader said there are none this year (Tina and owner, 11 December 2026).
+ */
+export async function teamsWithPriorities(cycleId: number, priorities?: Priority[]): Promise<Set<string>> {
+  const [all, states] = await Promise.all([priorities ?? loadPriorities(cycleId), loadTeamStates(cycleId)])
+  const out = new Set(all.filter(p => p.team_id && p.title.trim()).map(p => p.team_id!))
+  for (const [t, s] of states) if (s.skipped_at) out.add(t)
+  return out
 }
 
 /**

@@ -13,7 +13,7 @@
 
 import { dueOf, monthEnd, monthLabel, reminderToday } from './rules'
 import {
-  loadAllCheckins, loadCurrentCycle, loadCycles, loadHrSettings, loadParts, loadPriorities, loadReviews, loadRoster, nameIn, rdb, reviewToday, rosterParticipants, syncCycle,
+  loadAllCheckins, loadCurrentCycle, loadCycles, loadHrSettings, loadParts, loadPriorities, loadReviews, loadRoster, teamsWithPriorities, nameIn, rdb, reviewToday, rosterParticipants, syncCycle,
   type Goal, type ReviewRow,
 } from './data'
 import { meetingHeld, partsOf, partWaitsFor } from './parts'
@@ -49,9 +49,9 @@ export async function runReviewNotices(now = new Date()): Promise<NoticeReport> 
     // A Team Leader's team priorities, while none are written.
     const nl = reminderToday(cycle.self_due, today)
     if (nl !== null && cycle.self_due) {
-      const priorities = await loadPriorities(cycle.id)
+      const done = await teamsWithPriorities(cycle.id)
       for (const p of rosterParticipants(roster, settings)) {
-        const empty = (p.leads ?? []).filter(t => !priorities.some(x => x.team_id === t && x.title.trim()))
+        const empty = (p.leads ?? []).filter(t => !done.has(t))
         if (!empty.length) continue
         const mine = reviews.find(r => r.person_id === p.personId)
         if (!mine || mine.step !== 'self') continue

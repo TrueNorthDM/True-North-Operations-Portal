@@ -5,12 +5,12 @@
  */
 
 import { computeCheckinProgress, computeProgress, type Progress } from './progress'
-import { loadAllCheckins, loadParts, loadPriorities, loadReviews, nameIn, reviewToday, rosterParticipants, type Cycle, type HrSettings, type Roster } from './data'
+import { loadAllCheckins, loadParts, loadPriorities, loadReviews, loadTeamStates, nameIn, reviewToday, rosterParticipants, type Cycle, type HrSettings, type Roster } from './data'
 import { partsOf } from './parts'
 import { fmtDay } from './format'
 
 export async function loadProgress(cycle: Cycle, roster: Roster, settings: HrSettings, now = new Date()): Promise<Progress> {
-  const [reviews, priorities] = await Promise.all([loadReviews(cycle.id), loadPriorities(cycle.id)])
+  const [reviews, priorities, states] = await Promise.all([loadReviews(cycle.id), loadPriorities(cycle.id), loadTeamStates(cycle.id)])
   const extra = await loadParts(reviews.map(r => r.id))
   const people = rosterParticipants(roster, settings)
   const byPerson = new Map(reviews.map(r => [r.person_id, r]))
@@ -26,7 +26,7 @@ export async function loadProgress(cycle: Cycle, roster: Roster, settings: HrSet
     })).sort((a, b) => a.name.localeCompare(b.name)),
     leaders: people.filter(p => p.leads.length && byPerson.has(p.personId)).map(p => ({
       personId: p.personId, name: nameIn(roster, p.personId), reviewId: byPerson.get(p.personId)?.id ?? null,
-      teams: p.leads.map(t => ({ id: t, name: roster.teams.get(t)?.name ?? 'Team', written: written.get(t) ?? 0 })),
+      teams: p.leads.map(t => ({ id: t, name: roster.teams.get(t)?.name ?? 'Team', written: written.get(t) ?? 0, skipped: !!states.get(t)?.skipped_at })),
     })),
     priorities: {
       company: priorities.filter(p => !p.team_id && (p.kind ?? 'company') === 'company' && p.title.trim()).length,

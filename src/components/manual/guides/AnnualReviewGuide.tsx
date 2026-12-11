@@ -89,7 +89,7 @@ export function AnnualReviewGuide() {
         <p className="m-0">The agreed goals become <strong>My goals</strong> for the year, to update as you go. See <Link href="/manual/guides/human-resources" className="font-bold text-tn-teal">Human Resources</Link>.</p>
       </Step>
 
-      <Tip title="Are you a Team Leader?">Your self-review starts with <strong>your team&apos;s priorities for 2027</strong>. Write them first with <strong>Add a priority</strong>: there is no approval, and your team sees them in their reviews as soon as you write them. You cannot submit your self-review without at least one.</Tip>
+      <Tip title="Are you a Team Leader?">Your self-review starts with <strong>your team&apos;s priorities for 2027</strong>. Write them first with <strong>Add a priority</strong>: there is no approval, and your team sees them in their reviews as soon as you write them. You cannot submit your self-review without at least one, unless your team has nothing to prioritise this year (the same tasks every month, for example): then click <strong>No team priorities this year</strong>, and <strong>Write priorities after all</strong> undoes it.</Tip>
 
       <Part title="For reviewers">When someone reports to you, you write the review, hold the meeting and send them the finished review. You do not approve it: their agreement does. Each step you owe is a row in your Needs you, and Human Resources, Reviews lists your people with where each one is. The VP of Operations reviews the Team Leaders while the Team Leaders review their teams, in the same weeks.</Part>
 

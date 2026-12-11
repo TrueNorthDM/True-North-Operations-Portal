@@ -49,7 +49,7 @@ export interface ProgressInput {
   }
   reviews: { id: number; personId: string; name: string; step: string; selfSentAt: string | null; parts: (Part & { reviewerName: string })[] }[]
   /** The Team Leaders in the review and the teams they lead. */
-  leaders: { personId: string; name: string; reviewId: number | null; teams: { id: string; name: string; written: number }[] }[]
+  leaders: { personId: string; name: string; reviewId: number | null; teams: { id: string; name: string; written: number; /** No priorities this year (migration 179). */ skipped?: boolean }[] }[]
   priorities: { company: number; vp: number }
   /** The VP of Operations' and the CISO's names, for the steps that are theirs alone. */
   roles?: { vp: string | null; ciso: string | null }
@@ -93,11 +93,12 @@ export function computeProgress(i: ProgressInput): Progress {
   })
 
   const teamItems: ProgressItem[] = i.leaders.map(l => {
-    const empty = l.teams.filter(t => !t.written)
+    const empty = l.teams.filter(t => !t.written && !t.skipped)
     const done = !empty.length
+    const skipped = l.teams.filter(t => t.skipped && !t.written)
     return {
       key: `team:${l.personId}`, personId: l.personId, name: l.name, reviewer: null, area: l.teams.map(t => t.name).join(', '),
-      where: done ? `${l.teams.reduce((n, t) => n + t.written, 0)} written` : `None yet for ${empty.map(t => t.name).join(', ')}`,
+      where: done ? (skipped.length === l.teams.length ? 'No priorities this year' : `${l.teams.reduce((n, t) => n + t.written, 0)} written`) : `None yet for ${empty.map(t => t.name).join(', ')}`,
       done, late: late(c.self_due, done), reviewId: l.reviewId, part: null, to: done ? null : l.personId,
     }
   })
