@@ -36,8 +36,8 @@ export function AgendaGuide() {
       </Step>
 
       <Step n={6} title="Tell the team your schedule changed">
-        <p className="m-0">Traveling while you work, working from another time zone, or out for part of a day? Click <strong>New event</strong> and pick <strong>Schedule change</strong> as the type. Choose what changes (<strong>Traveling (working)</strong>, <strong>Different time zone</strong>, <strong>Part of a day</strong> or <strong>Other</strong>), the day or days, and the details: where you will be, the time zone and your hours there, or whether you will make the hours up or use PTO. Then <strong>Save schedule change</strong>.</p>
-        <p className="m-0">Nobody approves it: it is already agreed with your supervisor, who gets a note in the bell. Everyone sees it on the Agenda, on Home and on the team Google Calendar. It does not change your hours or your pay: PTO is still asked for in <strong>Time off</strong>. Contractors also have <strong>Away</strong> for the days they do not work.</p>
+        <p className="m-0">Traveling while you work, working from another time zone, or only working part of some days? Click <strong>New event</strong> and pick <strong>Schedule change</strong> as the type. Write what changes in the title, in your own words (for example, &quot;only working 1/2 days&quot;), pick the first and last day, and, if it applies, whether you will make the hours up or use PTO. Add a note if the team should know more, then <strong>Save schedule change</strong>.</p>
+        <p className="m-0">Nobody approves it: it is already agreed with your supervisor, who gets a note in the bell. Everyone sees it on the Agenda, on Home and on the team Google Calendar. It does not change your hours or your pay: PTO is still asked for in <strong>Time off</strong>.</p>
       </Step>
 
       <Tip title="Time off shows up by itself.">Once a time off request is approved, it appears in the Agenda and on the team Google Calendar. Everyone sees that the person is out; only they and the Super Admins see the type (vacation, sick).</Tip>

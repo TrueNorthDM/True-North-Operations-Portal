@@ -7,8 +7,9 @@
  * in Washington DC with the person's own time beside it, Online or In person,
  * Who it's for (Guests, Teams or True North, everyone invited for real), a
  * description, and Send from (the creator's own Google account). "Find a time"
- * opens the panel beside it (FindTimePanel). A Schedule change (10 December
- * 2026) asks what changes and its details instead of who is invited.
+ * opens the panel beside it (FindTimePanel). A Schedule change asks only for a
+ * title in the person's own words, the days, making the hours up or PTO, and a
+ * note (Tina, 11 December 2026).
  */
 
 import { TimeField } from '@/components/ui/TimeField'
@@ -24,8 +25,7 @@ import type { DrawerSetup } from '@/lib/agenda/drawer-data'
 import { TYPE_ICON, TYPE_LOOK, type Answer, type DrawerEdit } from '@/lib/agenda/model'
 import { GROUPS, TYPES, typeOf, type Audience, type DrawerInput, type EventType, type When } from '@/lib/agenda/event-rules'
 import { clockLabel, DC, instantOf, localOf } from '@/lib/agenda/time'
-import { autoTitle, HOURS, hoursIn, reasonsFor, whensFor, type ChangeHours, type ChangeReason } from '@/lib/agenda/schedule-change'
-import { zoneOptions } from '@/lib/notifications/zones'
+import { HOURS, type ChangeHours } from '@/lib/agenda/schedule-change'
 import { FindTimePanel, type FindTimeApi } from './FindTimePanel'
 import { RepeatField } from './RepeatField'
 import { ScopeChoice } from './ScopeChoice'
@@ -55,7 +55,6 @@ const TIMES = Array.from({ length: 48 }, (_, i) => i * 30).map(m => ({ value: St
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const fdate = (iso: string, year = false) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' })
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10)
-const ZONES = zoneOptions()
 
 interface Guest { personId: string | null; email: string }
 
@@ -91,9 +90,10 @@ export function EventDrawer({ setup, editing, preset, note, free = false, today,
   const firstType = seed?.type ?? setup.types[0]
   const [title, setTitle] = useState(seed?.title ?? '')
   const [type, setTypeRaw] = useState<EventType>(firstType)
-  const [when, setWhen] = useState<When>(seed?.when ?? typeOf(firstType).when)
+  // A Schedule change is always its first and last day (Tina, 11 December 2026), one day when they are the same.
+  const [when, setWhen] = useState<When>(firstType === 'schedule' ? 'range' : seed?.when ?? typeOf(firstType).when)
   const [date, setDate] = useState(seed?.date ?? today)
-  const [end, setEnd] = useState(seed?.end && seed.end > (seed?.date ?? today) ? seed.end : addDays(seed?.date ?? today, 2))
+  const [end, setEnd] = useState(seed?.end && seed.end > (seed?.date ?? today) ? seed.end : firstType === 'schedule' ? seed?.date ?? today : addDays(seed?.date ?? today, 2))
   // A new event starts at the current hour in DC and lasts an hour: at 2:27 PM,
   // 2:00 to 3:00 PM (owner, 31 October 2026).
   const [hour] = useState(() => Math.floor(localOf(Date.now(), DC).minutes / 60) * 60)
@@ -115,21 +115,8 @@ export function EventDrawer({ setup, editing, preset, note, free = false, today,
   // One account of their own is picked for them; the team calendar is only ever chosen on purpose.
   const own = setup.accounts.filter(a => !a.team)
   const [account, setAccount] = useState<number | null>(seed?.accountId ?? (own.length === 1 ? own[0].id : null))
-  // A Schedule change (10 December 2026): what changes, and its details.
-  const ch = seed?.change ?? null
-  const [reason, setReasonRaw] = useState<ChangeReason>(ch?.reason ?? 'travel')
-  const [where, setWhere] = useState(ch?.place ?? '')
-  const [zone, setZoneRaw] = useState(ch?.zone ?? '')
-  const [zoneFrom, setZoneFrom] = useState<number | null>(ch?.zoneFrom ?? null)
-  const [zoneTo, setZoneTo] = useState<number | null>(ch?.zoneTo ?? null)
-  const [hours, setHours] = useState<ChangeHours>(ch?.hours ?? 'makeup')
-  // The title follows what changes while it is the one the drawer wrote ("Taylor Brooks: Traveling (working)").
-  const [auto, setAuto] = useState<string | null>(() => (ch ? `${setup.me.name}: ${autoTitle({ reason: ch.reason, zone: ch.zone, from: seed?.from, to: seed?.to })}` : null))
-  const retitle = (c: Parameters<typeof autoTitle>[0]) => {
-    const next = `${setup.me.name}: ${autoTitle(c)}`
-    if (!title.trim() || title === auto) setTitle(next)
-    setAuto(next)
-  }
+  // A Schedule change (Tina, 11 December 2026): making the hours up or PTO, optional; a second click on the one picked clears it.
+  const [hours, setHours] = useState<ChangeHours | null>(seed?.change?.hours ?? null)
   const [typeOpen, setTypeOpen] = useState(false)
   const [teamOpen, setTeamOpen] = useState(false)
   const [q, setQ] = useState('')
@@ -156,19 +143,11 @@ export function EventDrawer({ setup, editing, preset, note, free = false, today,
   const zoomBlocked = zoomNeedsConnect && t.meet && how === 'online' && when === 'time'
   const accountRequired = !noInvites
   const setType = (x: EventType) => {
-    setTypeRaw(x); setWhen(x === 'schedule' ? whensFor(reason).includes('range') ? 'range' : 'time' : typeOf(x).when); setTypeOpen(false)
+    setTypeRaw(x); setWhen(x === 'schedule' ? 'range' : typeOf(x).when); setTypeOpen(false)
     if (x === 'block') setAudience('guests')
-    if (x === 'schedule') retitle({ reason, zone, from, to })
+    // The title starts with the person's name, so the team calendar says whose change it is.
+    if (x === 'schedule') { if (!title.trim()) setTitle(`${setup.me.name}: `); if (end < date) setEnd(date) }
   }
-  const setReason = (r: ChangeReason) => {
-    setReasonRaw(r)
-    const ok = whensFor(r)
-    if (!ok.includes(when)) setWhen(ok.includes('range') ? 'range' : ok[0])
-    retitle({ reason: r, zone, from, to })
-  }
-  const setZone = (z: string) => { setZoneRaw(z); retitle({ reason, zone: z, from, to }) }
-  // A part of a day's title says its hours: it follows From and To.
-  const setSpan = (f: number, t: number) => { setFrom(f); setTo(t); if (schedule) retitle({ reason, zone, from: f, to: t }) }
   const nameOf = useMemo(() => new Map([...setup.people.map(p => [p.personId, p.name] as const), [setup.me.id, `${setup.me.name} (you)`] as const]), [setup.people, setup.me])
   const teamPeople = (ids: string[]) => setup.people.filter(p => p.teamIds.some(x => ids.includes(x)))
   const covered = (g: Guest) => !!g.personId && (audience === 'all' || (audience === 'teams' && teamPeople(teams).some(p => p.personId === g.personId)))
@@ -226,10 +205,11 @@ export function EventDrawer({ setup, editing, preset, note, free = false, today,
     } catch { /* no storage: the drawer opens empty, on Zoom */ }
   }
   const input = (): DrawerInput => ({
-    type, when, title, date, end: when === 'range' ? end : undefined, from: when === 'time' ? from : undefined, to: when === 'time' ? to : undefined,
+    type, when: schedule ? (end > date ? 'range' : 'day') : when, title, date, end: schedule ? (end > date ? end : undefined) : when === 'range' ? end : undefined, from: when === 'time' ? from : undefined, to: when === 'time' ? to : undefined,
     how, via, place, audience, teams: audience === 'teams' ? teams : [], guests: noInvites ? [] : guests, client, description: desc, accountId: reminder || schedule ? null : account,
     repeat: when === 'range' ? null : repeat,
-    change: schedule ? { reason, place: where, zone, zoneFrom, zoneTo, hours } : null,
+    // Saved as Other: the reasons stay only for the ones made before (lib/agenda/schedule-change.ts).
+    change: schedule ? { reason: 'other', hours } : null,
   })
   const save = async (scope?: Scope) => {
     if (!account && accountRequired) { setFromErr(true); return }
@@ -318,34 +298,27 @@ export function EventDrawer({ setup, editing, preset, note, free = false, today,
                 </div>
               )}
             </div>
-            <div className="flex flex-col gap-2">
-              <span className={LBL}>When</span>
-              <Segmented label="When" value={when} onChange={k => setWhen(k)}
-                options={([{ key: 'time' as const, label: 'At a time' }, { key: 'day' as const, label: 'All day' }, { key: 'range' as const, label: 'A few days' }])
-                  .filter(o => (schedule ? whensFor(reason).includes(o.key) : !(o.key === 'time' && reminder) && !(o.key === 'range' && block)))} />
-            </div>
-          </div>
-          {schedule && (
-            <div className="flex flex-col gap-2">
-              <span className={LBL}>What changes</span>
-              <div className="self-start max-w-full">
-                <Segmented label="What changes" value={reason} onChange={k => setReason(k)} options={reasonsFor(setup.contractor).map(r => ({ key: r.id, label: r.label, tag: r.contractors ? <span className="ml-1 text-[11px] font-extrabold rounded-[5px] px-1.5 py-px bg-[#fbf1cf] text-[#8a6d1a]">contractors only</span> : undefined }))} />
+            {!schedule && (
+              <div className="flex flex-col gap-2">
+                <span className={LBL}>When</span>
+                <Segmented label="When" value={when} onChange={k => setWhen(k)}
+                  options={([{ key: 'time' as const, label: 'At a time' }, { key: 'day' as const, label: 'All day' }, { key: 'range' as const, label: 'A few days' }])
+                    .filter(o => !(o.key === 'time' && reminder) && !(o.key === 'range' && block))} />
               </div>
-            </div>
-          )}
-
+            )}
+          </div>
           <div className="flex flex-col gap-2.5">
             <div className="flex flex-wrap gap-3.5">
-              <DayField label={when === 'range' ? 'First day' : 'Date'} value={date} onChange={v => { setDate(v); if (end < v) setEnd(addDays(v, 2)) }} />
+              <DayField label={when === 'range' ? 'First day' : 'Date'} value={date} onChange={v => { setDate(v); if (end < v) setEnd(schedule ? v : addDays(v, 2)) }} />
               {when === 'range' && <DayField label="Last day" value={end} min={date} onChange={setEnd} />}
               {when === 'time' && <>
                 <label className="flex flex-col gap-2 flex-1 basis-[150px] min-w-0"><span className={LBL}>From · Washington DC</span>
                   {/* Typed or picked (owner, 9 November 2026). */}
                   <TimeField value={from} options={TIMES.map(t => ({ value: Number(t.value), label: t.label }))} ariaLabel="From" className={SELECT}
-                    onChange={n => { const len = Math.max(to - from, 30); setSpan(n, Math.min(n + len, 1440)) }} /></label>
+                    onChange={n => { const len = Math.max(to - from, 30); setFrom(n); setTo(Math.min(n + len, 1440)) }} /></label>
                 <label className="flex flex-col gap-2 flex-1 basis-[150px] min-w-0"><span className={LBL}>To · Washington DC</span>
                   <TimeField value={to} allowMidnightEnd options={[...TIMES.slice(1), { value: '1440', label: '12:00 AM (midnight)' }].map(t => ({ value: Number(t.value), label: t.label }))} ariaLabel="To" className={SELECT}
-                    onChange={n => setSpan(n <= from ? Math.max(n - 60, 0) : from, n)} /></label>
+                    onChange={n => { setTo(n); if (n <= from) setFrom(Math.max(n - 60, 0)) }} /></label>
               </>}
             </div>
             {when !== 'range' && <RepeatField date={date} value={repeat} onChange={setRepeat} />}
@@ -376,40 +349,10 @@ export function EventDrawer({ setup, editing, preset, note, free = false, today,
             )}
           </div>
 
-          {schedule && reason === 'travel' && (
-            <label className="flex flex-col gap-2"><span className={LBL}>Where you will be <span className={OPT}>(optional)</span></span>
-              <input value={where} onChange={e => setWhere(e.target.value)} placeholder="A city, or a place" maxLength={120} className={INPUT} /></label>
-          )}
-          {schedule && reason === 'zone' && (
-            <div className="flex flex-col gap-2.5">
-              <div className="flex flex-wrap gap-3.5">
-                <div className="flex flex-col gap-2 flex-1 basis-[220px] min-w-0">
-                  <span className={LBL}>Time zone</span>
-                  <Select value={zone} placeholder="Pick the time zone" options={ZONES} onChange={setZone} fullWidth searchable ariaLabel="Time zone" className={SELECT} />
-                </div>
-                {zoneFrom != null && zoneTo != null && <>
-                  <label className="flex flex-col gap-2 flex-1 basis-[130px] min-w-0"><span className={LBL}>Your hours there</span>
-                    <TimeField value={zoneFrom} options={TIMES.map(o => ({ value: Number(o.value), label: o.label }))} ariaLabel="Your hours there, from" className={SELECT}
-                      onChange={n => { setZoneFrom(n); if (zoneTo <= n) setZoneTo(Math.min(n + 480, 1440)) }} /></label>
-                  <label className="flex flex-col gap-2 flex-1 basis-[130px] min-w-0"><span className={LBL}>To</span>
-                    <TimeField value={zoneTo} allowMidnightEnd options={[...TIMES.slice(1), { value: '1440', label: '12:00 AM (midnight)' }].map(o => ({ value: Number(o.value), label: o.label }))} ariaLabel="Your hours there, to" className={SELECT}
-                      onChange={n => { setZoneTo(n); if (n <= zoneFrom) setZoneFrom(Math.max(n - 480, 0)) }} /></label>
-                </>}
-              </div>
-              {zoneFrom == null || zoneTo == null
-                ? <button type="button" className={`${LINK} self-start`} onClick={() => { setZoneFrom(540); setZoneTo(1020) }}>+ Add your hours there <span className={`${OPT} text-muted`}>(optional)</span></button>
-                : (
-                  <p className="m-0 text-[12.5px] text-muted">
-                    {zone && zone !== DC ? `That is ${hoursIn({ zone, zoneFrom, zoneTo }, date, DC)} in Washington DC. ` : ''}
-                    <button type="button" className={`${LINK} text-[12.5px]`} onClick={() => { setZoneFrom(null); setZoneTo(null) }}>Leave the hours out</button>
-                  </p>
-                )}
-            </div>
-          )}
-          {schedule && reason === 'partial' && (
+          {schedule && (
             <div className="flex flex-col gap-2">
-              <span className={LBL}>The hours</span>
-              <div className="self-start"><Segmented label="The hours" value={hours} onChange={k => setHours(k)} options={HOURS.map(h => ({ key: h.id, label: h.label }))} /></div>
+              <span className={LBL}>The hours <span className={OPT}>(optional)</span></span>
+              <div className="self-start"><Segmented label="The hours" value={hours} onChange={k => setHours(h => (h === k ? null : k))} options={HOURS.map(h => ({ key: h.id, label: h.label }))} /></div>
               <p className="m-0 text-[12.5px] text-muted">Using PTO? Ask for it in <Link href="/requests/time-off" className="font-bold text-tn-teal hover:underline">Time off</Link> too: PTO is still approved there. This note only tells the team.</p>
             </div>
           )}
@@ -486,10 +429,10 @@ export function EventDrawer({ setup, editing, preset, note, free = false, today,
             )}
             {schedule && (
               <p className="m-0 text-[13px] leading-[1.5] text-foreground">
-                {reason === 'away' ? 'Everyone sees it, like time off, and it goes on the team calendar (office@) with nobody invited.' : 'Everyone sees it on the Agenda and on Home, and it goes on the team calendar (office@) with nobody invited, so no email.'}
+                Everyone sees it on the Agenda and on Home, and it goes on the team calendar (office@) with nobody invited, so no email.
                 {' '}<b className="text-tn-ink">No approval:</b>{' '}
                 {setup.supervisor ? `your supervisor, ${setup.supervisor}, gets a note in the bell.` : 'it is a note for the team.'}
-                {reason === 'away' ? ' It is not paid.' : ' It does not change your hours or your pay.'}
+                {' '}It does not change your hours or your pay.
               </p>
             )}
             {reminder && (

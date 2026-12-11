@@ -11,7 +11,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { accessTokenFor } from './google-app'
 import { DC, localOf } from './time'
 import { isZoomLink, withZoomLine } from './zoom-oauth'
-import { changeLines, changeOf, reasonLabel, type ChangeCols } from './schedule-change'
+import { changeKind, changeLines, changeOf, type ChangeCols } from './schedule-change'
 
 const API = 'https://www.googleapis.com/calendar/v3/calendars/primary/events'
 
@@ -66,7 +66,7 @@ export function eventBody(e: EventForGoogle, guests: string[], organizer: string
   }).map(email => ({ email }))
   // A Schedule change says what changes first, in Washington time (the team calendar's).
   const change = e.type === 'schedule' && e.change_reason ? changeOf(e) : null
-  const changeText = change ? [`Schedule change: ${reasonLabel(change.reason)}`, ...changeLines(change, e.start_date, DC)].join('\n') : null
+  const changeText = change ? [changeKind(change.reason).replace(' · ', ': '), ...changeLines(change, e.start_date, DC)].join('\n') : null
   const text = [changeText, e.description, e.client ? `Client: ${e.client}` : null].filter(Boolean).join('\n\n')
   const body: Record<string, unknown> = {
     summary: e.title,

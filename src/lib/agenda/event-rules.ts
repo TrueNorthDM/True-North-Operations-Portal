@@ -59,7 +59,7 @@ export const TYPES: readonly { id: EventType; label: string; sub: string; group:
   { id: 'celebration', label: 'Celebration', sub: 'Parties, big moments', group: 'date', guests: true, meet: true, client: false, when: 'time' },
   { id: 'reminder', label: 'Reminder', sub: 'A note, no invitations', group: 'time', guests: false, meet: false, client: false, when: 'day' },
   { id: 'block', label: 'Block time', sub: 'Focus time, shows busy', group: 'time', guests: false, meet: false, client: false, when: 'time' },
-  { id: 'schedule', label: 'Schedule change', sub: 'Travel, time zone, part of a day', group: 'time', guests: false, meet: false, client: false, when: 'range' },
+  { id: 'schedule', label: 'Schedule change', sub: 'A note to the team: your days are different', group: 'time', guests: false, meet: false, client: false, when: 'range' },
 ]
 export const typeOf = (t: EventType) => TYPES.find(x => x.id === t) ?? TYPES[0]
 

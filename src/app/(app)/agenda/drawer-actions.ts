@@ -146,7 +146,7 @@ async function save(input: DrawerInput, id: number | null, extra: Record<string,
       const s0 = r.row.starts_at ? localOf(Date.parse(r.row.starts_at), DC) : null, e0 = r.row.ends_at ? localOf(Date.parse(r.row.ends_at), DC) : null
       await notifyAgendaScheduleChange({
         eventId: eventId as number, personId: access.personId, to: route.reportsTo, day: r.row.start_date,
-        text: changeSentence(dir.nameOf(access.personId), change, { start: r.row.start_date, end: r.row.end_date, from: s0?.minutes ?? null, to: e0 ? (e0.date === s0?.date ? e0.minutes : 1440) : null }),
+        text: changeSentence(dir.nameOf(access.personId), r.row.title, change, { start: r.row.start_date, end: r.row.end_date, from: s0?.minutes ?? null, to: e0 ? (e0.date === s0?.date ? e0.minutes : 1440) : null }),
       })
     } catch (e) { console.error('[agenda drawer] schedule change bell:', e instanceof Error ? e.message : e) }
   }

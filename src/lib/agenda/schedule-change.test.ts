@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { autoTitle, changeLines, changeOf, changeSentence, reasonsFor, shortSpan, zoneShort } from './schedule-change'
+import { autoTitle, changeKind, changeLines, changeOf, changeSentence, checkChange, reasonsFor, shortSpan, zoneShort } from './schedule-change'
 
 describe('Schedule change (Tina and owner, 10 December 2026)', () => {
   it('offers Away to contractors only', () => {
@@ -22,10 +22,20 @@ describe('Schedule change (Tina and owner, 10 December 2026)', () => {
     expect(changeLines(changeOf({ change_reason: 'travel', change_place: 'Orlando' }), '2026-12-14', 'America/New_York')).toEqual(['Working from Orlando'])
     expect(changeLines(changeOf({ change_reason: 'partial', change_hours: 'pto' }), '2026-12-14', 'America/New_York')).toEqual(['Using PTO for these hours, asked for in Time off'])
   })
-  it('tells the supervisor in one line', () => {
-    expect(changeSentence('Taylor Brooks', changeOf({ change_reason: 'travel', change_place: 'Orlando' }), { start: '2026-12-14', end: '2026-12-16' }))
-      .toBe('Taylor Brooks posted a schedule change: Traveling (working), Mon, Dec 14 to Wed, Dec 16, from Orlando.')
-    expect(changeSentence('Taylor Brooks', changeOf({ change_reason: 'partial', change_hours: 'makeup' }), { start: '2026-12-17', end: '2026-12-17', from: 840, to: 1020 }))
-      .toBe('Taylor Brooks posted a schedule change: Part of a day, Thu, Dec 17, 2:00 PM to 5:00 PM ET, making the hours up.')
+  it('tells the supervisor in one line, in the person\'s own words, without the name twice', () => {
+    const other = (hours: string | null) => changeOf({ change_reason: 'other', change_hours: hours })
+    expect(changeSentence('Alyssa Ramos', 'Alyssa Ramos: only working 1/2 days', other('makeup'), { start: '2026-12-28', end: '2026-12-30' }))
+      .toBe('Alyssa Ramos posted a schedule change: only working 1/2 days, Mon, Dec 28 to Wed, Dec 30, making the hours up.')
+    expect(changeSentence('Alyssa Ramos', 'Alyssa: out Friday afternoon', other('pto'), { start: '2027-01-08', end: '2027-01-08' }))
+      .toBe('Alyssa Ramos posted a schedule change: out Friday afternoon, Fri, Jan 8, using PTO.')
+    expect(changeSentence('Alyssa Ramos', 'Working from Denver', other(null), { start: '2026-12-28', end: '2026-12-28' }))
+      .toBe('Alyssa Ramos posted a schedule change: Working from Denver, Mon, Dec 28.')
+  })
+  it('keeps making the hours up or PTO optional, and says it on the card', () => {
+    expect(checkChange({ reason: 'other' }, 'range', false)).toEqual({ ok: true, change: { reason: 'other', place: null, zone: null, zoneFrom: null, zoneTo: null, hours: null } })
+    expect(checkChange({ reason: 'other', hours: 'pto' }, 'day', false)).toMatchObject({ ok: true, change: { hours: 'pto' } })
+    expect(changeLines(changeOf({ change_reason: 'other', change_hours: 'makeup' }), '2026-12-28', 'America/New_York')).toEqual(['Making the hours up'])
+    expect(changeKind('other')).toBe('Schedule change')
+    expect(changeKind('travel')).toBe('Schedule change · Traveling (working)')
   })
 })

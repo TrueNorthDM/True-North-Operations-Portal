@@ -14,6 +14,12 @@
  *                 (different time zone), making the hours up or using PTO
  *                 (part of a day)
  *
+ * Simplified the next day (Tina, 11 December 2026: "all these choices are going
+ * to be confusing"): the drawer asks only for a title in the person's own
+ * words, the first and last day, making the hours up or using PTO (optional)
+ * and a note. A new one is saved as Other; the reasons above stay for the ones
+ * made before, which keep showing their details.
+ *
  * Pure: the drawer, the rules, the Agenda's cards, Google and the bell read it.
  */
 
@@ -113,7 +119,8 @@ export function checkChange(input: Partial<ScheduleChange> | null | undefined, w
       return { ok: false, error: 'Your hours there: the end has to be after the start.' }
     }
   }
-  const hours = reason === 'partial' ? (input?.hours === 'pto' ? 'pto' : 'makeup') : null
+  // Making the hours up or PTO: on any change, and optional (11 December 2026); a part of a day made before always had one.
+  const hours = input?.hours === 'pto' || input?.hours === 'makeup' ? input.hours : reason === 'partial' ? 'makeup' : null
   return { ok: true, change: { reason, place, zone, zoneFrom, zoneTo, hours } }
 }
 
@@ -133,15 +140,24 @@ export function changeLines(c: ScheduleChange, day: string, viewerZone: string):
     const mine = there && viewerZone !== c.zone ? ` (${hoursIn(c, day, viewerZone)} your time)` : ''
     out.push(`On ${zoneLabel(c.zone)}${there}${mine}`)
   }
-  if (c.reason === 'partial') out.push(c.hours === 'pto' ? 'Using PTO for these hours, asked for in Time off' : 'Making the hours up')
+  if (c.hours) out.push(c.hours === 'pto' ? 'Using PTO for these hours, asked for in Time off' : 'Making the hours up')
   return out
 }
 
 const fday = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-/** The bell's line to the supervisor: "Taylor Brooks posted a schedule change: Traveling (working), Mon, Dec 14 to Wed, Dec 16, from Orlando." */
-export function changeSentence(name: string, c: ScheduleChange, w: { start: string; end: string; from?: number | null; to?: number | null }): string {
+/** "Schedule change", or "Schedule change · Traveling (working)" for one made before with a reason. */
+export const changeKind = (r: ChangeReason | null | undefined): string => (r && r !== 'other' ? `Schedule change · ${reasonLabel(r)}` : 'Schedule change')
+
+/**
+ * The bell's line to the supervisor, in the person's own words (11 December 2026):
+ * "Alyssa Ramos posted a schedule change: only working 1/2 days, Mon, Dec 28 to Wed, Dec 30, making the hours up."
+ * The name the title starts with is not said twice.
+ */
+export function changeSentence(name: string, title: string, c: ScheduleChange, w: { start: string; end: string; from?: number | null; to?: number | null }): string {
   const days = w.from != null && w.to != null ? `${fday(w.start)}, ${clockLabel(w.from)} to ${clockLabel(w.to)} ET` : w.end > w.start ? `${fday(w.start)} to ${fday(w.end)}` : fday(w.start)
-  const extra = c.reason === 'travel' && c.place ? `, from ${c.place}` : c.reason === 'zone' && c.zone ? `, on ${zoneShort(c.zone)}` : c.reason === 'partial' ? (c.hours === 'pto' ? ', using PTO' : ', making the hours up') : ''
-  return `${name} posted a schedule change: ${reasonLabel(c.reason)}, ${days}${extra}.`
+  const first = name.split(/\s+/)[0]
+  const said = title.trim().replace(new RegExp(`^(${[name, first].map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\s*:\\s*`, 'i'), '') || reasonLabel(c.reason)
+  const extra = c.hours === 'pto' ? ', using PTO' : c.hours === 'makeup' ? ', making the hours up' : ''
+  return `${name} posted a schedule change: ${said}, ${days}${extra}.`
 }

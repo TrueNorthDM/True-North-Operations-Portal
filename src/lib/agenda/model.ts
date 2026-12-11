@@ -17,7 +17,7 @@ import { isZoomLink } from './zoom-oauth'
 import type { EventEdit } from './events'
 import { typeOf, type EventType } from './event-rules'
 import type { Repeat } from './recurrence'
-import { changeLines, reasonLabel, type ScheduleChange } from './schedule-change'
+import { changeKind, changeLines, type ScheduleChange } from './schedule-change'
 import type { Weekday, WorkingHours } from './working-hours'
 
 /** The drawer, filled from a stored event (Edit opens it with these). */
@@ -520,7 +520,7 @@ export function listDays(items: readonly AgendaItem[], start: string, today: str
         const L = look(x)
         const sub = x.k === 'pto' ? `${x.type && seesType(x) ? `${x.type} · ` : ''}${drng(x.a, x.b)}`
           : x.k === 'event' ? `${x.teams ?? 'Everyone'}${x.place ? ` · ${x.place.split(' · ')[0]}` : ''}`
-          : x.k === 'chg' ? `Schedule change · ${reasonLabel(x.change?.reason)}`
+          : x.k === 'chg' ? changeKind(x.change?.reason)
           : x.k === 'ms' ? `Milestone${x.client ? ` · ${x.client}` : ''}`
           : x.k === 'hol' ? (x.country && x.country !== 'US' ? `National holiday · ${countryName(x.country)}` : 'Company holiday')
           : x.k === 'anni' ? 'Anniversary' : KIND[x.k].label.replace(/s$/, '')
@@ -619,10 +619,10 @@ export function cardOf(x: AgendaItem, v: { meId: string; superAdmin: boolean; to
     const timed = x.s != null
     return {
       ...base,
-      kind: `Schedule change · ${reasonLabel(c?.reason)}`,
+      kind: changeKind(c?.reason),
       rows: [
         timed ? { d: AG_ICON.clock, b: `${fday(x.a)}, ${hourLabel(x.s!)} to ${hourLabel(x.e ?? x.s! + 1)}`, t: ` in your time zone (${cityOf(v.zone)})`, bold: true } : when(),
-        ...(c ? changeLines(c, x.a, v.zone).map(t => ({ d: c.reason === 'partial' ? AG_ICON.clock : AG_ICON.pin, b: '', t, bold: false })) : []),
+        ...(c ? changeLines(c, x.a, v.zone).map(t => ({ d: /hours/i.test(t) ? AG_ICON.clock : AG_ICON.pin, b: '', t, bold: false })) : []),
         ...(x.detail?.repeat ? [{ d: AG_ICON.repeat, b: '', t: x.detail.repeat, bold: false }] : []),
         { d: AG_ICON.people, b: '', t: `${x.who?.name ?? 'Someone'}${team ? ` · ${team}` : ''}`, bold: false },
       ],
