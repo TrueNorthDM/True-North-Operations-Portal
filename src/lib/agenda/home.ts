@@ -1,24 +1,33 @@
 /**
- * The Agenda card on Home (design_handoff_home, section 4): who is out today,
- * then the next 5 events. Pure: the card, its loader (home-data.ts) and the
+ * The Team Agenda card on Home (design_handoff_home, section 4; one Today
+ * since 15 December 2026). Pure: the card, its loader (home-data.ts) and the
  * design check build it from the Agenda's own items, so Home and /agenda agree.
  *
- *   Out today   approved time off covering today, working days only (as the
- *               Agenda draws it), with its type
- *   Today       today's all-day items ("Today, birthday"), then the timed ones
- *               not over yet ("Today, 30 min")
- *   Coming up   the days after, in date order, until there are 5
+ *   Today       who is out (approved time off covering today, working days
+ *               only, as the Agenda draws it, with its type), then today's
+ *               all-day items ("Today, birthday"), then the timed ones not
+ *               over yet ("Today, 30 min")
+ *   Coming up   the days after, in date order, until there are 5 events
  *
  * Shown as events: company and team events, schedule changes (owner, 10
  * December 2026), milestones, birthdays, work anniversaries and the company
- * holidays. Other countries' national
- * holidays stay on /agenda: they would crowd five rows.
+ * holidays. Other countries' national holidays stay on /agenda (and the
+ * viewer's own country's are in My agenda): they would crowd five rows.
+ * Time off shows in Today only, never in Coming up.
+ *
+ * The viewer's own things (their time off, their schedule changes, the events
+ * they organise or are a guest of) are left out: My agenda in the banner shows
+ * them (owner, 15 December 2026).
  */
 
 import { addDays } from '@/lib/timeclock/periods'
-import { WD, dow, hourLabel, look, type AgendaItem, type Look } from './model'
+import { WD, dow, hourLabel, isMine, kindSub, look, tileLook, type AgendaItem, type Look } from './model'
 
-export interface HomeOut { id: string; personId: string; name: string; avatarUrl: string | null; reason: string; until: string }
+export interface HomeOut {
+  id: string; personId: string; name: string; avatarUrl: string | null; reason: string; until: string
+  /** The PTO tile beside the photo. */
+  look: Look
+}
 export interface HomeEvent {
   id: string
   /** Its first day, so a click opens the Agenda on it (owner, 9 November 2026). */
@@ -35,7 +44,12 @@ export interface HomeEvent {
   /** The Agenda's icon for its kind (owner, 29 October 2026: the same tile as the Agenda's List view). */
   look: Look
 }
-export interface HomeAgenda { out: HomeOut[]; events: HomeEvent[] }
+export interface HomeAgenda {
+  /** Today, YYYY-MM-DD in the viewer's zone: the Today title ("Today · Tue 15"). */
+  day: string
+  out: HomeOut[]
+  events: HomeEvent[]
+}
 
 export const HOME_EVENTS = 5
 
@@ -60,26 +74,14 @@ function titleOf(x: AgendaItem): string {
   return x.title ?? ''
 }
 
-/** "Work anniversary", "Birthday", "Company holiday", "10:00 AM, everyone". */
-function kindSub(x: AgendaItem): string {
-  if (x.k === 'anni') return 'Work anniversary'
-  if (x.k === 'bday') return 'Birthday'
-  if (x.k === 'hol') return 'Company holiday'
-  if (x.k === 'ms') return x.client ? `Milestone, ${x.client}` : 'Milestone'
-  if (x.k === 'chg') {
-    const days = x.a === x.b ? '' : addDays(x.a, 6) >= x.b ? `${WD[dow(x.a)]} to ${WD[dow(x.b)]}, ` : `${MON[Number(x.a.slice(5, 7)) - 1]} ${Number(x.a.slice(8))} to ${MON[Number(x.b.slice(5, 7)) - 1]} ${Number(x.b.slice(8))}, `
-    return `${x.s != null ? `${hourLabel(x.s)}, ` : days}schedule change`.replace(/^s/, 'S')
-  }
-  const teams = !x.teams || x.teams === 'Everyone' ? 'everyone' : x.teams
-  return `${x.s != null ? hourLabel(x.s) : 'All day'}, ${teams}`
-}
-
 /**
  * @param now      the hour now in the viewer's zone (10.75 is 10:45 AM): a timed event
  *                 today shows until it ends
  * @param avatarOf the person's photo, from the Directory
+ * @param meId     the viewer: their own things are left out (they are in My agenda)
  */
-export function homeAgenda(items: readonly AgendaItem[], today: string, now: number, avatarOf: (personId: string) => string | null = () => null): HomeAgenda {
+export function homeAgenda(all: readonly AgendaItem[], today: string, now: number, avatarOf: (personId: string) => string | null = () => null, meId: string | null = null): HomeAgenda {
+  const items = all.filter(x => !isMine(x, meId))
   // One row a person, even when two approved requests overlap: the one that runs longer.
   const outBy = new Map<string, AgendaItem>()
   if (!isWeekend(today)) {
@@ -94,7 +96,7 @@ export function homeAgenda(items: readonly AgendaItem[], today: string, now: num
     .map(x => ({
       id: x.id, personId: x.who!.id, name: x.who!.name, avatarUrl: avatarOf(x.who!.id),
       // The type, as the Agenda shows it to everyone (data.ts); Unavailable when it has none.
-      reason: x.type || 'Unavailable', until: untilLabel(x.b, today),
+      reason: x.type || 'Unavailable', until: untilLabel(x.b, today), look: tileLook(x),
     }))
 
   const byTime = (p: AgendaItem, q: AgendaItem) => ((p.s ?? -1) - (q.s ?? -1)) || (ORDER[p.k]! - ORDER[q.k]!)
@@ -113,5 +115,5 @@ export function homeAgenda(items: readonly AgendaItem[], today: string, now: num
     ...later.map((x): HomeEvent => ({ id: x.id, day: x.a, section: 'later', top: WD[dow(x.a)], big: String(Number(x.a.slice(8))), time: false, title: titleOf(x), sub: kindSub(x), look: look(x) })),
   ].slice(0, HOME_EVENTS)
 
-  return { out, events }
+  return { day: today, out, events }
 }

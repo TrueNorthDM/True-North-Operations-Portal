@@ -26,7 +26,7 @@ export interface HomeFacts {
 export const HOME_CARDS: readonly { key: HomeCardKey; label: string; hint: string; shows: (f: HomeFacts) => boolean }[] = [
   { key: 'needs', label: 'Needs you', hint: 'What needs you today, your My Work tasks and your requests. Approvals still count on the rail when it is off.', shows: () => true },
   { key: 'pay', label: 'Pay period', hint: 'Your current timesheet period and when it closes.', shows: f => f.hasClock },
-  { key: 'agenda', label: 'Agenda', hint: 'Today and the days ahead from the company calendar.', shows: () => true },
+  { key: 'agenda', label: 'Team Agenda', hint: 'Who is out today, and what is on for the team today and in the days ahead.', shows: () => true },
   { key: 'goals', label: 'My goals', hint: 'The goals your annual review agreed, once there are some.', shows: () => true },
   { key: 'i7', label: 'i7 budget', hint: 'How much of the i7 budget is used this month.', shows: f => f.seesI7 },
   { key: 'publishing', label: 'Publishing goals', hint: 'The publishing goals of the weeks around this one.', shows: f => f.seesPublishing },

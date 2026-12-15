@@ -25,6 +25,7 @@ import { BTN, BTN_ICON } from '@/lib/ui/buttons'
 import { CallIcon } from '@/components/ui/MeetIcon'
 import { isZoomLink } from '@/lib/agenda/zoom-oauth'
 import { DetailFoot, DetailTop } from './EventDetail'
+import { AGENDA_ROW, DayFigure, KindTile, RowText } from './AgendaRow'
 import { ScopeChoice } from './ScopeChoice'
 import type { Scope } from '@/lib/agenda/recurrence'
 import type { WorkingHours } from '@/lib/agenda/working-hours'
@@ -570,13 +571,12 @@ function MiniMonth({ anchor, today, onPick }: { anchor: string; today: string; o
  */
 function ComingUp({ items, today, onOpen }: { items: AgendaItem[]; today: string; onOpen: (id: string) => void }) {
   const groups = comingUp(items, today)
+  // Home's row (owner, 15 December 2026): the day, the kind's tile, the name and a line under it.
   const row = (it: (typeof groups)[number]['items'][number]) => (
-    <button key={it.id} type="button" onClick={() => onOpen(it.id)} className="w-full flex items-center gap-2.5 border-0 bg-transparent py-[7px] px-0 cursor-pointer text-left leading-[normal]">
-      {it.yrs ? <Anni yrs={it.yrs} size={22} compact />
-        : it.d ? <span className="w-[22px] h-[22px] rounded-[6px] flex items-center justify-center flex-none" style={{ background: it.bg, color: it.fg }}><Icon d={it.d} size={12} width={2.4} /></span>
-        : <span className="w-[22px] h-[22px] flex items-center justify-center flex-none"><span className="w-2 h-2 rounded-full" style={{ background: it.c }} /></span>}
-      <span className="flex-1 min-w-0 text-[13px] text-tn-ink font-semibold overflow-hidden text-ellipsis whitespace-nowrap">{it.label}</span>
-      <span className="text-[11.5px] text-muted whitespace-nowrap">{it.when}</span>
+    <button key={it.id} type="button" onClick={() => onOpen(it.id)} className={`${AGENDA_ROW} w-full border-0 bg-transparent cursor-pointer transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-tn-teal`}>
+      <DayFigure top={it.top} big={it.big} />
+      <KindTile look={it.look} />
+      <RowText title={it.label} sub={it.sub} />
     </button>
   )
   return (

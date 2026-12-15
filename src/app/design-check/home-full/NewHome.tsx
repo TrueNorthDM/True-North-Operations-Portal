@@ -34,7 +34,7 @@ export function NewHome({ choice }: { choice: HomeChoice }) {
   const rank = { super: 4, admin: 3, lead: 2, emp: 1, con: 1, fin: 1 }[level]
   return (
     <HomeLayout
-      banner={<DayBanner firstName={L.first} zone="America/New_York" summary={summaryLine(dayCounts(needs))} serverNow={NOW} hasClock sample={clockOf(level)} />}
+      banner={<DayBanner firstName={L.first} zone="America/New_York" summary={summaryLine(dayCounts(needs))} serverNow={NOW} sample={clockOf(level)} />}
       needs={<NeedsYouPreview data={needs} fail={false} />}
       pay={<PayPeriodCard data={{ ok: true, view: payOf(level, pay).view }} />}
       right={

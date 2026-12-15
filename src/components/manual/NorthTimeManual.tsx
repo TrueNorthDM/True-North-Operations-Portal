@@ -59,13 +59,13 @@ function Cards({ items, cols = 2 }: { items: readonly Block[]; cols?: 2 | 3 }) {
 // ── Home ────────────────────────────────────────────────────────────────────
 
 const HOME: Block[] = [
-  { t: 'Your day', d: 'The banner across the top greets you and says how many things need you today. It holds your clock: **On the clock** or **Off the clock**, today’s hours, the job you are on, **Switch**, and **Clock in** or **Clock out**. It is the same clock as the button in the top bar.' },
+  { t: 'Your day', d: 'The banner across the top greets you and says how many things need you today. On the right, **My agenda**: only your own things today, in time order (your meetings and events, your schedule changes, your time off and the holidays), then **Next**, your next few things after today. What is over fades; the next one says when it starts (**in 27 min**). The track along the bottom is your working day, with today’s clock-ins. To clock in, switch or clock out, use the clock button in the top bar.' },
   { t: 'Needs you · My Work · Requests', d: 'One card with three tabs and their counts. **Needs you**: what waits for your decision or your action, only what you can act on (a contractor also sees **Send your invoice** until it is sent). **My Work**: your Monday items due in the next 7 days or late. **Requests**: what you asked for and where it is. A row’s button (**Decide**, **Open**) opens a side panel whose buttons do the same as the page behind them.' },
   { t: 'To pay', d: 'For Super Admins and Finance: **Invoices to pay**, **Reimbursements to pay** and **Advances to pay**, pinned at the top of Needs you, with how many, the total, and red while one is past due. **Open Invoices** and **Open Reimbursements** go to the lists where Finance pays them.' },
   { t: 'Pay period', d: 'Your current pay period: days worked, PTO, holidays (employees only) and sick days, the hours expected so far and your pace. It is also your timesheet reminder: amber on the day your period closes, red every day after until you send it. **Review and send** opens Time entries with Submit open. It never shows money.' },
-  { t: 'Agenda', d: 'Who is **Out today**, what is on **Today**, and what is **Coming up** in the next month.' },
+  { t: 'Team Agenda', d: '**Today**: who is out first, then the day’s all-day items, then the timed ones. Then what is **Coming up** in the next month. Your own things are in My agenda, not here.' },
   { t: 'i7 Budget and Publishing goals', d: 'For people with the i7 report: the **Balance left** this month, with **Open report**. For Team Leaders and above: Publishing goals over the **Last 5 weeks**, every board against its targets.' },
-  { t: 'Your choice of cards', d: 'Each person chooses which cards Home shows: Settings, **Home and start**, a **Show ... on Home** switch for each of Needs you, Pay period, Agenda, My goals, i7 budget and Publishing goals (only the ones you can have). The day banner with the clock and the annual review card always show.' },
+  { t: 'Your choice of cards', d: 'Each person chooses which cards Home shows: Settings, **Home and start**, a **Show ... on Home** switch for each of Needs you, Pay period, Team Agenda, My goals, i7 budget and Publishing goals (only the ones you can have). The day banner with My agenda and the annual review card always show.' },
 ]
 
 export function HomeSection() {
@@ -434,7 +434,7 @@ export function TransitionSection() {
 // ── Where do I find... ──────────────────────────────────────────────────────
 
 const WHERE: { what: string; where: string }[] = [
-  { what: 'Clock in, switch, clock out', where: 'The clock button in the top bar, or the banner on Home' },
+  { what: 'Clock in, switch, clock out', where: 'The clock button in the top bar' },
   { what: 'My hours', where: 'North Time, **Time entries**' },
   { what: 'Fix missing time', where: 'Time entries, **Add time**, with a reason' },
   { what: 'Which job to use', where: 'North Time, **Which job?**' },

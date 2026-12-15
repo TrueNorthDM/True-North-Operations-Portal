@@ -1,5 +1,5 @@
 // Design check: Home's right column (design_handoff_home, sections 4 and 5),
-// the Agenda card and the compact i7 Budget at the column's 320px, on the
+// the Team Agenda card and the compact i7 Budget at the column's 320px, on the
 // prototype's sample (Monday, October 26, 2026, 10:46 AM). /design-check/home-right
 
 import { HomeAgendaCard } from '@/components/home/HomeAgendaCard'
@@ -24,7 +24,7 @@ export default function HomeRightDesignCheck() {
         <div className="w-[320px] flex flex-col gap-5">
           <Label>Photos, nobody out, no events</Label>
           <HomeAgendaCard agenda={homeAgenda(ITEMS, TODAY, 10 + 46 / 60, id => (id === 'hm' ? '/logos/true-north.png' : null))} />
-          <HomeAgendaCard agenda={{ out: [], events: [] }} />
+          <HomeAgendaCard agenda={{ day: TODAY, out: [], events: [] }} />
         </div>
         <div className="w-[320px] flex flex-col gap-5">
           <Label>States</Label>

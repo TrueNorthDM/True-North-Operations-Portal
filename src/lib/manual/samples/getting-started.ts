@@ -10,6 +10,7 @@ import { buildRail, type ResolvedEntry } from '@/lib/access/nav'
 import { canAs, rulesWithTools } from '@/lib/access/simulate'
 import type { AgendaItem } from '@/lib/agenda/model'
 import { homeAgenda, type HomeAgenda } from '@/lib/agenda/home'
+import { myAgenda, type MyAgenda } from '@/lib/agenda/my-agenda'
 import type { PublishingBoardWeeks, PublishingWeek } from '@/lib/boards/publishing-weeks'
 import { pageRights } from '@/lib/directory/page-rights'
 import type { PersonPageData } from '@/lib/directory/person-page-data'
@@ -120,10 +121,19 @@ const AGENDA_ITEMS: AgendaItem[] = [
   { id: 'ev:3', k: 'event', a: '2026-11-12', b: '2026-11-12', s: 11, e: 12, title: 'All-hands', teams: 'Everyone' },
   { id: 'anni:1', k: 'anni', a: '2026-11-17', b: '2026-11-17', who: who('sp', 'Sam Patel', '#F4C24A'), yrs: 3 },
   { id: 'hol:1', k: 'hol', a: '2026-11-26', b: '2026-11-26', title: 'Thanksgiving', country: 'US' },
+  { id: 'hol:2', k: 'hol', a: '2026-11-11', b: '2026-11-11', title: 'Veterans Day', country: 'US' },
+  // Jordan's own: in My agenda, never in the Team Agenda.
+  { id: 'ev:4', k: 'event', a: TODAY, b: TODAY, s: 9, e: 9.5, title: '1:1 with Chris Taylor', place: 'Google Meet', evType: 'meeting', mine: true },
+  { id: 'ev:5', k: 'event', a: TODAY, b: TODAY, s: 10.75, e: 11.5, title: 'Sample Client kickoff', teams: '4 guests', evType: 'meeting', mine: true },
+  { id: 'ev:6', k: 'event', a: '2026-11-13', b: '2026-11-13', s: 14, e: 15, title: 'Design review', teams: '3 guests', evType: 'meeting', mine: true },
 ]
+const JORDAN = 'jl'
 
-/** The Agenda card: who is out, today, and what is coming up. 10:20 AM. */
-export const homeAgendaSample = (): HomeAgenda => homeAgenda(AGENDA_ITEMS, TODAY, 10 + 20 / 60)
+/** The Team Agenda card: today (who is out first), then what is coming up; Jordan's own things left out. 10:20 AM. */
+export const homeAgendaSample = (): HomeAgenda => homeAgenda(AGENDA_ITEMS, TODAY, 10 + 20 / 60, () => null, JORDAN)
+
+/** My agenda in the banner: Jordan's own meetings today and next, and the company holidays (Jordan lives in the US). */
+export const myAgendaSample = (): MyAgenda => myAgenda(AGENDA_ITEMS, TODAY, JORDAN, 'US')
 
 /** The i7 budget card: invented figures. */
 export const I7_SAMPLE: I7Carryover = { opening: 540.25, monthBudget: 40000, monthUsed: 12480.5, totalAvailable: 40540.25, totalLeft: 28059.75, openingFrom: '2025-01', openingComplete: true }

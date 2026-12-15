@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { agendaFrame } from '@/app/design-check/clocky-part2/agenda-sample'
-import { ALL_TEAMS, lanesOf, answerCounts, answerOf, countsLabel, durationLabel, otherZonesLabel, KINDS, backOn, cardOf, comingUp, dayKinds, filterItems, weekNumber, linkIn, listDays, monthCells, miniMonth, nowLine, offHours, rangeTitle, stepAnchor, thisWeek, weekModel, WEEK_ROW, type AgendaItem } from './model'
+import { ALL_TEAMS, lanesOf, answerCounts, answerOf, countsLabel, durationLabel, otherZonesLabel, KIND, KINDS, backOn, cardOf, comingUp, dayKinds, filterItems, weekNumber, linkIn, listDays, monthCells, miniMonth, nowLine, offHours, rangeTitle, stepAnchor, thisWeek, weekModel, WEEK_ROW, type AgendaItem } from './model'
 import { daysOf } from '@/lib/integrations/google-calendar'
 
 // Agenda.dc.html's own sample, seen on Tue, Nov 3, 2026.
@@ -78,10 +78,22 @@ describe('8C list and Coming up', () => {
     expect(days.find(d => d.day === '2026-11-09')!.rows.find(r => r.label.startsWith('Justus'))!.sub).toBe('Anniversary')
     expect(days.find(d => d.day === '2026-11-06')!.rows[0].sub).toBe('Vacation · Fri, Nov 6')
   })
-  it('lists who is out, celebrations and events', () => {
+  it('lists who is out, celebrations, events and holidays', () => {
     const g = comingUp(items, TODAY)
-    expect(g.map(x => x.title)).toEqual(['Who is out', 'Events and milestones', 'Birthdays and anniversaries'])
+    // Holidays joined Coming up with Home's rows (owner, 15 December 2026).
+    expect(g.map(x => x.title)).toEqual(['Who is out', 'Events and milestones', 'Holidays', 'Birthdays and anniversaries'])
     expect(g[0].items.map(i => `${i.label} ${i.when}`)).toEqual(['Dave Sharpe Nov 6', 'Tina Gennette Nov 9 to Tue, Nov 10'])
+  })
+  it('draws each row as Home does: the day, the kind\'s tile, a line under the name (owner, 15 December 2026)', () => {
+    const g = comingUp(items, TODAY)
+    expect(g[0].items.map(i => [i.top, i.big, i.sub])).toEqual([['Fri', '6', 'Vacation, one day'], ['Mon', '9', 'Vacation, Mon to Tue']])
+    expect(g[0].items[0].look.d).toBe(KIND.pto.d)
+    const ongoing = comingUp([{ id: 'p', k: 'pto', a: '2026-11-02', b: '2026-11-04', who: { id: 'x', name: 'Kim Abbott', teamId: null, teamName: null, color: '#999' } }], TODAY)
+    expect(ongoing[0].items.map(i => [i.top, i.big, i.sub])).toEqual([['Tue', '3', 'Tue to Wed']])
+    const today = comingUp([{ id: 'p', k: 'pto', a: TODAY, b: TODAY, who: { id: 'x', name: 'Kim Abbott', teamId: null, teamName: null, color: '#999' } }], TODAY)
+    expect(today[0].items[0].sub).toBe('Today only')
+    const hol = comingUp([{ id: 'h', k: 'hol', a: '2026-11-11', b: '2026-11-11', title: 'Veterans Day', country: 'US' }], TODAY)
+    expect(hol[0].items[0]).toMatchObject({ sub: 'Company holiday', look: { flag: '🇺🇸' } })
   })
   it('names the range on screen', () => {
     expect(rangeTitle('month', TODAY)).toBe('November 2026')

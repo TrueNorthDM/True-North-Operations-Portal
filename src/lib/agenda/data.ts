@@ -130,6 +130,9 @@ export async function loadAgendaItems(v: AgendaViewer, from: string, to: string,
     items.push({
       id: occ ? `ev:${e.id}:${occ}` : `ev:${e.id}`, k: change ? 'chg' : e.kind === 'milestone' ? 'ms' : 'event', a, b, s, e: en, title: e.title,
       ...(change ? { change, ...(e.created_by ? { who: whoOf(dir, e.created_by) } : {}) } : {}),
+      // The viewer's own event (Home's My agenda, 15 December 2026): one they organise, or were invited to by name
+      // (an invitation that came with a team or with everyone keeps it a team or company event).
+      ...(!change && isNew && (e.created_by === v.id || gs.some(g => g.person_id === v.id && g.via === 'guest')) ? { mine: true } : {}),
       place: isNew && e.how === 'online' ? (isZoomLink(e.meet_link) ? 'Zoom' : 'Google Meet') : e.place, link: e.meet_link || linkIn(e.place),
       teams: isNew && e.audience === 'guests' ? `${gs.length} guest${gs.length === 1 ? '' : 's'}` : audience.length ? audience.map(t => dir.teams.get(t)?.name).filter(Boolean).join(', ') : 'Everyone',
       ...(isNew && e.type ? { evType: e.type as EventType } : {}),

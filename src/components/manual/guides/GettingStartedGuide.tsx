@@ -70,14 +70,16 @@ export function HomeGuide() {
       </GuideHeader>
 
       <Step n={1} title="Take in the whole page" picture={<Picture caption="Home, as a Team Leader sees it." height={760}><HomePicture /></Picture>}>
-        <p className="m-0">A navy banner across the top, then the cards. On the left, <strong>Needs you</strong>. On the right, the <strong>Agenda</strong> and, if you have the i7 report, the <strong>i7 Budget</strong>. Across the bottom, for Team Leaders and up, <strong>Publishing goals</strong>.</p>
+        <p className="m-0">A navy banner across the top, then the cards. On the left, <strong>Needs you</strong>. On the right, the <strong>Team Agenda</strong> and, if you have the i7 report, the <strong>i7 Budget</strong>. Across the bottom, for Team Leaders and up, <strong>Publishing goals</strong>.</p>
         <p className="m-0">Each card reads on its own. If one cannot be read, it says so in its own place, and the rest of Home still shows.</p>
-        <p className="m-0">You choose which cards show, in Settings, <strong>Home and start</strong> (see <Link href="/manual/guides/profile-and-settings" className={LINK}>Your profile &amp; settings</Link>). The day banner with the clock and the annual review card always show.</p>
+        <p className="m-0">You choose which cards show, in Settings, <strong>Home and start</strong> (see <Link href="/manual/guides/profile-and-settings" className={LINK}>Your profile &amp; settings</Link>). The day banner with My agenda and the annual review card always show.</p>
       </Step>
 
       <Step n={2} title="Read your day in the banner" picture={<Picture caption="The day banner."><DayBannerPicture /></Picture>}>
         <p className="m-0">The date, a greeting, and one line on how many things need you today and how many of them are late. The track along the bottom is your day, with the line moving with the time, in your own time zone.</p>
-        <p className="m-0">The clock part of North Time also lives in this banner, on the right, once North Time is open for you.</p>
+        <p className="m-0">On the right, <strong>My agenda</strong> shows only your own things today, in time order: the meetings and events you organise or were invited to, your schedule changes, your time off, and the holidays. What is over fades, and the next one says when it starts (<strong>in 27 min</strong>). Below, <strong>Next</strong> lists your next few things after today. A quiet day says <strong>Nothing on your agenda today</strong>. <strong>Open my Agenda</strong> takes you to the calendar.</p>
+        <p className="m-0">The holidays are the company (US) holidays and, if you live in another country, your own country&apos;s. A day that is a holiday in both shows once, with both flags; one in a single country says where it is not a holiday.</p>
+        <p className="m-0">To clock in, switch or clock out, use the clock button in the top bar, once North Time is open for you.</p>
       </Step>
 
       <Step n={3} title="Work through Needs you" picture={<Picture caption="Needs you, with a sync warning and an invitation."><NeedsYouPicture /></Picture>}>
@@ -90,8 +92,8 @@ export function HomeGuide() {
         <p className="m-0">Each row says when it is due, in red when it is late. Its button (<strong>Open</strong>, <strong>Decide</strong>, <strong>Resend</strong>...) opens a side panel with the details and the same buttons as the page behind it, so you can act without leaving Home. A row you finish there fades with <strong>Done</strong> and is gone the next time Home loads.</p>
       </Step>
 
-      <Step n={4} title="See who is out and what is coming" picture={<Picture caption="The Agenda and the i7 Budget cards."><HomeRightPicture /></Picture>}>
-        <p className="m-0">The <strong>Agenda</strong> card lists who is <strong>Out today</strong>, what is on <strong>Today</strong>, and what is <strong>Coming up</strong>: events, birthdays, anniversaries and holidays. <strong>Open Agenda</strong> takes you to the full calendar (see <Link href="/manual/guides/agenda" className={LINK}>Agenda</Link>).</p>
+      <Step n={4} title="See who is out and what is coming" picture={<Picture caption="The Team Agenda and the i7 Budget cards."><HomeRightPicture /></Picture>}>
+        <p className="m-0">The <strong>Team Agenda</strong> card starts with <strong>Today</strong>: who is out (with their photo, the kind of time off and until when), then the day&apos;s all-day items, then the timed ones. Then what is <strong>Coming up</strong>: events, schedule changes, birthdays, anniversaries and company holidays. Your own things are not here, they are in My agenda. <strong>Open Agenda</strong> takes you to the full calendar (see <Link href="/manual/guides/agenda" className={LINK}>Agenda</Link>).</p>
         <p className="m-0">The <strong>i7 Budget</strong> card shows the <strong>Balance left</strong> this month. Click it to open the i7 report. It shows only for people with the i7 report.</p>
       </Step>
 
@@ -109,10 +111,10 @@ const WHERE: { what: string; where: React.ReactNode }[] = [
   { what: 'My tasks for this week', where: <><b>My Work</b> on the rail, then <b>My Work</b>; or the My Work tab on Home</> },
   { what: 'The people on my teams', where: <><b>My Work</b>, <b>My Team</b>; or the avatar, <b>My Team</b></> },
   { what: 'Delivery, held time and lateness', where: <><b>My Work</b>, <b>Report</b> (Admins and up)</> },
-  { what: 'Who is out, events, birthdays, holidays', where: <><b>Agenda</b>, <b>Calendar</b>; or the Agenda card on Home</> },
+  { what: 'Who is out, events, birthdays, holidays', where: <><b>Agenda</b>, <b>Calendar</b>; or the Team Agenda card on Home</> },
   { what: 'Connect Google, my working hours, my booking link', where: <><b>Agenda</b>, <b>Settings</b></> },
   { what: 'Decisions waiting for me', where: <>Home, <b>Needs you</b>; or <b>Requests</b>, <b>Approvals</b></> },
-  { what: 'Clock in, switch, clock out', where: <>The clock button in the top bar, or the banner on Home, once North Time is open for you</> },
+  { what: 'Clock in, switch, clock out', where: <>The clock button in the top bar, once North Time is open for you</> },
   { what: 'My hours', where: <><b>North Time</b>, <b>Time entries</b></> },
   { what: 'Which job to use', where: <><b>North Time</b>, <b>Which job?</b></> },
   { what: 'Time off, reimbursements, extra hours', where: <><b>Requests</b>, then <b>Time off</b> (US employees), <b>Reimbursements</b> or <b>Extra hours</b></> },
@@ -192,7 +194,7 @@ export function ProfileSettingsGuide() {
       <Step n={5} title="Your time zone and start page" picture={<Picture caption="Settings, Time and region."><SettingsPicture only={['time']} /></Picture>}>
         <p className="m-0"><strong>Your time zone</strong> is shown here, read only: it comes from the address on your profile (New York time when the address cannot tell), and the bell and the summary follow it. To change it, change the address. Pick when the <strong>Daily summary</strong> arrives.</p>
         <p className="m-0">Under <strong>Home and start</strong>, <strong>After you sign in, open</strong> chooses the page you land on (Home or My Work).</p>
-        <p className="m-0">Below it, a <strong>Show ... on Home</strong> switch for each card you can have (Needs you, Pay period, Agenda, My goals, i7 budget, Publishing goals) chooses what Home shows you. The day banner with the clock and the annual review card always show.</p>
+        <p className="m-0">Below it, a <strong>Show ... on Home</strong> switch for each card you can have (Needs you, Pay period, Team Agenda, My goals, i7 budget, Publishing goals) chooses what Home shows you. The day banner with My agenda and the annual review card always show.</p>
       </Step>
 
       <Step n={6} title="Your privacy" picture={<Picture caption="Settings, Privacy."><SettingsPicture only={['privacy']} /></Picture>}>

@@ -143,6 +143,19 @@ export interface AgendaItem {
   detail?: EventDetail
   /** A Schedule change (kind 'chg'): what changes, and its details; `who` is its person. */
   change?: ScheduleChange
+  /** An event the viewer organises or was invited to by name (data.ts): it is theirs, so Home shows it in My agenda. */
+  mine?: boolean
+}
+
+/**
+ * The viewer's own: their time off, their schedule changes, and the events
+ * they organise or are a guest of. Home shows these in My agenda and leaves
+ * them out of the Team Agenda (owner, 15 December 2026).
+ */
+export function isMine(x: AgendaItem, meId: string | null | undefined): boolean {
+  if (!meId) return false
+  if (x.k === 'pto' || x.k === 'chg') return x.who?.id === meId
+  return x.k === 'event' && !!x.mine
 }
 
 /** Each kind's chip in the filters: its colour and the icon its cards carry (owner, 31 October 2026). */
@@ -324,6 +337,42 @@ export function look(x: AgendaItem): Look {
   if (x.k === 'event') return { bg: '#012358', fg: '#fff', d: AG_ICON.cal, c: '#012358', flag: '' }
   if (x.k === 'ms') return { bg: '#e6f6ee', fg: '#0d7a4f', d: AG_ICON.flag, c: '#1E9E6A', flag: '' }
   return { bg: '#f1f3f6', fg: '#5b6b82', d: '', c: '#a3aebb', flag: flagOf(x.country) }
+}
+
+/**
+ * The tile a row draws for an item, Home and Coming up alike (owner, 15
+ * December 2026): time off gets the PTO icon on its own colour instead of a
+ * team-coloured dot; everything else is its look().
+ */
+export function tileLook(x: AgendaItem): Look {
+  if (x.k === 'pto') return { bg: '#eef1fb', fg: '#3b4fa8', d: KIND.pto.d, c: x.who?.color ?? '#9CA3AF', flag: '' }
+  return look(x)
+}
+
+/** "Wed to Thu" within a week, "Dec 28 to Jan 4" past it, "one day" for a single day. */
+export function spanLabel(a: string, b: string): string {
+  if (a >= b) return 'one day'
+  if (addDays(a, 6) >= b) return `${WD[dow(a)]} to ${WD[dow(b)]}`
+  return `${MON[Number(a.slice(5, 7)) - 1]} ${Number(a.slice(8))} to ${MON[Number(b.slice(5, 7)) - 1]} ${Number(b.slice(8))}`
+}
+
+/**
+ * The line under a row's title on Home and in Coming up: "Work anniversary",
+ * "Birthday", "Company holiday", "Holiday in Brazil", "10:00 AM, everyone",
+ * "Tue to Thu, schedule change", "Milestone, Sample Client".
+ */
+export function kindSub(x: AgendaItem): string {
+  if (x.k === 'anni') return 'Work anniversary'
+  if (x.k === 'bday') return 'Birthday'
+  if (x.k === 'hol') return x.country && x.country !== 'US' ? `Holiday in ${countryName(x.country)}` : 'Company holiday'
+  if (x.k === 'ms') return x.client ? `Milestone, ${x.client}` : 'Milestone'
+  if (x.k === 'pto') return `${x.type || 'Time off'}, ${spanLabel(x.a, x.b)}`
+  if (x.k === 'chg') {
+    const days = x.a === x.b ? '' : `${spanLabel(x.a, x.b)}, `
+    return `${x.s != null ? `${hourLabel(x.s)}, ` : days}schedule change`.replace(/^s/, 'S')
+  }
+  const teams = !x.teams || x.teams === 'Everyone' ? 'everyone' : x.teams
+  return `${x.s != null ? hourLabel(x.s) : 'All day'}, ${teams}`
 }
 
 // The order of the kinds everywhere (owner, 31 October 2026): what changes who
@@ -539,15 +588,30 @@ export function listDays(items: readonly AgendaItem[], start: string, today: str
 
 // ── Coming up (the side panel, next 14 days) ─────────────────────────────────
 
-export interface ComingGroup { title: string; items: { id: string; label: string; when: string; c: string; yrs?: number; d: string; bg: string; fg: string }[] }
+/**
+ * A Coming up row. Since 15 December 2026 it is drawn as Home's rows are: the
+ * day (`top` over `big`), the kind's tile (`look`), the name and `sub` under it.
+ * `when` and the colours stay for the places that still read them.
+ */
+export interface ComingRow { id: string; label: string; when: string; c: string; yrs?: number; d: string; bg: string; fg: string; day: string; top: string; big: string; sub: string; look: Look }
+export interface ComingGroup { title: string; items: ComingRow[] }
+
+/** A time off row's line in Coming up: "Vacation, today only", "Wed to Thu", "One day". */
+function outSub(x: AgendaItem, today: string): string {
+  const a = x.a < today ? today : x.a
+  const span = a >= x.b ? (a === today ? 'today only' : 'one day') : spanLabel(a, x.b)
+  const s = x.type ? `${x.type}, ${span}` : span
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
 
 export function comingUp(items: readonly AgendaItem[], today: string): ComingGroup[] {
   const until = addDays(today, 13), soon = items.filter(x => x.a <= until && x.b >= today)
   const grp = (title: string, ks: AgendaKind[]): ComingGroup => ({
     title,
-    items: soon.filter(x => ks.includes(x.k)).sort((p, q) => p.a.localeCompare(q.a)).map(x => {
-      const L = look(x)
+    items: soon.filter(x => ks.includes(x.k)).sort((p, q) => p.a.localeCompare(q.a)).map((x): ComingRow => {
+      const L = look(x), day = x.a < today ? today : x.a
       return {
+        day, top: WD[dow(day)], big: String(Number(day.slice(8))), sub: x.k === 'pto' ? outSub(x, today) : kindSub(x), look: tileLook(x),
         id: x.id, label: label(x).replace(', out', ''),
         // A schedule change within a week says its weekdays, so the name has room (mockup 6: "Mon to Wed").
         when: x.k === 'chg' && x.a !== x.b && addDays(x.a, 6) >= x.b ? `${WD[dow(x.a < today ? today : x.a)]} to ${WD[dow(x.b)]}` : x.k === 'pto' || (x.k === 'chg' && x.a !== x.b) ? drng(x.a < today ? today : x.a, x.b).replace(/^(\w+), /, '') : fday(x.a),
@@ -555,7 +619,7 @@ export function comingUp(items: readonly AgendaItem[], today: string): ComingGro
       }
     }),
   })
-  return [grp('Who is out', ['pto']), grp('Schedule changes', ['chg']), grp('Events and milestones', ['event', 'ms']), grp('Birthdays and anniversaries', ['bday', 'anni'])].filter(g => g.items.length)
+  return [grp('Who is out', ['pto']), grp('Schedule changes', ['chg']), grp('Events and milestones', ['event', 'ms']), grp('Holidays', ['hol']), grp('Birthdays and anniversaries', ['bday', 'anni'])].filter(g => g.items.length)
 }
 
 // ── 8D The card ───────────────────────────────────────────────────────────────

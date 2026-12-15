@@ -13,6 +13,7 @@ import { DayBanner } from '@/components/home/DayBanner'
 import { HomeLayout } from '@/components/home/HomeLayout'
 import { NeedsYouCard } from '@/components/home/NeedsYouCard'
 import { HomeAgendaCard } from '@/components/home/HomeAgendaCard'
+import { MyAgendaCard } from '@/components/home/MyAgendaCard'
 import { I7BudgetWidget } from '@/components/home/I7BudgetWidget'
 import { PublishingGoalsWidget } from '@/components/home/PublishingGoalsWidget'
 import type { Runner } from '@/components/home/needs-you-actions'
@@ -25,7 +26,7 @@ import { summaryLine } from '@/lib/home/day-banner'
 import { defaultRule } from '@/lib/notifications/catalogue'
 import {
   BELL, EMAIL, FIRST_NAME, I7_MONTH, I7_SAMPLE, NAME, NEEDS_YOU, NOW, PUBLISHING_SAMPLE, RAIL_COUNTS, SETTINGS_SAMPLE, ZONE,
-  homeAgendaSample, notificationTypesSample, profileSample, railSample,
+  homeAgendaSample, myAgendaSample, notificationTypesSample, profileSample, railSample,
 } from '@/lib/manual/samples/getting-started'
 
 const USER = { email: EMAIL, name: NAME, avatarUrl: null }
@@ -83,7 +84,8 @@ export function BellPicture() {
   )
 }
 
-const banner = <DayBanner firstName={FIRST_NAME} zone={ZONE} serverNow={NOW} hasClock={false} sample={null} summary={summaryLine(dayCounts(NEEDS_YOU))} />
+const banner = <DayBanner firstName={FIRST_NAME} zone={ZONE} serverNow={NOW} sample={null} summary={summaryLine(dayCounts(NEEDS_YOU))}
+  agenda={<MyAgendaCard data={myAgendaSample()} zone={ZONE} serverNow={NOW} frozen linked={false} />} />
 
 /** The whole of Home, in its own layout. */
 export function HomePicture() {

@@ -24,12 +24,13 @@ import { I7BudgetWidget } from '@/components/home/I7BudgetWidget'
 import { PublishingGoalsWidget } from '@/components/home/PublishingGoalsWidget'
 import { HomeAgendaCard } from '@/components/home/HomeAgendaCard'
 import { PayPeriodCard } from '@/components/home/PayPeriodCard'
-import { loadAccess, type Access } from '@/lib/access/resolve'
+import { loadAccess } from '@/lib/access/resolve'
 import { getCurrentPerson } from '@/lib/auth/session'
 import { loadPublishingWeeks } from '@/lib/boards/publishing-weeks'
 import { loadI7Carryover } from '@/lib/tsheets/report-data'
 import { currentYearMonth } from '@/lib/tsheets/report'
-import { loadHomeAgenda } from '@/lib/agenda/home-data'
+import { loadHomeAgendas, type HomeAgendas } from '@/lib/agenda/home-data'
+import { MyAgendaCard } from '@/components/home/MyAgendaCard'
 import { agendaViewer } from '@/lib/agenda/data'
 import { loadHomePayPeriod } from '@/lib/timeclock/home-pay-period'
 import { perfRun } from '@/lib/perf'
@@ -55,7 +56,7 @@ export default async function HomePage() {
   const viewer = await agendaViewer(access).catch(() => null)
   const zone = viewer?.zone ?? 'America/New_York'
   const first = me?.full_name?.trim().split(/\s+/)[0] ?? null
-  // No clock card nor pay period while North Time is closed (migration 132).
+  // No pay period while North Time is closed (migration 132).
   const hasClock = access.can('clocky-hours') && await northTimeOpen()
   const seesI7 = access.canTool('i7-budget')
   const seesPublishing = access.level === 'super_admin' || access.level === 'admin' || access.level === 'team_leader'
@@ -63,6 +64,9 @@ export default async function HomePage() {
   // The cards the person turned off: the same gates, then their own choice.
   const hidden = await loadHiddenColumns(createAdminClient(), me?.id).catch(() => ({}))
   const shows = (key: HomeCardKey) => showsCard(key, { hasClock, seesI7, seesPublishing }, hidden)
+  // The Agenda is read once: My agenda in the banner and the Team Agenda card share it (owner, 15 December 2026).
+  // A login linked to nobody has neither; a viewer that could not be read says so in both.
+  const agendaP: Promise<HomeAgendas | 'unavailable' | null> = viewer ? loadHomeAgendas(viewer) : Promise.resolve(access.personId ? 'unavailable' : null)
   // Needs you is read once: the card draws it, the banner's line counts it.
   const needsP = loadNeedsYou()
   // The review card is read once and drawn twice: under the banner on a phone, atop the right column on a wide screen (C1).
@@ -75,7 +79,7 @@ export default async function HomePage() {
           firstName={first}
           zone={zone}
           serverNow={new Date().toISOString()}
-          hasClock={hasClock}
+          agenda={<Suspense fallback={<MineSkeleton />}><Mine data={agendaP} zone={zone} /></Suspense>}
           summary={<Suspense fallback={null}><Summary data={needsP} /></Suspense>}
         />
       }
@@ -85,7 +89,7 @@ export default async function HomePage() {
       right={
         <>
           {cardP && <div className="hidden lg:contents"><Suspense fallback={null}><Review data={cardP} /></Suspense></div>}
-          {shows('agenda') && <Suspense fallback={<Skeleton h={560} label="Agenda" />}><Agenda access={access} /></Suspense>}
+          {shows('agenda') && <Suspense fallback={<Skeleton h={560} label="Agenda" />}><Agenda data={agendaP} /></Suspense>}
           {me && shows('goals') && <Suspense fallback={null}><Goals personId={me.id} /></Suspense>}
           {shows('i7') && <Suspense fallback={<Skeleton h={190} label="i7 Budget" />}><I7 personId={access.personId} /></Suspense>}
         </>
@@ -145,9 +149,20 @@ async function Goals({ personId }: { personId: string }) {
   return v && v.goals.length ? <MyGoalsCard v={v} /> : null
 }
 
-async function Agenda({ access }: { access: Access }) {
-  const agenda = await loadHomeAgenda(access)
-  return agenda ? <HomeAgendaCard agenda={agenda} /> : null
+async function Agenda({ data }: { data: Promise<HomeAgendas | 'unavailable' | null> }) {
+  const agenda = await data
+  return agenda ? <HomeAgendaCard agenda={agenda === 'unavailable' ? agenda : agenda.team} /> : null
+}
+
+/** My agenda, the right of the banner: the viewer's own things today and next. */
+async function Mine({ data, zone }: { data: Promise<HomeAgendas | 'unavailable' | null>; zone: string }) {
+  const agenda = await data
+  return agenda ? <MyAgendaCard data={agenda === 'unavailable' ? agenda : agenda.mine} zone={zone} serverNow={new Date().toISOString()} /> : null
+}
+
+/** My agenda's place while it reads, on the navy banner. */
+function MineSkeleton() {
+  return <div aria-busy="true" aria-label="My agenda, loading" className="flex-none w-full sm:w-[380px] h-[240px] rounded-2xl border border-[#ffffff]/16 bg-[#ffffff]/[.07] animate-pulse" />
 }
 
 async function I7({ personId }: { personId: string | null }) {

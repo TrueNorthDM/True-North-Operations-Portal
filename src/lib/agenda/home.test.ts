@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { homeAgenda, untilLabel } from './home'
-import { AG_ICON, type AgendaItem, type AgendaWho } from './model'
+import { AG_ICON, KIND, type AgendaItem, type AgendaWho } from './model'
 
 // The handoff's sample day: Monday, October 26, 2026, 10:46 AM.
 const TODAY = '2026-10-26'
@@ -110,5 +110,40 @@ describe('Schedule changes on Home (owner, 10 December 2026)', () => {
       ['later', 'Taylor Brooks: On Pacific time', 'Tue to Thu, schedule change'],
       ['later', 'Taylor Brooks: Out 2 to 5 PM', '2:00 PM, schedule change'],
     ])
+  })
+})
+
+describe('Team Agenda (owner, 15 December 2026)', () => {
+  const ME = 'me'
+  const mineChg: AgendaItem = { id: 'c:me', k: 'chg', a: TODAY, b: '2026-10-28', title: 'Arnaldo Oliveira: Traveling (working)', who: who(ME, 'Arnaldo Oliveira'), evType: 'schedule' }
+  const items: AgendaItem[] = [
+    ...SAMPLE,
+    pto(ME, 'Arnaldo Oliveira', TODAY, TODAY, 'Vacation'),
+    mineChg,
+    { ...ev('mine1', TODAY, 'My 1:1', 12, 12.5), mine: true },
+    { ...ev('mine2', '2026-10-27', 'My review', 9, 10), mine: true },
+  ]
+  const r = homeAgenda(items, TODAY, NOW, () => null, ME)
+  it('leaves out the viewer\'s own time off, schedule changes and events', () => {
+    expect(r.out.map(o => o.personId)).not.toContain(ME)
+    expect(r.events.map(e => e.id)).not.toContain('c:me')
+    expect(r.events.some(e => e.id.startsWith('mine'))).toBe(false)
+  })
+  it('keeps everyone else\'s, as before', () => {
+    expect(r).toEqual(homeAgenda(SAMPLE, TODAY, NOW))
+  })
+  it('without a viewer, nothing is left out', () => {
+    expect(homeAgenda(items, TODAY, NOW).events.map(e => e.id)).toContain('mine1')
+  })
+  it('names today for the Today title, and gives who is out the PTO tile', () => {
+    expect(r.day).toBe(TODAY)
+    expect(r.out[0].look.d).toBe(KIND.pto.d)
+  })
+  it('puts all-day items before timed ones in Today', () => {
+    const t = homeAgenda([ev('t', TODAY, 'Standup', 11, 11.5), { id: 'bday:s', k: 'bday', a: TODAY, b: TODAY, who: who('s', 'Saheed Fidimaye') }], TODAY, NOW)
+    expect(t.events.map(e => e.title)).toEqual(['Saheed Fidimaye', 'Standup'])
+  })
+  it('still never lists time off in Coming up', () => {
+    expect(r.events.filter(e => e.section === 'later').some(e => e.id.startsWith('pto:'))).toBe(false)
   })
 })

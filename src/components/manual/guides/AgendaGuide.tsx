@@ -14,7 +14,7 @@ export function AgendaGuide() {
       </GuideHeader>
 
       <Step n={1} title="Open the Agenda" picture={<Picture caption="The Agenda in Month view." height={640}><AgendaPicture view="month" /></Picture>}>
-        <p className="m-0">Click the calendar icon on the left rail, then <strong>Calendar</strong>. The month opens on today. Next to the calendar, <strong>Coming up</strong> lists the next 14 days.</p>
+        <p className="m-0">Click the calendar icon on the left rail, then <strong>Calendar</strong>. The month opens on today. Next to the calendar, <strong>Coming up</strong> lists the next 14 days, as Home does: the day, the kind&apos;s icon, the name and a line under it, grouped into who is out, schedule changes, events, holidays and celebrations.</p>
       </Step>
 
       <Step n={2} title="Pick how you see it" picture={<Picture caption="The same weeks in Week view." height={560}><AgendaPicture view="week" /></Picture>}>
