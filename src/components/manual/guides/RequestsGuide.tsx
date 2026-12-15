@@ -28,7 +28,7 @@ export function TimeOffGuide() {
       <Step n={2} title="Ask for days off" picture={<Picture caption="Request time off, three days of Vacation picked."><TimeOffPicture show="ask" /></Picture>}>
         <p className="m-0">Click <strong>Request time off</strong>. Pick the <strong>Type</strong>, then on the calendar click the first day and the last day (one click for a single day). Weekends and company holidays inside the range are not counted.</p>
         <p className="m-0">Under <strong>Each day</strong>, keep <strong>Full days</strong> or choose <strong>Hours a day</strong> for part of a day (by the quarter hour, from 15 minutes to 8 hours). Add a <strong>Note (optional)</strong> if there is something to know.</p>
-        <p className="m-0">On the right, <strong>Counted</strong> shows the working days and hours, and <strong>Who else is off</strong> shows who else is out on those days, your team first. On the calendar, a gold dot is a company holiday and a purple dot a day someone on your team is off. Click <strong>Send request</strong>.</p>
+        <p className="m-0">On the right, <strong>Counted</strong> shows the working days and hours, and <strong>Who else is off</strong> shows who else is out on those days, your team first. On the calendar, a gold dot is a company holiday and a purple dot a day someone on your team is off. Click <strong>Send request</strong>: a window lists each day you are asking for, the hours a day and the total, and warns you when the first and last day are more than a week apart. Click <strong>Yes, send it</strong>, or <strong>Change the days</strong> to go back.</p>
       </Step>
 
       <Step n={3} title="Who decides">

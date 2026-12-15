@@ -367,6 +367,9 @@ function AskForm({ data, initial, busy, onClose, onSend }: {
   const ok = !!f.type && !!f.a && days.length > 0 && !busy && (!needsNote || !!f.note.trim()) && !refusal
   const phone = usePhone()
   const send = () => onSend({ jobcodeId: f.type!, start: f.a!, end: end!, hoursPerDay: hpd, note: f.note.trim() || undefined })
+  // "Send request" first shows what is asked, day by day, to confirm (owner, 15 December 2026): a second click
+  // on the calendar sets the last day, and a request for one day once went out for five.
+  const [confirming, setConfirming] = useState(false)
 
   // The calendar: 36px days in the window, 44px on the phone (Requests.dc.html 7Ap).
   const calendar = (
@@ -424,11 +427,66 @@ function AskForm({ data, initial, busy, onClose, onSend }: {
     </div>
   )
 
+  // The confirmation (owner, 15 December 2026; mockup "Time Off Confirmation").
+  if (confirming && f.a && end) {
+    const spanDays = Math.round((Date.parse(`${end}T12:00:00Z`) - Date.parse(`${f.a}T12:00:00Z`)) / 86400000)
+    const weekend = (() => { let n = 0; for (let d = f.a; d <= end; d = add(d, 1)) { const w = dow(d); if (w === 0 || w === 6) n++ } return n })()
+    const notCounted = [skipped.length ? `${skipped.map(d => `${dayLabel(d)} (${hol[d]}, company holiday)`).join(', ')}` : '', weekend ? (weekend === 1 ? 'a weekend day' : 'the weekend') : ''].filter(Boolean).join(' and ')
+    const fact = (label: string, val: string) => (
+      <div className="flex flex-col gap-0.5 rounded-[12px] border border-[var(--panel-border)] bg-subtle px-3 py-2.5 min-w-0">
+        <span className="font-(family-name:--font-display) font-extrabold text-[10.5px] tracking-[.08em] uppercase text-muted">{label}</span>
+        <span className="font-(family-name:--font-display) font-black text-[18px] text-tn-ink tabular-nums lining-nums">{val}</span>
+      </div>
+    )
+    const body = (
+      <div className="flex flex-col gap-3.5">
+        <p className="m-0 text-[14.5px] text-tn-ink font-semibold leading-[1.5]">You are asking for <strong>{typeLabel}</strong> {/time off/i.test(typeLabel) ? '' : 'time off '}on <strong>{days.length} working day{days.length === 1 ? '' : 's'}</strong>, <strong>{formatDuration(seconds)}</strong> in all.</p>
+        <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-2.5">
+          {fact('Working days', String(days.length))}{fact('Hours a day', formatDuration(hpd * 3600))}{fact('Total', formatDuration(seconds))}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {days.map(d => <span key={d} className="rounded-full bg-[#eaf4f4] text-tn-teal px-[11px] py-1 text-[13px] font-bold tabular-nums lining-nums">{dayLabel(d)}</span>)}
+        </div>
+        {notCounted && <p className="m-0 text-[12.5px] text-muted">Not counted: {notCounted}.</p>}
+        {spanDays >= 7 && (
+          <div role="alert" className="flex gap-2 rounded-[10px] border border-[#f0e2a8] bg-[#fdf8e7] px-3 py-2.5 text-[13px] leading-[1.5] text-[#8a6d1a]">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="flex-none mt-px" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg>
+            <span>More than one week from the first to the last day. Check that the last day is right.</span>
+          </div>
+        )}
+        <p className="m-0 text-[12.5px] text-muted">{balanceLine}{data.decider ? ` ${data.decider} decides it.` : ''}</p>
+      </div>
+    )
+    const yes = <><Icon d="M22 2 11 13M22 2l-7 20-4-9-9-4z" size={14} color={BTN_ICON.navy} width={2.4} />Yes, send it</>
+    if (phone) return (
+      <PhoneSheet crumb="Requests · Time off" title="Confirm your time off" onBack={() => setConfirming(false)}
+        footer={<div className="flex flex-col gap-2 w-full">
+          <button type="button" disabled={busy} onClick={send} className="w-full h-[50px] flex items-center justify-center gap-[9px] border-0 rounded-[12px] bg-tn-primary text-[#ffffff] font-(family-name:--font-display) font-extrabold text-[15px] cursor-pointer disabled:opacity-45">{yes}</button>
+          <button type="button" onClick={() => setConfirming(false)} className={`${BTN_WHITE} w-full justify-center`}>Change the days</button>
+        </div>}>
+        {body}
+      </PhoneSheet>
+    )
+    return (
+      <Modal label="Confirm your time off" width={500} onClose={() => setConfirming(false)} gap={16}>
+        <div className="flex items-center justify-between gap-2.5">
+          <h2 className={`${MODAL_TITLE} whitespace-nowrap`}>Confirm your time off</h2>
+          <CloseButton onClick={() => setConfirming(false)} />
+        </div>
+        {body}
+        <div className="flex justify-end gap-2 flex-wrap">
+          <button type="button" onClick={() => setConfirming(false)} className={BTN_WHITE}>Change the days</button>
+          <button type="button" disabled={busy} onClick={send} className={BTN_NAVY}>{yes}</button>
+        </div>
+      </Modal>
+    )
+  }
+
   if (phone) {
     return (
       <PhoneSheet crumb="Requests · Time off" title="Request time off" onBack={onClose}
         footer={(
-          <button type="button" disabled={!ok} onClick={send} className="w-full h-[50px] flex items-center justify-center gap-[9px] border-0 rounded-[12px] bg-tn-primary text-[#ffffff] font-(family-name:--font-display) font-extrabold text-[15px] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed">
+          <button type="button" disabled={!ok} onClick={() => setConfirming(true)} className="w-full h-[50px] flex items-center justify-center gap-[9px] border-0 rounded-[12px] bg-tn-primary text-[#ffffff] font-(family-name:--font-display) font-extrabold text-[15px] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed">
             <Icon d="M22 2 11 13M22 2l-7 20-4-9-9-4z" size={15} color={BTN_ICON.navy} width={2.4} />Send request
           </button>
         )}>
@@ -517,7 +575,7 @@ function AskForm({ data, initial, busy, onClose, onSend }: {
       </div>
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onClose} className={BTN_WHITE}>Cancel</button>
-        <button type="button" disabled={!ok} onClick={send} className={BTN_NAVY}>
+        <button type="button" disabled={!ok} onClick={() => setConfirming(true)} className={BTN_NAVY}>
           <Icon d="M22 2 11 13M22 2l-7 20-4-9-9-4z" size={14} color={BTN_ICON.navy} width={2.4} />Send request
         </button>
       </div>
