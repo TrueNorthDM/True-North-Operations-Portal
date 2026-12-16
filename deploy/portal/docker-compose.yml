@@ -35,7 +35,9 @@ services:
       driver: json-file
       options: { max-size: 10m, max-file: "3" }
     networks:
-      - default
+      # The portal's own network: its project's default before the switch, and the
+      # one both colours and the switch share after it (deploy/switch/README.md).
+      - portal
       # Supabase's network, so its sign-in service can fetch the email
       # templates straight from here (http://tnportal-portal:3000/email-templates;
       # staging: http://tnportal-staging:3000 on supabase-staging_default).
@@ -43,6 +45,9 @@ services:
       - supabase
 
 networks:
+  portal:
+    external: true
+    name: ${PORTAL_NETWORK:-tnportal_default}
   supabase:
     external: true
     name: ${SUPABASE_NETWORK:-supabase_default}

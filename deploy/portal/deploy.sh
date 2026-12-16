@@ -11,16 +11,23 @@
 # 2. Builds a new image tagged with the commit, at low priority so the websites
 #    on this server keep their share of the CPU. Each environment has its own
 #    build: the browser code carries that environment's addresses.
-# 3. Swaps the running container for the new one and waits for it to answer.
-#    If it does not, the previous image is started again.
+# 3. Starts it. Two ways:
+#    - with the switch (/opt/tnportal/switch/<env>.color exists; deploy/switch/README.md,
+#      owner, 15 December 2026): the new build starts beside the running one, in the
+#      other colour; once it answers, the switch sends the traffic to it (nginx reload,
+#      nothing in flight is dropped), and a minute later the old colour stops. Nobody
+#      sees the portal go away. If the new build does not answer, the old one keeps
+#      serving and the new one is stopped.
+#    - without it (before the switch is set up): the container is recreated in place,
+#      and the previous image is started again if the new one does not answer.
 set -euo pipefail
 
 APP=/opt/tnportal/app
 REF="${1:-main}"
 ENVIRONMENT="${2:-production}"
 case "$ENVIRONMENT" in
-  production) ENV_FILE=/opt/tnportal/portal.env;  PROJECT=tnportal;         CONTAINER=tnportal-portal;  IMAGE=tnportal/portal;         PORT=3000 ;;
-  staging)    ENV_FILE=/opt/tnportal/staging.env; PROJECT=tnportal-staging; CONTAINER=tnportal-staging; IMAGE=tnportal/portal-staging; PORT=3001 ;;
+  production) ENV_FILE=/opt/tnportal/portal.env;  PROJECT=tnportal;         CONTAINER=tnportal-portal;  IMAGE=tnportal/portal;         PORT=3000; NET=supabase_default ;;
+  staging)    ENV_FILE=/opt/tnportal/staging.env; PROJECT=tnportal-staging; CONTAINER=tnportal-staging; IMAGE=tnportal/portal-staging; PORT=3001; NET=supabase-staging_default ;;
   *) echo "Unknown environment: $ENVIRONMENT (production or staging)" >&2; exit 2 ;;
 esac
 cd "$APP"
@@ -30,23 +37,79 @@ git fetch --quiet origin
 [ "$REF" = main ] && TARGET=origin/main || TARGET="$REF"
 git checkout --quiet --detach "$(git rev-parse --verify "$TARGET^{commit}")"
 SHA="$(git rev-parse --short HEAD)"
+
+STATE=/opt/tnportal/switch/$ENVIRONMENT.color
+answers() { curl -fsS -o /dev/null --max-time 5 "http://127.0.0.1:$1/login"; }
+keep_images() {
+  # Keep the builds named (the running ones, the way back); drop older ones.
+  local keep="$*"
+  docker images "$IMAGE" --format '{{.Tag}}' | while read -r t; do
+    case " $keep " in *" $t "*) ;; *) docker rmi "$IMAGE:$t" >/dev/null 2>&1 || true ;; esac
+  done
+  docker image prune -f >/dev/null 2>&1 || true
+  # The build cache grows with every build (9.5 GB by 6 October 2026); keep 3 GB.
+  docker builder prune -f --keep-storage 3gb >/dev/null 2>&1 || true
+}
+
+if [ -f "$STATE" ]; then
+  # ── With the switch ──
+  OLD="$(cat "$STATE")"; [ "$OLD" = blue ] && NEW=green || NEW=blue
+  port_of() { [ "$1" = blue ] && echo $((PORT + 100)) || echo $((PORT + 200)); }
+  colour() { PORTAL_TAG="$2" PORTAL_CONTAINER="$CONTAINER-$1" HOST_PORT="$(port_of "$1")" PORTAL_NETWORK="${PROJECT}_net" \
+    docker compose -p "$PROJECT-$1" --env-file "$ENV_FILE" -f deploy/portal/docker-compose.yml "${@:3}"; }
+  OLD_TAG="$(docker inspect --format '{{.Config.Image}}' "$CONTAINER-$OLD" 2>/dev/null || true)"; OLD_TAG="${OLD_TAG##*:}"
+
+  echo "Building $SHA for $ENVIRONMENT ($NEW, beside $OLD)"
+  # Built under the colour's own settings, so the image is the one it runs.
+  PORTAL_TAG="$SHA" PORTAL_CONTAINER="$CONTAINER-$NEW" HOST_PORT="$(port_of "$NEW")" PORTAL_NETWORK="${PROJECT}_net" \
+    nice -n 10 docker compose -p "$PROJECT-$NEW" --env-file "$ENV_FILE" -f deploy/portal/docker-compose.yml build --pull
+  colour "$NEW" "$SHA" up -d --no-build --force-recreate
+
+  ok=0
+  for _ in $(seq 1 45); do if answers "$(port_of "$NEW")"; then ok=1; break; fi; sleep 2; done
+  if [ "$ok" != 1 ]; then
+    echo "The new build ($NEW) did not answer; $OLD keeps serving" >&2
+    colour "$NEW" "$SHA" stop >/dev/null 2>&1 || true
+    exit 1
+  fi
+
+  # Point the switch at the new colour and reload it (a check first, so a bad file never goes live).
+  CONF=/opt/tnportal/switch/$ENVIRONMENT.conf
+  sed "s/__UPSTREAM__/$CONTAINER-$NEW/" deploy/switch/nginx.conf.template > "$CONF.next"
+  cp "$CONF" "$CONF.before" 2>/dev/null || true
+  mv "$CONF.next" "$CONF"
+  if ! docker exec "tnportal-switch-$ENVIRONMENT" nginx -t >/dev/null 2>&1; then
+    echo "The switch refused the new setting; $OLD keeps serving" >&2
+    [ -f "$CONF.before" ] && cp "$CONF.before" "$CONF"
+    colour "$NEW" "$SHA" stop >/dev/null 2>&1 || true
+    exit 1
+  fi
+  docker exec "tnportal-switch-$ENVIRONMENT" nginx -s reload
+  echo "$NEW" > "$STATE"
+  sleep 2
+  answers "$PORT" || { echo "The switch does not answer after the reload; going back to $OLD" >&2
+    cp "$CONF.before" "$CONF"; docker exec "tnportal-switch-$ENVIRONMENT" nginx -s reload; echo "$OLD" > "$STATE"; exit 1; }
+  echo "Live on $ENVIRONMENT: $SHA"
+
+  # The old colour finishes what it was answering, then stops (kept, for a quick way back).
+  sleep 60
+  docker stop "$CONTAINER-$OLD" >/dev/null 2>&1 || true
+  keep_images "$SHA" "$OLD_TAG"
+  exit 0
+fi
+
+# ── Without the switch (until deploy/switch/setup.sh has run for this environment) ──
 PREV="$(docker inspect --format '{{.Config.Image}}' "$CONTAINER" 2>/dev/null || true)"
-compose() { PORTAL_TAG="$1" docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f deploy/portal/docker-compose.yml "${@:2}"; }
+compose() { PORTAL_TAG="$1" PORTAL_NETWORK="${PROJECT}_default" docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f deploy/portal/docker-compose.yml "${@:2}"; }
 
 echo "Building $SHA for $ENVIRONMENT"
-PORTAL_TAG="$SHA" nice -n 10 docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f deploy/portal/docker-compose.yml build --pull
+PORTAL_TAG="$SHA" PORTAL_NETWORK="${PROJECT}_default" nice -n 10 docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f deploy/portal/docker-compose.yml build --pull
 compose "$SHA" up -d
 
 for _ in $(seq 1 30); do
-  if curl -fsS -o /dev/null "http://127.0.0.1:$PORT/login"; then
+  if answers "$PORT"; then
     echo "Live on $ENVIRONMENT: $SHA"
-    # Keep this build and the one before it (the way back); drop older ones.
-    docker images "$IMAGE" --format '{{.Tag}}' \
-      | grep -vxE "${SHA}|${PREV##*:}" \
-      | xargs -r -I{} docker rmi "$IMAGE:{}" >/dev/null 2>&1 || true
-    docker image prune -f >/dev/null 2>&1 || true
-    # The build cache grows with every build (9.5 GB by 6 October 2026); keep 3 GB.
-    docker builder prune -f --keep-storage 3gb >/dev/null 2>&1 || true
+    keep_images "$SHA" "${PREV##*:}"
     exit 0
   fi
   sleep 2

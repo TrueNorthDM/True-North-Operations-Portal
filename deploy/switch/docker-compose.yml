@@ -1,0 +1,31 @@
+# The switch in front of the portal (owner, 15 December 2026; deploy/switch/README.md).
+# One per environment. It takes the portal's old address on this machine
+# (127.0.0.1:3000 production, :3001 staging), so LiteSpeed and the cron jobs are
+# unchanged, and the portal's old name on Supabase's network, so its sign-in
+# service still fetches the email templates from http://<name>:3000.
+
+services:
+  switch:
+    image: nginx:1.27-alpine
+    container_name: ${SWITCH_CONTAINER}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${SWITCH_PORT}:3000"
+    volumes:
+      - ${SWITCH_CONF}:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      portal: {}
+      supabase:
+        aliases:
+          - ${PORTAL_ALIAS}
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+
+networks:
+  portal:
+    external: true
+    name: ${PORTAL_NETWORK}
+  supabase:
+    external: true
+    name: ${SUPABASE_NETWORK}

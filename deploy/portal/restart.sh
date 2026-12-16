@@ -6,6 +6,11 @@
 # the running container.
 set -euo pipefail
 cd /opt/tnportal/app
+# With the switch (deploy/switch/README.md): deploy the running commit again, which swaps
+# colours with no downtime and reads the env file anew.
+if [ -f /opt/tnportal/switch/production.color ]; then
+  exec /opt/tnportal/app/deploy/portal/deploy.sh "$(git rev-parse HEAD)" production
+fi
 TAG="$(docker inspect --format '{{.Config.Image}}' tnportal-portal)"
 PORTAL_TAG="${TAG##*:}" docker compose --env-file /opt/tnportal/portal.env \
   -f deploy/portal/docker-compose.yml up -d --no-build --force-recreate

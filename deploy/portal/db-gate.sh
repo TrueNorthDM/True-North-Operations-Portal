@@ -19,6 +19,8 @@ case "$ENVIRONMENT" in
   staging)    ENV_FILE=/opt/tnportal/staging.env; CONTAINER=tnportal-staging; HOST=staging.truenorthportal.online ;;
   *) echo "Usage: $0 <production|staging> <key|on|off>" >&2; exit 2 ;;
 esac
+# With the switch (deploy/switch/README.md) the serving container is a colour.
+CONTAINER="$("$(dirname "$0")/active.sh" "$ENVIRONMENT")"
 
 HTACCESS=/home/tnportal/$HOST/.htaccess
 BEGIN='# BEGIN database gate (deploy/portal/db-gate.sh)'
