@@ -543,6 +543,16 @@ export const NOTIFICATION_TYPES: readonly NotificationType[] = [
     who: 'Who can open the Access log', audience: { kind: 'tool', tool: 'd-log' },
   },
   {
+    // What's new (owner, 16 December 2026): every night's update to the portal, after the nightly deploy.
+    key: 'whats-new', src: "What's new", block: 'system', icon: 'manual', defaultTiming: 'instant', available: true,
+    timings: 'instant', section: "What's new", stat: 'portal updates', statOne: 'portal update',
+    example: { title: '4 updates to the portal last night', body: 'Time off: check the days before you send · Your agenda at the top of Home · No more pages stuck on the loading screen · and 1 more' },
+    title: 'The portal was updated',
+    description: "The morning after a night's update, what changed, with a link to What's new in the System manual. In the bell only.",
+    who: 'Everyone', audience: { kind: 'everyone' },
+    button: { label: "See what's new", href: '/manual/guides/whats-new' },
+  },
+  {
     key: 'level-changed', src: 'Access', block: 'system', icon: 'admin', defaultTiming: 'instant', available: true,
     timings: 'instant', section: 'Access levels', stat: 'access changes', statOne: 'access change',
     example: { title: 'An access level was changed', body: 'John Example is now Team leader (was Collaborator).' },

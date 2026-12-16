@@ -12,6 +12,8 @@
 # a deploy by hand (actions-deploy.sh: part of main only, one deploy at a time).
 # Nothing new on staging: nothing happens.
 #
+# After a deploy it records What's new (the notes that went live tonight) and tells everyone in the bell.
+#
 # Installed as root: /opt/tnportal/bin/nightly-deploy.sh, run by tnportal-nightly-deploy.timer
 # (deploy/portal/systemd). Log: /opt/tnportal/logs/nightly-deploy.log.
 # DRY_RUN=1 says what it would do, without waiting or deploying.
@@ -50,6 +52,9 @@ while busy; do sleep 30; done
 say "Deploying $staging to production (it ran $production)."
 if as_portal "cd $APP && SSH_ORIGINAL_COMMAND='deploy $staging' /opt/tnportal/bin/actions-deploy.sh" >> "$LOG" 2>&1; then
   say "Done: production runs $(tag_of production)."
+  # What's new: tonight's notes become tonight's release, and everyone is told in the bell. Through the
+  # scheduled jobs' own runner (deploy/cron/run.sh: the secret stays in portal.env, its answer in cron.log).
+  if as_portal "$APP/deploy/cron/run.sh '/api/cron/whats-new?commit=$staging'"; then say "What's new recorded (cron.log has the answer)."; else say "What's new could not be recorded (see cron.log)."; fi
 else
   say "The deploy of $staging failed: production still runs $(tag_of production)."
   exit 1

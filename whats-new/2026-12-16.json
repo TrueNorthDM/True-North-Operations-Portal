@@ -1,0 +1,43 @@
+[
+  {
+    "id": "whats-new-page",
+    "date": "2026-12-16",
+    "kind": "new",
+    "area": "System manual",
+    "title": "What's new",
+    "text": "This page: every night's update to the portal, what changed and where. A dot on the manual's icon and a note in the bell tell you when there is something new.",
+    "where": "System manual › What's new",
+    "href": "/manual/guides/whats-new"
+  },
+  {
+    "id": "clock-follows-edited-start",
+    "date": "2026-12-16",
+    "kind": "fixed",
+    "area": "North Time",
+    "title": "The timer follows an edited start",
+    "text": "When you move the start of a running entry, the big timer and **On the clock since** now count from the new time.",
+    "where": "The clock, top right",
+    "href": "/clocky-hours",
+    "guide": "north-time"
+  },
+  {
+    "id": "home-agenda-compact",
+    "date": "2026-12-16",
+    "kind": "improved",
+    "area": "Home",
+    "title": "My agenda, more compact",
+    "text": "My agenda on Home takes less room: today and the next two on one line each, with the details when you point at them, and one link to the Agenda.",
+    "where": "Home",
+    "href": "/",
+    "guide": "home"
+  },
+  {
+    "id": "nightly-updates",
+    "date": "2026-12-16",
+    "kind": "behind",
+    "area": "Behind the scenes",
+    "title": "Updates every night at 10 PM New York",
+    "text": "The portal now updates itself every night at 10 PM New York time, the hour with the fewest people working.",
+    "where": "The whole portal"
+  }
+]

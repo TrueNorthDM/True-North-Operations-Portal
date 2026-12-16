@@ -1,0 +1,47 @@
+[
+  {
+    "id": "review-answers-stay",
+    "date": "2026-12-04",
+    "kind": "fixed",
+    "area": "Reviews",
+    "title": "Your answers stay put",
+    "text": "Answers typed in a review section stay after **Hide** and **Show**, and a save that was waiting is never lost.",
+    "where": "Human Resources › Reviews",
+    "href": "/human-resources/reviews",
+    "guide": "annual-review"
+  },
+  {
+    "id": "review-steps-who-is-left",
+    "date": "2026-12-04",
+    "kind": "improved",
+    "area": "Reviews",
+    "title": "Who is left at each step",
+    "text": "Each step of the reviews shows who is still to do it, and the people list has filters.",
+    "where": "Human Resources › Reviews",
+    "href": "/human-resources/reviews",
+    "guide": "annual-review",
+    "audience": "admins"
+  },
+  {
+    "id": "review-one-reminder",
+    "date": "2026-12-04",
+    "kind": "improved",
+    "area": "Reviews",
+    "title": "One reminder a day, with everything",
+    "text": "A review reminder is one email a day at most, listing everything waiting on you. **Remind everyone late** reaches everyone late at once.",
+    "where": "Human Resources › Reviews",
+    "href": "/human-resources/reviews",
+    "guide": "annual-review"
+  },
+  {
+    "id": "review-meeting-notes-agree",
+    "date": "2026-12-04",
+    "kind": "new",
+    "area": "Reviews",
+    "title": "Meeting notes, and agreeing approves",
+    "text": "You and your reviewer each write meeting notes. The reviewer sends the finished review, and your agreement approves it.",
+    "where": "Human Resources › Reviews",
+    "href": "/human-resources/reviews",
+    "guide": "annual-review"
+  }
+]

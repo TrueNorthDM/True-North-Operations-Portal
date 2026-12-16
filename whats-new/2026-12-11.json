@@ -1,0 +1,33 @@
+[
+  {
+    "id": "schedule-change-simpler",
+    "date": "2026-12-11",
+    "kind": "improved",
+    "area": "Agenda",
+    "title": "Schedule change, simpler",
+    "text": "A schedule change is now a title in your own words, the first and last day, whether you make the hours up or use PTO, and a note.",
+    "where": "Agenda",
+    "href": "/agenda",
+    "guide": "agenda"
+  },
+  {
+    "id": "review-no-team-priorities",
+    "date": "2026-12-11",
+    "kind": "new",
+    "area": "Reviews",
+    "title": "No team priorities this year",
+    "text": "A Team Leader whose team has nothing to prioritise can say so, and send the self-review without them.",
+    "where": "Human Resources › Reviews",
+    "href": "/human-resources/reviews",
+    "guide": "annual-review"
+  },
+  {
+    "id": "manual-over-the-page",
+    "date": "2026-12-11",
+    "kind": "new",
+    "area": "System manual",
+    "title": "Help on the page itself",
+    "text": "The **i** beside a page's title opens its guide floating over the page. From a guide, **Open on the ... page** does the same the other way.",
+    "where": "Every page with a guide"
+  }
+]

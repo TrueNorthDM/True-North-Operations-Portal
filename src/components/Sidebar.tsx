@@ -99,7 +99,7 @@ function RailBadge({ n }: { n: number }) {
 const attention = (n: number) => (n > 0 ? `${n} need${n === 1 ? 's' : ''} your attention` : '')
 
 export function Sidebar({
-  rail, user, menuOpen = false, startHub = null, twoStepDaysLeft = null, canMyTeam = true, startCounts, activePath, renderedAt = 0,
+  rail, user, menuOpen = false, startHub = null, twoStepDaysLeft = null, canMyTeam = true, startCounts, activePath, renderedAt = 0, newOnManual = false,
 }: {
   rail: ResolvedEntry[]
   /**
@@ -117,6 +117,8 @@ export function Sidebar({
   startHub?: string | null
   /** Days left to set up two-step sign-in, while that week runs: the avatar menu offers it. */
   twoStepDaysLeft?: number | null
+  /** What's new has a night this person has not opened yet: a dot on the manual's icon (owner, 16 December 2026). */
+  newOnManual?: boolean
   canMyTeam?: boolean
   /** Design check only: the counts, fixed, without asking the server (an empty object: none). */
   startCounts?: Partial<Record<NavCount, number>>
@@ -226,8 +228,9 @@ export function Sidebar({
         className={`${RAIL_BUTTON} ${railTone(on ? 'current' : 'off', !!readiness)}`}
       >
         <NavIcon name={item.icon} />
+        {item.key === 'manual' && newOnManual && <span aria-hidden="true" className="absolute top-[7px] right-[7px] w-2.5 h-2.5 rounded-full bg-[#F2C40A] ring-2 ring-[#012358]" />}
         <PendingBar pending={pending && pendingKey === item.key} />
-        <Tooltip label={readiness ? `${item.label} · ${READINESS_NOTE[readiness]}` : item.label} />
+        <Tooltip label={item.key === 'manual' && newOnManual ? `${item.label} · What's new` : readiness ? `${item.label} · ${READINESS_NOTE[readiness]}` : item.label} />
       </button>
     )
   }

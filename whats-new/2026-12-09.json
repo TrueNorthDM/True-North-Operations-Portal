@@ -1,0 +1,23 @@
+[
+  {
+    "id": "approvals-paid-filters",
+    "date": "2026-12-09",
+    "kind": "new",
+    "area": "Approvals",
+    "title": "Filter by how people are paid",
+    "text": "Approvals, Reports and Invoices ask first how people are paid (every 2 weeks or monthly), then the period, then employees or contractors.",
+    "where": "North Time › Approvals",
+    "href": "/clocky-hours/approvals",
+    "guide": "approvals",
+    "audience": "admins"
+  },
+  {
+    "id": "tabs-switch-again",
+    "date": "2026-12-09",
+    "kind": "fixed",
+    "area": "Everywhere",
+    "title": "Tabs switch at once again",
+    "text": "A click on a tab switches it at once again.",
+    "where": "Every page"
+  }
+]

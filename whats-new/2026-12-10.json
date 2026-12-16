@@ -1,0 +1,47 @@
+[
+  {
+    "id": "review-send-for-adjustments",
+    "date": "2026-12-10",
+    "kind": "new",
+    "area": "Reviews",
+    "title": "Send for adjustments",
+    "text": "At the meeting step, the reviewer can send the review back for adjustments: you change next year's goals, your notes and questions, and send it back, as often as needed.",
+    "where": "Human Resources › Reviews",
+    "href": "/human-resources/reviews",
+    "guide": "annual-review"
+  },
+  {
+    "id": "schedule-change",
+    "date": "2026-12-10",
+    "kind": "new",
+    "area": "Agenda",
+    "title": "Schedule change",
+    "text": "Tell the team your schedule is different on some days, with no approval: it goes on the Agenda, Home and the team calendar, and your supervisor gets a note.",
+    "where": "Agenda",
+    "href": "/agenda",
+    "guide": "agenda"
+  },
+  {
+    "id": "approvals-see-all",
+    "date": "2026-12-10",
+    "kind": "new",
+    "area": "Approvals",
+    "title": "See all",
+    "text": "Approvals and Invoices can show both pay schedules together over a period, newest first.",
+    "where": "North Time › Approvals",
+    "href": "/clocky-hours/approvals",
+    "guide": "approvals",
+    "audience": "admins"
+  },
+  {
+    "id": "entries-buttons-and-reload",
+    "date": "2026-12-10",
+    "kind": "fixed",
+    "area": "North Time",
+    "title": "Edit is always in view",
+    "text": "On Time entries, **Edit**, **History** and **Delete** stay on the right of the list on any screen. A page older than the portal now asks you to reload.",
+    "where": "North Time › Time entries",
+    "href": "/clocky-hours",
+    "guide": "north-time"
+  }
+]

@@ -10,7 +10,7 @@ import type { ReactNode } from 'react'
 import { Breadcrumb } from '@/components/ui/Breadcrumb'
 import { PAGE_TITLE } from '@/lib/ui/type'
 import { GuideVideosProvider } from './GuideVideos'
-import { ManualFrame } from './ManualSearch'
+import { ManualFrame, type FramePinned } from './ManualSearch'
 import { TAB_LABEL, drawerFor, pageHref, readingOrder, type ManualPage, type ManualTab, type ManualViewer } from '@/lib/manual/registry'
 
 function NextPrev({ tab, page, viewer }: { tab: ManualTab; page: ManualPage; viewer: ManualViewer }) {
@@ -28,7 +28,7 @@ function NextPrev({ tab, page, viewer }: { tab: ManualTab; page: ManualPage; vie
   )
 }
 
-export function ManualShell({ tab, page, viewer, children }: { tab: ManualTab; page: ManualPage; viewer: ManualViewer; children: ReactNode }) {
+export function ManualShell({ tab, page, viewer, pinned, children }: { tab: ManualTab; page: ManualPage; viewer: ManualViewer; pinned?: FramePinned | null; children: ReactNode }) {
   const tabs: ManualTab[] = ['guides', 'behind']
   const first = (t: ManualTab) => readingOrder(t, viewer)[0]
   return (
@@ -38,7 +38,7 @@ export function ManualShell({ tab, page, viewer, children }: { tab: ManualTab; p
         <h1 className={PAGE_TITLE}>System manual</h1>
         <p className="mt-1.5 text-muted">Step-by-step guides to every part of the portal, and how it works behind the scenes.</p>
       </div>
-      <ManualFrame tab={tab} page={{ slug: page.slug, group: page.group, title: page.title }}
+      <ManualFrame tab={tab} page={{ slug: page.slug, group: page.group, title: page.title }} pinned={tab === 'guides' ? pinned : null}
         tabs={tabs.map(t => ({ key: t, label: TAB_LABEL[t], href: pageHref(first(t)), on: t === tab }))}
         drawer={drawerFor(tab, viewer).map(g => ({ group: g.group, pages: g.pages.map(p => ({ slug: p.slug, title: p.title, href: pageHref(p), children: p.children.map(c => ({ slug: c.slug, title: c.title, href: pageHref(c), children: [] })) })) }))}>
         <GuideVideosProvider videos={page.videos ?? []} title={page.title} slug={page.tab === 'guides' ? page.slug : undefined}>{children}</GuideVideosProvider>

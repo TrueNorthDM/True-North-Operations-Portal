@@ -34,7 +34,7 @@ import {
   clockyTimesheetSubmittedDrafts, clockyTimesheetDecidedDrafts, reviewProgressDrafts, clockyInvoiceMadeDrafts, clockyInvoiceApprovedDrafts, clockyInvoicePaidDrafts,
   clockyReimbursementRequestedDrafts, clockyReimbursementDecidedDrafts, clockyRmbReadyDrafts, clockyRmbPaidDrafts, clockyExtraRequestedDrafts, clockyExtraDecidedDrafts,
   clockyAdvanceRequestedDrafts, clockyAdvanceDecidedDrafts, clockyAdvanceReadyDrafts, clockyAdvancePaidDrafts, clockyBonusAddedDrafts,
-  clockyTypeChangeDrafts, clockyReminderDrafts, clockyLateDrafts, clockyAllowanceDrafts, clockyAllowanceOverDrafts, agendaBirthdayDrafts, agendaBookingDrafts, agendaScheduleChangeDrafts, CLOCK_PANEL_HREF,
+  clockyTypeChangeDrafts, clockyReminderDrafts, clockyLateDrafts, clockyAllowanceDrafts, clockyAllowanceOverDrafts, agendaBirthdayDrafts, agendaBookingDrafts, agendaScheduleChangeDrafts, whatsNewDrafts, CLOCK_PANEL_HREF,
 } from './generators'
 import { sendEmail } from '@/lib/email/resend'
 import { renderClockStopped } from '@/lib/email/clock-stopped'
@@ -218,6 +218,10 @@ export const notifyClockyBonusAdded = (x: { id: number; personId: string; text: 
 
 export const notifyAgendaBooking = (x: { bookingId: number; hostId: string; title: string; body: string }) =>
   simple('agenda-booking', ctx => agendaBookingDrafts(ctx, x))
+
+/** A night's update to the portal (What's new, 16 December 2026): to everyone, once per release. */
+export const notifyWhatsNew = (x: { releaseId: number; title: string; body: string }) =>
+  simple('whats-new', ctx => whatsNewDrafts(ctx, x))
 
 /** A Schedule change posted (10 December 2026): a note to the supervisor, nothing to approve. */
 export const notifyAgendaScheduleChange = (x: { eventId: number; personId: string; to: string; text: string; day: string }) =>

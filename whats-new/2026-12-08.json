@@ -1,0 +1,44 @@
+[
+  {
+    "id": "holidays-full-time-payroll",
+    "date": "2026-12-08",
+    "kind": "improved",
+    "area": "North Time",
+    "title": "Holidays for full-time employees",
+    "text": "Company holidays are paid to full-time employees only, and the payroll report shows them apart from PTO.",
+    "where": "North Time › Reports",
+    "href": "/clocky-hours/reports",
+    "audience": "admins"
+  },
+  {
+    "id": "reports-timesheet-column",
+    "date": "2026-12-08",
+    "kind": "new",
+    "area": "Reports",
+    "title": "Who has not sent a timesheet",
+    "text": "Reports has a **Timesheet** column, card and filter, and arrows to earlier and later periods.",
+    "where": "North Time › Reports",
+    "href": "/clocky-hours/reports",
+    "audience": "admins"
+  },
+  {
+    "id": "back-to-link",
+    "date": "2026-12-08",
+    "kind": "new",
+    "area": "Everywhere",
+    "title": "Back to the page you were on",
+    "text": "**Back to**, at the top of a page, takes you to the page you came from, as you left it: its tab and filters are kept.",
+    "where": "Every page"
+  },
+  {
+    "id": "review-meeting-layout",
+    "date": "2026-12-08",
+    "kind": "improved",
+    "area": "Reviews",
+    "title": "The meeting step, in order",
+    "text": "At the meeting step the review shows the meeting first, then the notes, which can float over the page as a notepad. You can change your own goals there, and your reviewer sees each change.",
+    "where": "Human Resources › Reviews",
+    "href": "/human-resources/reviews",
+    "guide": "annual-review"
+  }
+]

@@ -1,0 +1,42 @@
+[
+  {
+    "id": "time-off-check-days",
+    "date": "2026-12-15",
+    "kind": "improved",
+    "area": "Requests",
+    "title": "Time off: check the days before you send",
+    "text": "Before a time off request goes out, a summary shows each day you asked for, the hours a day and the total, with a warning when it is longer than one week. Then **Yes, send it**, or **Change the days**.",
+    "where": "Requests › Time off",
+    "href": "/requests/time-off",
+    "guide": "time-off"
+  },
+  {
+    "id": "home-agenda-top",
+    "date": "2026-12-15",
+    "kind": "new",
+    "area": "Home",
+    "title": "Your agenda at the top of Home",
+    "text": "Your agenda now sits in the blue band at the top of Home, where the clock card was. A **Team Agenda** card shows one Today list, and Home lists the same days as the Agenda's Coming up.",
+    "where": "Home",
+    "href": "/",
+    "guide": "home"
+  },
+  {
+    "id": "loading-screen-fix",
+    "date": "2026-12-15",
+    "kind": "fixed",
+    "area": "Everywhere",
+    "title": "No more pages stuck on the loading screen",
+    "text": "A page left open from before an update reloads by itself. If a page takes longer than 10 seconds, the loading screen says whether the portal is slow or restarting after an update, with a **Reload** button.",
+    "where": "Every page"
+  },
+  {
+    "id": "updates-no-downtime",
+    "date": "2026-12-15",
+    "kind": "behind",
+    "area": "Behind the scenes",
+    "title": "Updates without the portal going offline",
+    "text": "The new version now starts beside the old one and takes over only once it is ready, so nobody is cut off while the portal updates.",
+    "where": "The whole portal"
+  }
+]

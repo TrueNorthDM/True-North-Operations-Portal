@@ -31,14 +31,16 @@ import { countsBySlug, fold, search, termsOf, type SearchIndex, type Segment } f
 export interface FrameTab { key: string; label: string; href: string; on: boolean }
 export interface FramePage { slug: string; title: string; href: string; children: FramePage[] }
 export interface FrameGroup { group: string; pages: FramePage[] }
+/** What's new, pinned above the groups (owner, 16 December 2026): `count`, the changes of a night the person has not seen yet. */
+export interface FramePinned { slug: string; title: string; href: string; count: number | null }
 
 const GROUP = 'font-(family-name:--font-display) font-extrabold text-[10.5px] uppercase tracking-[.09em] text-muted px-3 pb-1.5'
 
 let cached: Promise<SearchIndex | null> | null = null
 const loadIndex = () => (cached ??= fetch('/manual/search-index', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() as Promise<SearchIndex> : null)).catch(() => { cached = null; return null }))
 
-export function ManualFrame({ tabs, tab, drawer, page, children }: {
-  tabs: FrameTab[]; tab: 'guides' | 'behind'; drawer: FrameGroup[]; page: { slug: string; group: string; title: string }; children: ReactNode
+export function ManualFrame({ tabs, tab, drawer, page, pinned, children }: {
+  tabs: FrameTab[]; tab: 'guides' | 'behind'; drawer: FrameGroup[]; page: { slug: string; group: string; title: string }; pinned?: FramePinned | null; children: ReactNode
 }) {
   const router = useRouter()
   const path = usePathname()
@@ -116,12 +118,12 @@ export function ManualFrame({ tabs, tab, drawer, page, children }: {
             <span className="flex flex-col"><span className="text-[11px] text-muted">{page.group}</span><span className="font-(family-name:--font-display) font-extrabold text-[14.5px] text-tn-ink">{page.title}</span></span>
             <span className="text-[13px] font-bold text-tn-teal">All {tab === 'guides' ? 'guides' : 'pages'}</span>
           </summary>
-          <div className="px-1 pb-3"><Drawer drawer={drawer} current={page.slug} counts={active ? counts : null} /></div>
+          <div className="px-1 pb-3"><Drawer drawer={drawer} current={page.slug} counts={active ? counts : null} pinned={pinned} /></div>
         </details>
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-[230px_minmax(0,1fr)] gap-10 items-start">
         <div className="hidden lg:block lg:sticky lg:top-[81px] lg:max-h-[calc(100vh-97px)] lg:overflow-y-auto">
-          <Drawer drawer={drawer} current={page.slug} counts={active ? counts : null} />
+          <Drawer drawer={drawer} current={page.slug} counts={active ? counts : null} pinned={pinned} />
         </div>
         <article className="min-w-0 flex flex-col gap-6">
           {mode === 'results' && want
@@ -136,9 +138,10 @@ export function ManualFrame({ tabs, tab, drawer, page, children }: {
   )
 }
 
-function Drawer({ drawer, current, counts }: { drawer: FrameGroup[]; current: string; counts: Map<string, number> | null }) {
+function Drawer({ drawer, current, counts, pinned }: { drawer: FrameGroup[]; current: string; counts: Map<string, number> | null; pinned?: FramePinned | null }) {
   return (
     <nav aria-label="Pages" className="flex flex-col gap-0.5">
+      {pinned && <Pinned p={pinned} on={pinned.slug === current} />}
       {drawer.map((g, i) => (
         <div key={g.group} className="flex flex-col gap-0.5">
           {i > 0 && <div className="my-2.5 mx-3 border-t border-[var(--panel-border)]" role="separator" />}
@@ -156,6 +159,18 @@ function Drawer({ drawer, current, counts }: { drawer: FrameGroup[]; current: st
         </div>
       ))}
     </nav>
+  )
+}
+
+/** What's new, on top: a spark, and the night's changes not seen yet. */
+function Pinned({ p, on }: { p: FramePinned; on: boolean }) {
+  return (
+    <Link href={p.href} aria-current={on ? 'page' : undefined}
+      className={`mb-3 text-[13.5px] pl-3 pr-2.5 py-[7px] rounded-lg border-l-2 transition-colors flex items-center gap-2 ${on ? 'border-tn-teal bg-tn-teal-soft text-tn-teal font-bold' : 'border-transparent text-tn-ink font-bold hover:bg-subtle'}`}>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#c99a00" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="flex-none"><path d="M12 2l2.4 5.6L20 10l-5.6 2.4L12 18l-2.4-5.6L4 10l5.6-2.4z" /></svg>
+      <span className="flex-1 min-w-0">{p.title}</span>
+      {!!p.count && <span className="flex-none min-w-[22px] h-5 px-1.5 rounded-full bg-[#F2C40A] text-tn-ink text-[11px] font-extrabold tabular-nums flex items-center justify-center" aria-label={`${p.count} new`}>{p.count}</span>}
+    </Link>
   )
 }
 

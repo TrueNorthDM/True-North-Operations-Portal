@@ -14,4 +14,6 @@ Never use an em dash (the "—" character) anywhere: not in user-facing copy, no
 # Deploying
 
 Push to main as usual: staging deploys at once. Production is deployed by the server itself, every night at 10 PM New York time, with what staging runs (`deploy/portal/nightly-deploy.sh`, owner, 16 December 2026). Do not deploy production by hand: only something urgent, and tell the owner when you do. Database migrations still go to both databases when the change ships.
+
+Every change people can notice gets a What's new note, in the same commit: a JSON file in `whats-new/` (see `whats-new/README.md`), written in plain English for the team. After the nightly deploy the portal records the notes that went live as that night's release, tells everyone in the bell, and lists them on System manual › What's new. A change only inside the portal (a test, a server setting) needs no note.
 <!-- END:deploy-rules -->

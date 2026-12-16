@@ -1,0 +1,89 @@
+[
+  {
+    "id": "i7-code-on-i7-jobs",
+    "date": "2026-12-01",
+    "kind": "improved",
+    "area": "North Time",
+    "title": "i7 jobs take the i7 Code",
+    "text": "Time on an i7 job now asks for the **i7 Code** in place of Company and Project, as it did in TSheets.",
+    "where": "North Time › Time entries",
+    "href": "/clocky-hours",
+    "guide": "north-time"
+  },
+  {
+    "id": "invoice-shows-entries",
+    "date": "2026-12-01",
+    "kind": "new",
+    "area": "Invoices",
+    "title": "An invoice shows its time entries",
+    "text": "An invoice with no timesheet now shows the time entries of its period beside it, so it can be checked in one place.",
+    "where": "North Time › Invoices",
+    "href": "/clocky-hours/invoices",
+    "audience": "admins"
+  },
+  {
+    "id": "fix-own-tsheets-entries",
+    "date": "2026-12-01",
+    "kind": "improved",
+    "area": "North Time",
+    "title": "Fix your own TSheets entries here",
+    "text": "Entries that came from TSheets can now be fixed in North Time, on the entry's own day.",
+    "where": "North Time › Time entries",
+    "href": "/clocky-hours",
+    "guide": "north-time"
+  },
+  {
+    "id": "invoice-form-fixes",
+    "date": "2026-12-01",
+    "kind": "fixed",
+    "area": "Invoices",
+    "title": "Invoice hours and totals read as meant",
+    "text": "On your own invoice, hours count on the quarter hour, **40:15** and **40.15** are read as you meant, lines typed by hand are checked as hours, the total is the same however it is added, and only people paid a fixed amount can enter one.",
+    "where": "North Time › Invoices",
+    "href": "/clocky-hours/invoices/new",
+    "guide": "send-an-invoice"
+  },
+  {
+    "id": "invoice-sent-back",
+    "date": "2026-12-01",
+    "kind": "new",
+    "area": "Invoices",
+    "title": "An invoice sent back tells you why",
+    "text": "When your invoice is sent back, you get an email with the reason, and a red row in **Needs you** on Home until you send it again.",
+    "where": "Home › Needs you",
+    "href": "/"
+  },
+  {
+    "id": "long-entries-warn",
+    "date": "2026-12-01",
+    "kind": "improved",
+    "area": "North Time",
+    "title": "Long entries warn instead of blocking",
+    "text": "An entry over 10 hours now shows a warning, and no longer stops your timesheet from being sent.",
+    "where": "North Time › Time entries",
+    "href": "/clocky-hours",
+    "guide": "north-time"
+  },
+  {
+    "id": "counts-update-at-once",
+    "date": "2026-12-01",
+    "kind": "improved",
+    "area": "Approvals",
+    "title": "Counts update at once",
+    "text": "The numbers on the left bar change the moment something is decided, and **With others** shows who each item waits on, the step and since when.",
+    "where": "North Time › Approvals",
+    "href": "/clocky-hours/approvals",
+    "guide": "approvals"
+  },
+  {
+    "id": "hourly-timesheet-first",
+    "date": "2026-12-01",
+    "kind": "improved",
+    "area": "Invoices",
+    "title": "Hourly contractors: timesheet first",
+    "text": "An hourly contractor's invoice is never approved before the timesheet, and the public invoice form sends them to the portal.",
+    "where": "North Time › Invoices",
+    "href": "/clocky-hours/invoices",
+    "audience": "admins"
+  }
+]

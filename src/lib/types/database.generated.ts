@@ -824,6 +824,18 @@ export type Database = {
         }
         Relationships: []
       }
+      portal_releases: {
+        Row: { id: number; live_at: string; commit_sha: string | null; note_ids: string[]; backfilled: boolean; notified_at: string | null; created_at: string }
+        Insert: { id?: number; live_at?: string; commit_sha?: string | null; note_ids?: string[]; backfilled?: boolean; notified_at?: string | null; created_at?: string }
+        Update: { id?: number; live_at?: string; commit_sha?: string | null; note_ids?: string[]; backfilled?: boolean; notified_at?: string | null; created_at?: string }
+        Relationships: []
+      }
+      whats_new_seen: {
+        Row: { person_id: string; seen_at: string }
+        Insert: { person_id: string; seen_at?: string }
+        Update: { person_id?: string; seen_at?: string }
+        Relationships: []
+      }
       tickets: {
         Row: {
           area: string

@@ -13,6 +13,7 @@ import { AccessPing } from '@/components/AccessPing'
 import { NavTracker } from '@/components/BackLink'
 import { UpdateNotice } from '@/components/UpdateNotice'
 import { GuideFloat } from '@/components/manual/GuideFloat'
+import { hasUnseen } from '@/lib/whats-new/data'
 import { buildId } from '@/lib/build-id'
 import { redirect } from 'next/navigation'
 import { getCurrentPerson, getSessionUser } from '@/lib/auth/session'
@@ -138,6 +139,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           renderedAt={stamp}
           twoStepDaysLeft={twoStepDays}
           canMyTeam={access.can('my-team')}
+          newOnManual={access.personId ? await hasUnseen(access.personId).catch(() => false) : false}
           user={{ email: me?.email ?? user?.email ?? null, name: me?.full_name ?? null, avatarUrl: me?.avatar_url ?? null }}
         />
         {/* The reminder while someone's week to set up two-step sign-in runs. */}

@@ -1,0 +1,78 @@
+[
+  {
+    "id": "annual-review-videos",
+    "date": "2026-12-06",
+    "kind": "new",
+    "area": "System manual",
+    "title": "Videos for the annual review",
+    "text": "The Annual review guide has videos for your self-review, for reviewers and for the 6-month check-in, each at the start of its part.",
+    "where": "System manual › Annual review",
+    "href": "/manual/guides/annual-review",
+    "guide": "annual-review"
+  },
+  {
+    "id": "holidays-paid",
+    "date": "2026-12-06",
+    "kind": "new",
+    "area": "North Time",
+    "title": "Company holidays are paid",
+    "text": "Employees are paid their daily hours on company holidays. The pay period summary shows hours by kind and what is paid.",
+    "where": "North Time › Time entries",
+    "href": "/clocky-hours",
+    "guide": "north-time"
+  },
+  {
+    "id": "manual-search",
+    "date": "2026-12-06",
+    "kind": "new",
+    "area": "System manual",
+    "title": "Search the System manual",
+    "text": "Search finds a word in every guide, lights the menu where it is, and marks it on the page.",
+    "where": "System manual",
+    "href": "/manual"
+  },
+  {
+    "id": "review-priority-groups",
+    "date": "2026-12-06",
+    "kind": "improved",
+    "area": "Reviews",
+    "title": "Priorities in three groups",
+    "text": "The priorities show in three groups, Whole company, Operations and Team, with the goals that serve each one.",
+    "where": "Human Resources › Reviews",
+    "href": "/human-resources/reviews",
+    "guide": "annual-review"
+  },
+  {
+    "id": "review-two-reviewers-goals",
+    "date": "2026-12-06",
+    "kind": "improved",
+    "area": "Reviews",
+    "title": "Two reviewers share the goals",
+    "text": "With two reviewers, either one adds and changes any goal and says who it is for.",
+    "where": "Human Resources › Reviews",
+    "href": "/human-resources/reviews",
+    "guide": "annual-review"
+  },
+  {
+    "id": "review-book-meeting",
+    "date": "2026-12-06",
+    "kind": "new",
+    "area": "Reviews",
+    "title": "Book the review meeting",
+    "text": "Book the meeting in the Agenda, filled in for you, or record one booked elsewhere. The person hears the day and time.",
+    "where": "Human Resources › Reviews",
+    "href": "/human-resources/reviews",
+    "guide": "annual-review"
+  },
+  {
+    "id": "clock-drawer-on-top",
+    "date": "2026-12-06",
+    "kind": "fixed",
+    "area": "North Time",
+    "title": "The clock opens above the page",
+    "text": "The clock's drawer now opens above the bars that stay at the top of a page.",
+    "where": "The clock, top right",
+    "href": "/clocky-hours",
+    "guide": "north-time"
+  }
+]

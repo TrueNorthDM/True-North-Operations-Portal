@@ -1,0 +1,24 @@
+[
+  {
+    "id": "review-expected-questions",
+    "date": "2026-12-07",
+    "kind": "new",
+    "area": "Reviews",
+    "title": "Expected, and questions for the meeting",
+    "text": "A review now has **Expected in the year that didn't happen**, so nothing planned is lost, and **Questions for the meeting**, so both of you can prepare.",
+    "where": "Human Resources › Reviews",
+    "href": "/human-resources/reviews",
+    "guide": "annual-review"
+  },
+  {
+    "id": "review-goals-how-it-went",
+    "date": "2026-12-07",
+    "kind": "improved",
+    "area": "Reviews",
+    "title": "Every goal says how it went",
+    "text": "A self-review is sent once every goal of the year says how it went and why. You can still mark them until the meeting.",
+    "where": "Human Resources › Reviews",
+    "href": "/human-resources/reviews",
+    "guide": "annual-review"
+  }
+]

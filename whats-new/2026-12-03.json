@@ -1,0 +1,34 @@
+[
+  {
+    "id": "tickets",
+    "date": "2026-12-03",
+    "kind": "new",
+    "area": "Tickets",
+    "title": "Tickets",
+    "text": "Every fix and change to the portal is now a ticket, on its own icon on the left bar: what it was, who resolved it and how long it took.",
+    "where": "Tickets",
+    "href": "/tickets"
+  },
+  {
+    "id": "advances-bonuses-videos",
+    "date": "2026-12-03",
+    "kind": "new",
+    "area": "System manual",
+    "title": "Videos for Advances and Bonuses",
+    "text": "The Advances and Bonuses guides now have a short tutorial video each.",
+    "where": "System manual › Advances",
+    "href": "/manual/guides/advances",
+    "guide": "advances"
+  },
+  {
+    "id": "invoice-page-approve",
+    "date": "2026-12-03",
+    "kind": "improved",
+    "area": "Invoices",
+    "title": "Review and approve from the invoice page",
+    "text": "An invoice's approver can review and approve it from its own page, which now fits a phone. A new sender's invoice reaches Finance and waits in Needs you.",
+    "where": "North Time › Invoices",
+    "href": "/clocky-hours/invoices",
+    "audience": "admins"
+  }
+]

@@ -1,0 +1,24 @@
+[
+  {
+    "id": "advances",
+    "date": "2026-12-02",
+    "kind": "new",
+    "area": "Requests",
+    "title": "Advances",
+    "text": "Ask for an **advance**: money paid ahead of an invoice or your pay, paid back in installments. Your own advances show on Home.",
+    "where": "Requests › Advances",
+    "href": "/requests/advances",
+    "guide": "advances"
+  },
+  {
+    "id": "bonuses",
+    "date": "2026-12-02",
+    "kind": "new",
+    "area": "Requests",
+    "title": "Bonuses",
+    "text": "Finance can add a gift or a bonus from True North to your next invoice or pay. It shows in Requests, Bonuses.",
+    "where": "Requests › Bonuses",
+    "href": "/requests/bonuses",
+    "guide": "bonuses"
+  }
+]
