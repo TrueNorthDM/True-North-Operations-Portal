@@ -15,7 +15,7 @@
  */
 
 import { useEffect, useState } from 'react'
-import { BTN } from '@/lib/ui/buttons'
+import { BTN, BTN_ICON } from '@/lib/ui/buttons'
 import { pageBuild } from '@/lib/ui/page-build'
 
 const KEY = 'tn-slow-reload'
@@ -68,7 +68,7 @@ export function SlowLoadHint() {
           : 'This is taking longer than usual.'}
       </span>
       <button type="button" onClick={() => window.location.reload()} className={BTN.smallWhite}>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={RELOAD} /></svg>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={BTN_ICON.white} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={RELOAD} /></svg>
         Reload
       </button>
     </div>
