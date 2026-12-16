@@ -35,7 +35,7 @@ import { db, keysOfJob, loadCatalog, loadDirectory, viewerFor, type Catalog, typ
 import { loadEarlyFrom, switchFor } from '@/lib/timeclock/early-window'
 import { activityNeedsNotes, offeredOn, structureOn } from '@/lib/timeclock/entry-rules'
 import {
-  audit, cleanFields, cleanNotes, loadEntry, loadSubmissions, lockOn, overlapFor, rewriteSpan, snapshot, type EntryRow,
+  audit, cleanFields, cleanNotes, loadEntry, loadSubmissions, lockOn, overlapFor, rewriteSpan, snapshot, tapsAfterEdit, type EntryRow,
 } from '@/lib/timeclock/clocky-store'
 import { correctionHistory, entryHistory, loadEntries, loadSubmitSummary, type EntriesQuery } from '@/lib/timeclock/clocky-entries'
 import { loadChoicesFor } from '@/lib/timeclock/clocky-panel'
@@ -470,6 +470,8 @@ export async function editEntry(input: EntryInput & { id: number }): Promise<Res
       fields: f.fields,
       notes: cleanNotes(input.notes),
       kind: start ? 'clock' : 'manual',
+      // A start or end moved by hand: the timer follows the edited time, not the old tap.
+      ...tapsAfterEdit(e, start, end),
     }
     // Both structures' fields: a change of a 2026 project's Activity alone is a change, and it is saved.
     const changes = changesBetween(snapshot(e, catalog), snapshot({ ...e, ...next }, catalog), [catalog.keys, catalog.keys2026], zone)

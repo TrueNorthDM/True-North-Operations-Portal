@@ -38,6 +38,24 @@ export function snapshot(e: Partial<EntryRow>, catalog: Catalog, extra: Partial<
   }
 }
 
+/**
+ * The clock's own taps after a start or end is changed by hand (owner, 16 December 2026: moved
+ * 30 minutes back, the timer still counted from the tap). A moved start or end is no longer
+ * when the clock was tapped, so that tap is dropped and the timer and "Counted from" follow the
+ * edited time; a session that began with this entry begins at its new start. Pure.
+ */
+export function tapsAfterEdit(e: Pick<EntryRow, 'started_at' | 'ended_at' | 'started_at_real' | 'session_started_at'>, start: string | null, end: string | null): Partial<EntryRow> {
+  const ms = (t: string | null | undefined) => (t ? Date.parse(t) : null)
+  const out: Partial<EntryRow> = {}
+  if (ms(e.started_at) !== ms(start)) {
+    out.started_at_real = null
+    const began = ms(e.session_started_at)
+    if (start && began !== null && (began === ms(e.started_at_real) || began === ms(e.started_at))) out.session_started_at = start
+  }
+  if (ms(e.ended_at) !== ms(end)) out.ended_at_real = null
+  return out
+}
+
 export interface AuditLine {
   entryId: number | null
   action: string
