@@ -65,6 +65,15 @@ Two things specific to this server:
   swap, check `/login`, and go back to the previous build if the new one does
   not answer. Each environment has its own build, because the browser code
   carries its addresses. Keeps the build cache at 3 GB.
+- `nightly-deploy.sh` (owner, 16 December 2026): **production is deployed every
+  night at 10 PM New York time**, by `tnportal-nightly-deploy.timer` (`systemd/`,
+  installed in `/etc/systemd/system`; the script as root in `/opt/tnportal/bin`).
+  It deploys the commit live on staging when it is newer than production's, after
+  staging catches up with main (it waits up to 45 minutes), through
+  `actions-deploy.sh`. 10 PM New York is the hour with the fewest people on the
+  clock. Log: `/opt/tnportal/logs/nightly-deploy.log`; `DRY_RUN=1` says what it
+  would do. A change does not go to production by hand: only something urgent,
+  and the owner is told.
 
 ## Database gate (`deploy/portal/db-gate.sh`)
 
@@ -103,7 +112,7 @@ main lands there first; production changes only when a commit is promoted.
 | Portal container | `tnportal-portal`, 127.0.0.1:3000, `portal.env` | `tnportal-staging`, 127.0.0.1:3001, `staging.env` |
 | Supabase | `/opt/tnportal/supabase`, project `supabase`, gateway 127.0.0.1:8000 | `/opt/tnportal/supabase-staging`, project `supabase-staging`, gateway 127.0.0.1:8001 |
 | Supabase's public address | db.truenorthportal.online | the staging address itself: `/auth/v1`, `/rest/v1` and `/storage/v1` go to its gateway |
-| Deploy | Actions, "Promote to production" (`deploy-server.yml`) | every push (`deploy-staging.yml`) |
+| Deploy | every night at 10 PM New York (`nightly-deploy.sh`); by hand only when urgent | every push (`deploy-staging.yml`) |
 | Scheduled jobs, Monday webhooks, backups, watch | yes | none |
 | Emails the portal sends (invitations) | everyone | only `STAGING_EMAIL_ALLOWLIST` |
 

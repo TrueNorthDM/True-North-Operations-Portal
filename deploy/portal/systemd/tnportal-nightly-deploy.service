@@ -1,0 +1,9 @@
+# The nightly production deploy (deploy/portal/nightly-deploy.sh; owner, 16 December 2026).
+[Unit]
+Description=True North portal: nightly production deploy
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/tnportal/bin/nightly-deploy.sh
+TimeoutStartSec=2h
