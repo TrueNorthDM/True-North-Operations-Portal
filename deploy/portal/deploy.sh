@@ -75,20 +75,27 @@ if [ -f "$STATE" ]; then
 
   # Point the switch at the new colour and reload it (a check first, so a bad file never goes live).
   CONF=/opt/tnportal/switch/$ENVIRONMENT.conf
-  sed "s/__UPSTREAM__/$CONTAINER-$NEW/" deploy/switch/nginx.conf.template > "$CONF.next"
+  SW="tnportal-switch-$ENVIRONMENT"
   cp "$CONF" "$CONF.before" 2>/dev/null || true
-  mv "$CONF.next" "$CONF"
-  if ! docker exec "tnportal-switch-$ENVIRONMENT" nginx -t >/dev/null 2>&1; then
+  # Written over the same file (never replaced): the switch mounts this one file, and a
+  # new file would stay invisible to it (the staging test of 15 December 2026).
+  sed "s/__UPSTREAM__/$CONTAINER-$NEW/" deploy/switch/nginx.conf.template > "$CONF"
+  if ! docker exec "$SW" grep -q "$CONTAINER-$NEW:" /etc/nginx/conf.d/default.conf || ! docker exec "$SW" nginx -t >/dev/null 2>&1; then
     echo "The switch refused the new setting; $OLD keeps serving" >&2
     [ -f "$CONF.before" ] && cp "$CONF.before" "$CONF"
     colour "$NEW" "$SHA" stop >/dev/null 2>&1 || true
     exit 1
   fi
-  docker exec "tnportal-switch-$ENVIRONMENT" nginx -s reload
+  docker exec "$SW" nginx -s reload
   echo "$NEW" > "$STATE"
   sleep 2
-  answers "$PORT" || { echo "The switch does not answer after the reload; going back to $OLD" >&2
-    cp "$CONF.before" "$CONF"; docker exec "tnportal-switch-$ENVIRONMENT" nginx -s reload; echo "$OLD" > "$STATE"; exit 1; }
+  # It must answer, and from the new colour: what the switch runs now names it.
+  if ! answers "$PORT" || ! docker exec "$SW" nginx -T 2>/dev/null | grep -q "proxy_pass http://$CONTAINER-$NEW:3000"; then
+    echo "The switch does not serve $NEW after the reload; going back to $OLD" >&2
+    cp "$CONF.before" "$CONF"; docker exec "$SW" nginx -s reload; echo "$OLD" > "$STATE"
+    colour "$NEW" "$SHA" stop >/dev/null 2>&1 || true
+    exit 1
+  fi
   echo "Live on $ENVIRONMENT: $SHA"
 
   # The old colour finishes what it was answering, then stops (kept, for a quick way back).
