@@ -1,4 +1,5 @@
 import { CARD } from '@/lib/ui/type'
+import { SlowLoadHint } from './SlowLoadHint'
 /**
  * What a page looks like before its data arrives.
  *
@@ -29,6 +30,7 @@ export function PageSkeleton() {
   return (
     <div role="status" aria-live="polite" aria-busy="true" className="space-y-6">
       <span className="sr-only">Loading</span>
+      <SlowLoadHint />
 
       <div className="space-y-3" aria-hidden="true">
         <div className={`${bar} h-3.5 w-64 max-w-full`} />
