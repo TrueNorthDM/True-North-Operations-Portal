@@ -47,19 +47,22 @@ describe('My agenda, today', () => {
   it('is empty on a day with nothing of theirs, and still has Next', () => {
     const r = myAgenda(ITEMS.filter(x => !x.mine && x.who?.id !== ME), TODAY, ME, 'BR')
     expect(r.today).toEqual([])
-    expect(r.next.map(x => x.title)).toEqual(['Christmas Day', "New Year's Day", 'Martin Luther King Jr. Day'])
+    expect(r.next.map(x => x.title)).toEqual(['Christmas Day', "New Year's Day"])
   })
 })
 
 describe('My agenda, Next', () => {
-  it('lists the next three things after today, theirs and the holidays', () => {
+  it('lists the next two things after today, theirs and the holidays (compact, 16 December 2026)', () => {
     const { next } = myAgenda(ITEMS, TODAY, ME, 'BR')
     expect(next.map(r => [r.top, r.big, r.title, r.sub])).toEqual([
       ['Wed', '16', 'Weekly leadership', '10:00 AM, 1 hour'],
       ['Fri', '25', 'Christmas Day', 'Company holiday (US) · Holiday in Brazil'],
-      ['Fri', '1', "New Year's Day", 'Company holiday (US) · Holiday in Brazil'],
     ])
     expect(next[1].flags).toEqual(['🇺🇸', '🇧🇷'])
+  })
+  it('names a holiday with the same name in both countries once, whatever the apostrophe', () => {
+    const items = [hol('2027-01-01', "New Year's Day"), hol('2027-01-01', 'New Year\u2019s Day', 'BR')]
+    expect(myAgenda(items, '2026-12-30', ME, 'BR').next[0].title).toBe("New Year's Day")
   })
 })
 
@@ -83,7 +86,7 @@ describe('Holidays by country', () => {
     for (const c of ['US', null]) {
       const r = later(c)
       expect(r.next.map(x => [x.title, x.sub])).toEqual([
-        ['Christmas Day', 'Company holiday'], ["New Year's Day", 'Company holiday'], ['Martin Luther King Jr. Day', 'Company holiday'],
+        ['Christmas Day', 'Company holiday'], ["New Year's Day", 'Company holiday'],
       ])
     }
   })

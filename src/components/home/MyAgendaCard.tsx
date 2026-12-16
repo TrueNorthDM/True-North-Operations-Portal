@@ -20,7 +20,7 @@ import type { AgendaKind } from '@/lib/agenda/model'
 
 const DISPLAY = 'font-(family-name:--font-display)'
 const LABEL = `${DISPLAY} font-extrabold text-[11px] tracking-[.09em] uppercase text-[#94C4C5]`
-const FRAME = 'flex-none w-full sm:w-[380px] box-border rounded-2xl border border-[#ffffff]/16 bg-[#ffffff]/[.08] px-[18px] py-4 flex flex-col gap-2.5 leading-[normal]'
+const FRAME = 'flex-none w-full sm:w-[380px] box-border rounded-2xl border border-[#ffffff]/16 bg-[#ffffff]/[.08] px-3.5 py-3 flex flex-col gap-2 leading-[normal]'
 
 /** The tiles on navy: the kinds' colours, lightened for the band. */
 const TILE: Partial<Record<AgendaKind, { bg: string; fg: string }>> = {
@@ -57,51 +57,44 @@ export function MyAgendaCard({ data, zone, serverNow, frozen = false, linked = t
   }
 
   const { past, badge } = myAgendaNow(data.today, hourIn(new Date(nowMs), zone))
-  const n = data.today.length
-  return (
-    <div className={FRAME} aria-label="My agenda">
-      <div className="flex items-baseline justify-between gap-2.5">
-        <span className={LABEL}>My agenda · Today</span>
-        {n > 0 && <span className="text-[12.5px] text-[#c9d4e6]">{n} {n === 1 ? 'thing' : 'things'}</span>}
-      </div>
-      {data.today.map(r => <Row key={r.id} r={r} past={past.has(r.id)} badge={badge?.id === r.id ? badge.text : null} linked={linked} />)}
-      {!n && <span className="text-[13.5px] text-[#ffffff]/85">Nothing on your agenda today</span>}
-      <div className="h-px bg-[#ffffff]/14" />
-      <span className={LABEL}>Next</span>
-      {data.next.map(r => <Row key={r.id} r={r} past={false} badge={null} linked={linked} />)}
-      {!data.next.length && <span className="text-[13px] text-[#c9d4e6]">Nothing in the next month.</span>}
-      {linked && (
-        <Link href="/agenda" className={`${DISPLAY} inline-flex items-center gap-1 self-start font-extrabold text-[13.5px] text-[#94C4C5] hover:text-[#ffffff]`}>
-          Open my Agenda<Icon d="M9 6l6 6-6 6" size={14} width={2.2} />
-        </Link>
-      )}
-    </div>
-  )
-}
-
-function Row({ r, past, badge, linked }: { r: MyRow; past: boolean; badge: string | null; linked: boolean }) {
-  const tile = TILE[r.k] ?? TILE.event!
-  const body = (
+  // Compact (owner, 16 December 2026, option A): today with its line under, then the next two on one
+  // line each, their detail on hover; the whole card is one link to the Agenda.
+  const inner = (
     <>
-      <span className={`w-16 flex-none ${DISPLAY} font-black text-[15px] leading-[1.1] text-[#ffffff] tabular-nums ${past ? 'opacity-50' : ''}`}>
-        {r.top && <span className="block text-[10.5px] font-extrabold tracking-[.08em] uppercase text-[#94C4C5]">{r.top}</span>}
-        {r.big}
-      </span>
-      <span aria-hidden="true" className={`h-8 rounded-[9px] flex items-center justify-center flex-none gap-px ${r.flags.length > 1 ? 'w-11' : 'w-8'}`} style={{ background: tile.bg, color: tile.fg }}>
-        {r.flags.length ? r.flags.map(f => <span key={f} className="text-[14px] leading-none">{f}</span>) : <Icon d={r.d} size={16} width={2} />}
-      </span>
-      <span className="flex-1 min-w-0 flex flex-col gap-0.5">
-        <span className={`${DISPLAY} font-extrabold text-[14px] leading-[1.25] text-[#ffffff]`}>
-          <span className={past ? 'opacity-50' : ''}>{r.title}</span>
-          {badge && <span className="ml-1.5 align-[2px] whitespace-nowrap rounded-full bg-[#F2C40A] px-[7px] py-px text-[10.5px] font-extrabold tracking-[.08em] uppercase text-[#012358]">{badge}</span>}
-        </span>
-        <span className="text-[12.5px] text-[#c9d4e6]">{r.sub}</span>
-      </span>
+      <div className="flex items-center justify-between gap-2.5">
+        <span className={LABEL}>My agenda</span>
+        {linked && <Icon d="M9 6l6 6-6 6" size={14} width={2.4} />}
+      </div>
+      {data.today.map(r => <Row key={r.id} r={r} today past={past.has(r.id)} badge={badge?.id === r.id ? badge.text : null} />)}
+      {!data.today.length && <span className="text-[13px] text-[#ffffff]/85">Nothing on your agenda today</span>}
+      {data.next.length > 0 && <div className="h-px bg-[#ffffff]/12" />}
+      {data.next.map(r => <Row key={r.id} r={r} today={false} past={false} badge={null} />)}
     </>
   )
-  const cls = 'flex items-center gap-2.5 rounded-[10px] -mx-1.5 px-1.5 py-1'
-  // A click opens the Agenda on its day with its card open, as Team Agenda's rows do.
   return linked
-    ? <Link href={`/agenda?view=week&d=${r.day}&e=${encodeURIComponent(r.id)}`} className={`${cls} transition-colors hover:bg-[#ffffff]/[.08] focus-visible:outline-2 focus-visible:outline-[#94C4C5]`}>{body}</Link>
-    : <div className={cls}>{body}</div>
+    ? <Link href="/agenda" aria-label="My agenda: open the Agenda" className={`${FRAME} no-underline text-[#94C4C5] transition-colors hover:bg-[#ffffff]/[.13] hover:border-[#94C4C5]/60 focus-visible:outline-2 focus-visible:outline-[#94C4C5]`}>{inner}</Link>
+    : <div className={FRAME} aria-label="My agenda">{inner}</div>
+}
+
+function Row({ r, today, past, badge }: { r: MyRow; today: boolean; past: boolean; badge: string | null }) {
+  const tile = TILE[r.k] ?? TILE.event!
+  // Today all day says "Today"; a timed row today its hour; Next its weekday and day.
+  const allDayToday = today && r.s == null
+  return (
+    <div className="flex items-center gap-2.5" title={r.sub ? `${r.title}: ${r.sub}` : r.title}>
+      <span className={`w-[54px] flex-none ${DISPLAY} font-black text-[12.5px] leading-[1.1] text-[#ffffff] tabular-nums whitespace-nowrap ${past ? 'opacity-50' : ''}`}>
+        {allDayToday ? 'Today' : <>{r.top && <span className="mr-1 text-[10.5px] font-extrabold tracking-[.08em] uppercase text-[#94C4C5]">{r.top}</span>}{r.big}</>}
+      </span>
+      <span aria-hidden="true" className={`h-[26px] rounded-[7px] flex items-center justify-center flex-none gap-px ${r.flags.length > 1 ? 'w-[38px]' : 'w-[26px]'}`} style={{ background: tile.bg, color: tile.fg }}>
+        {r.flags.length ? r.flags.map(f => <span key={f} className="text-[11.5px] leading-none">{f}</span>) : <Icon d={r.d} size={14} width={2} />}
+      </span>
+      <span className="flex-1 min-w-0 flex flex-col">
+        <span className={`${DISPLAY} font-extrabold text-[13.5px] leading-[1.25] text-[#ffffff] ${today ? '' : 'truncate'}`}>
+          <span className={past ? 'opacity-50' : ''}>{r.title}</span>
+          {badge && <span className="ml-1.5 align-[2px] whitespace-nowrap rounded-full bg-[#F2C40A] px-[7px] py-px text-[10px] font-extrabold tracking-[.08em] uppercase text-[#012358]">{badge}</span>}
+        </span>
+        {today && r.sub && <span className="text-[12px] text-[#c9d4e6] truncate">{r.sub}</span>}
+      </span>
+    </div>
+  )
 }

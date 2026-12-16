@@ -46,7 +46,8 @@ export interface MyRow {
 }
 export interface MyAgenda { today: MyRow[]; next: MyRow[] }
 
-export const MY_NEXT = 3
+// Two (owner, 16 December 2026: the compact My agenda, option A).
+export const MY_NEXT = 2
 
 const isWeekend = (iso: string) => dow(iso) % 6 === 0
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -134,7 +135,9 @@ export function myAgenda(items: readonly AgendaItem[], today: string, meId: stri
   for (const h of holidayRows(items, home)) {
     if (h.day < today) continue
     const first = (h.us ?? h.own)!
-    const title = h.us && h.own && h.us.title !== h.own.title ? `${h.us.title} / ${h.own.title}` : first.title ?? ''
+    // The same name in both countries once ("New Year's Day", whatever the apostrophe), two names joined.
+    const same = (a?: string | null, b?: string | null) => (a ?? '').replace(/[\u2018\u2019]/g, "'").trim().toLowerCase() === (b ?? '').replace(/[\u2018\u2019]/g, "'").trim().toLowerCase()
+    const title = h.us && h.own && !same(h.us.title, h.own.title) ? `${h.us.title} / ${h.own.title}` : first.title ?? ''
     const flags = [...(h.us ? [flagOf('US')] : []), ...(h.own && home ? [flagOf(home)] : [])]
     const row: MyRow = {
       id: first.id, day: h.day, k: 'hol', s: null, e: null, d: '', flags, title, sub: holidaySub(!!h.us, !!h.own, home),

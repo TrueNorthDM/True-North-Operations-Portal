@@ -62,7 +62,7 @@ export function DayBanner({ firstName, zone, summary, serverNow, agenda, sample 
   return (
     <section
       aria-label="Your day"
-      className="relative overflow-hidden min-h-[310px] px-5 pt-[30px] pb-[84px] md:px-9"
+      className="relative overflow-hidden min-h-[216px] px-5 pt-[22px] pb-[66px] md:px-9"
       style={{ background: 'linear-gradient(180deg, #0a2f63, #012358)' }}
     >
       <Sunrise anchorLeft={`calc(36px + (100% - 72px) * ${sunAt.toFixed(4)})`} anchorTop="calc(100% - 130px)" glowAt={`${Math.round(sunAt * 100)}% 60%`} scale={0.75} moving />
@@ -78,7 +78,7 @@ export function DayBanner({ firstName, zone, summary, serverNow, agenda, sample 
         {agenda}
       </div>
 
-      <div className="absolute left-5 right-5 md:left-9 md:right-9 bottom-5">
+      <div className="absolute left-5 right-5 md:left-9 md:right-9 bottom-3.5">
         <div className="relative h-3 rounded-full bg-[#ffffff]/10">
           {segs.map((s, i) => (
             <div key={i} className="absolute inset-y-0 rounded-full bg-[#F2C40A]" style={{ left: pct(s.left), width: pct(s.width) }} />
