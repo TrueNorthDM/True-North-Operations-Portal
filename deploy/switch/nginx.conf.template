@@ -5,6 +5,12 @@ server {
   listen 3000;
   # Receipts and imports (the portal's own limits are lower).
   client_max_body_size 60m;
+  # Signed-in pages carry big headers both ways (the session cookies): nginx's 4-8 KB default
+  # answered 502 to signed-in people (16 December 2026). Generous, like LiteSpeed's.
+  large_client_header_buffers 8 64k;
+  proxy_buffer_size 128k;
+  proxy_buffers 8 128k;
+  proxy_busy_buffers_size 256k;
   location / {
     proxy_pass http://__UPSTREAM__:3000;
     proxy_http_version 1.1;
