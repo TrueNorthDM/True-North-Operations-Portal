@@ -9,7 +9,8 @@
  */
 
 import Link from 'next/link'
-import { useEffect, useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Segmented } from '@/components/ui/Segmented'
 import { Icon } from '@/components/clocky/entries/ui'
 import { Select } from '@/components/ui/Select'
@@ -28,7 +29,17 @@ const label = (k: NoteKind) => KINDS.find(x => x.id === k)?.label ?? k
 const dayText = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 
 export function WhatsNew({ nights, markSeen }: { nights: Night[]; markSeen: () => Promise<unknown> }) {
-  useEffect(() => { void markSeen().catch(() => { /* the dot stays until next time */ }) }, [markSeen])
+  const router = useRouter()
+  // Seen: the dot on the manual's icon and the bell's What's new notes go at once, not on the next
+  // full load. The rail and the bell live in the layout, which a move between pages keeps as it was,
+  // so it is read again (owner, 17 December 2026).
+  // Once a visit: the refresh hands this page a new markSeen, which must not start it again.
+  const done = useRef(false)
+  useEffect(() => {
+    if (done.current) return
+    done.current = true
+    void markSeen().then(r => { if ((r as { ok?: boolean } | undefined)?.ok) router.refresh() }).catch(() => { /* the dot stays until next time */ })
+  }, [markSeen, router])
   const [kind, setKind] = useState<'all' | NoteKind>('all')
   const [area, setArea] = useState('')
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(nights.slice(0, 1).map(n => n.key)))

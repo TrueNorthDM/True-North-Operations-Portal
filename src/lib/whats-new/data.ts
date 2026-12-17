@@ -76,7 +76,11 @@ export async function pinnedCount(personId: string | null, viewer: { admin: bool
 
 /** Opening What's new: the dot on the manual's icon goes until the next release. */
 export async function markSeen(personId: string): Promise<void> {
-  await db().from('whats_new_seen').upsert({ person_id: personId, seen_at: new Date().toISOString() }, { onConflict: 'person_id' })
+  const at = new Date().toISOString()
+  await db().from('whats_new_seen').upsert({ person_id: personId, seen_at: at }, { onConflict: 'person_id' })
+  // Opening What's new reads its bell notes too, however it was opened (owner, 17 December 2026).
+  const r = await db().from('notifications').update({ read_at: at }).eq('person_id', personId).eq('type_key', 'whats-new').is('read_at', null)
+  if (r.error) console.error('[whats-new] bell notes:', r.error.message)
 }
 
 /** Whether a release went live after this person last opened What's new (the manual's dot). */
