@@ -138,20 +138,29 @@ export const defaultYear = (now = new Date()) => Number(reviewToday(now).slice(0
 export interface RosterRow extends RosterPerson { avatarUrl: string | null; emails: string[] }
 export interface Roster { people: Map<string, RosterRow>; members: RosterMembership[]; teams: Map<string, RosterTeam & { color: string | null }> }
 
+/**
+ * Where the review's emails go, first choice first: the work mailboxes before the personal
+ * one, in the order the rest of the portal uses (lib/directory/current-person.ts). Without a
+ * True North address the GoodNews or COE one is the work address (Saheed, 17 December 2026:
+ * his review went to his personal Gmail).
+ */
+export const reviewEmails = (p: { email_true_north: string | null; email_goodnews: string | null; email_coe: string | null; email_personal: string | null }): string[] =>
+  [p.email_true_north, p.email_goodnews, p.email_coe, p.email_personal].map(e => (e ?? '').trim()).filter(Boolean)
+
 export const loadRoster = cache(async (): Promise<Roster> => {
   const c = rdb()
   const [p, m, t] = await Promise.all([
-    c.from('people').select('id, full_name, status, employment_type, manager_id, title, hire_date, avatar_url, email_true_north, email_personal').order('full_name').limit(2000),
+    c.from('people').select('id, full_name, status, employment_type, manager_id, title, hire_date, avatar_url, email_true_north, email_goodnews, email_coe, email_personal').order('full_name').limit(2000),
     c.from('team_members').select('person_id, team_id, position, is_primary').limit(5000),
     c.from('teams').select('id, name, color').order('sort_order'),
   ])
-  const people = must<{ id: string; full_name: string; status: string | null; employment_type: string | null; manager_id: string | null; title: string | null; hire_date: string | null; avatar_url: string | null; email_true_north: string | null; email_personal: string | null }[]>(p, 'People could not be read')
+  const people = must<{ id: string; full_name: string; status: string | null; employment_type: string | null; manager_id: string | null; title: string | null; hire_date: string | null; avatar_url: string | null; email_true_north: string | null; email_goodnews: string | null; email_coe: string | null; email_personal: string | null }[]>(p, 'People could not be read')
   const members = must<{ person_id: string; team_id: string; position: string | null; is_primary: boolean }[]>(m, 'Teams could not be read')
   const teams = must<{ id: string; name: string; color: string | null }[]>(t, 'Teams could not be read')
   return {
     people: new Map(people.map(x => [x.id, {
       id: x.id, name: x.full_name, active: !x.status || x.status === 'active', employmentType: x.employment_type, managerId: x.manager_id,
-      title: x.title, hireDate: x.hire_date, avatarUrl: x.avatar_url, emails: [x.email_true_north, x.email_personal].filter((e): e is string => !!e),
+      title: x.title, hireDate: x.hire_date, avatarUrl: x.avatar_url, emails: reviewEmails(x),
     }])),
     members: members.map(x => ({ personId: x.person_id, teamId: x.team_id, position: x.position, isPrimary: x.is_primary })),
     teams: new Map(teams.map(x => [x.id, { id: x.id, name: x.name, color: x.color }])),

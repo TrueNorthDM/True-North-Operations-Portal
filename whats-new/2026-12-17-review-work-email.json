@@ -1,0 +1,12 @@
+[
+  {
+    "id": "review-emails-work-address",
+    "date": "2026-12-17",
+    "kind": "fixed",
+    "area": "Annual review",
+    "title": "Review emails go to your work address",
+    "text": "The annual review's emails now go to your work email (True North, GoodNews or COE), like everything else from the portal. Before, people without a True North address got them in their personal email.",
+    "where": "Human Resources › My reviews",
+    "href": "/human-resources"
+  }
+]
