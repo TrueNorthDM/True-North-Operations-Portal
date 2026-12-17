@@ -45,7 +45,15 @@ done
 staging="$(tag_of staging)"
 production="$(tag_of production)"
 if [ -z "$staging" ]; then say "Could not read what staging runs: nothing deployed."; exit 1; fi
-if [[ "$staging" == "$production"* || "$production" == "$staging"* ]]; then say "Production already runs $production: nothing new."; exit 0; fi
+record_whats_new() { # tonight's notes become tonight's release, and everyone is told in the bell; nothing new: nothing happens
+  if as_portal "$APP/deploy/cron/run.sh '/api/cron/whats-new?commit=$1'"; then say "What's new recorded (cron.log has the answer)."; else say "What's new could not be recorded (see cron.log)."; fi
+}
+if [[ "$staging" == "$production"* || "$production" == "$staging"* ]]; then
+  say "Production already runs $production: nothing new."
+  # Deployed by hand earlier today (something urgent): its notes are still tonight's.
+  [ -z "$DRY" ] && record_whats_new "$production"
+  exit 0
+fi
 
 if [ -n "$DRY" ]; then say "Would deploy $staging to production (it runs $production)."; exit 0; fi
 while busy; do sleep 30; done
@@ -54,7 +62,7 @@ if as_portal "cd $APP && SSH_ORIGINAL_COMMAND='deploy $staging' /opt/tnportal/bi
   say "Done: production runs $(tag_of production)."
   # What's new: tonight's notes become tonight's release, and everyone is told in the bell. Through the
   # scheduled jobs' own runner (deploy/cron/run.sh: the secret stays in portal.env, its answer in cron.log).
-  if as_portal "$APP/deploy/cron/run.sh '/api/cron/whats-new?commit=$staging'"; then say "What's new recorded (cron.log has the answer)."; else say "What's new could not be recorded (see cron.log)."; fi
+  record_whats_new "$staging"
 else
   say "The deploy of $staging failed: production still runs $(tag_of production)."
   exit 1
