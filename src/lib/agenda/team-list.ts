@@ -16,7 +16,7 @@ import { eventsUrl, onTeamList, sendToGoogle } from './google-events'
 export interface TeamListReport { calendar: string; events: { moved: number; failed: number[] }; timeOff: { moved: number; notThere: number; failed: number[] } }
 
 /** A calendar id as Google gives it in the calendar's settings (Integrate calendar). */
-export const isCalendarId = (s: string) => /^[a-z0-9._%+-]+@group\.calendar\.google\.com$/i.test(s)
+export const isCalendarId = (s: string) => /^[a-z0-9_.%+-]+@group\.calendar\.google\.com$/i.test(s)
 
 export async function openTeamList(calendar: string): Promise<TeamListReport> {
   if (!isCalendarId(calendar)) throw new Error('That is not a Google calendar id (…@group.calendar.google.com).')

@@ -60,6 +60,8 @@ describe("the team calendar's own list (owner, 17 December 2026)", () => {
     expect(eventsUrl(null)).toBe('https://www.googleapis.com/calendar/v3/calendars/primary/events')
     expect(eventsUrl(side)).toBe('https://www.googleapis.com/calendar/v3/calendars/abc123%40group.calendar.google.com/events')
     expect(isCalendarId(side)).toBe(true)
+    // A calendar made in Google Calendar: "c_" and 64 hex characters.
+    expect(isCalendarId('c_7d681a6e11a9cb6587cbd9e1e0f967bb74c17ae8a3213f5d8fb6c0fc35d4cb87@group.calendar.google.com')).toBe(true)
     expect(isCalendarId('office@truenorthdigitalmarketing.com')).toBe(false)
     expect(isCalendarId('x@group.calendar.google.com/../y')).toBe(false)
   })
