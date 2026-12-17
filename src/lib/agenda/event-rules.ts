@@ -177,7 +177,9 @@ const clean = (s: unknown, max: number) => String(s ?? '').trim().slice(0, max)
 export function checkDrawer(input: DrawerInput, r: DrawerRights): { ok: true; row: DrawerRow; guests: GuestIn[] } | { ok: false; error: string } {
   const t = TYPES.find(x => x.id === input?.type)
   if (!t || !typesFor(r.level).includes(t.id)) return { ok: false, error: 'That type is not open to your access.' }
-  const title = clean(input.title, 160)
+  // A Schedule change left with only the name the drawer fills in ("Alyssa Sommerville:") says what it is (owner, 17 December 2026).
+  const typed = clean(input.title, 160)
+  const title = t.id === 'schedule' && /:$/.test(typed) ? `${typed} Schedule change`.slice(0, 160) : typed
   if (!title) return { ok: false, error: 'Give it a title.' }
   if (!ISO.test(input.date ?? '')) return { ok: false, error: 'Pick a date.' }
   const reminder = t.id === 'reminder', block = t.id === 'block', schedule = t.id === 'schedule'

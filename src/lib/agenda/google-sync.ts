@@ -6,16 +6,21 @@
  * added straight to the team calendar (office@) shows on the Agenda for
  * everyone. Events added straight to someone's own calendar stay off the
  * Agenda: they only count as busy times. Server only.
+ *
+ * The team calendar's own list (owner, 17 December 2026): office@'s separate
+ * calendar for time off, Schedule changes, Reminders and Block time is read
+ * the same way, with its own sync token; an event matches its row on the
+ * calendar it is on (agenda_events.google_calendar_id), so a move between the
+ * two never reads as a deletion.
  */
 
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isZoomLink, withoutZoomLine } from './zoom-oauth'
 import { accessTokenFor } from './google-app'
-import { answersIn } from './google-events'
+import { answersIn, eventsUrl } from './google-events'
 import { DC, localOf } from './time'
 import { fromRRule, lastDay } from './recurrence'
 
-const API = 'https://www.googleapis.com/calendar/v3/calendars/primary/events'
 /** The first read of an account looks this far back; later reads ask only for changes. */
 const FIRST_BACK_MS = 30 * 864e5
 const PAGES = 20
@@ -92,7 +97,7 @@ export function fieldsOf(g: GoogleItem): {
   return null
 }
 
-async function changes(token: string, syncToken: string | null): Promise<{ items: GoogleItem[]; next: string | null } | 'reset'> {
+async function changes(token: string, syncToken: string | null, calendar: string | null): Promise<{ items: GoogleItem[]; next: string | null } | 'reset'> {
   const items: GoogleItem[] = []
   let page: string | null = null
   for (let i = 0; i < PAGES; i++) {
@@ -101,7 +106,7 @@ async function changes(token: string, syncToken: string | null): Promise<{ items
     if (syncToken) q.set('syncToken', syncToken)
     else q.set('timeMin', new Date(Date.now() - FIRST_BACK_MS).toISOString())
     if (page) q.set('pageToken', page)
-    const res = await fetch(`${API}?${q}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20_000) })
+    const res = await fetch(`${eventsUrl(calendar)}?${q}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20_000) })
     // The token is too old for Google: start again from a full read.
     if (res.status === 410) return 'reset'
     const json = await res.json().catch(() => null) as { items?: GoogleItem[]; nextPageToken?: string; nextSyncToken?: string } | null
@@ -119,7 +124,7 @@ export interface SyncReport { accounts: number; updated: number; deleted: number
 export async function syncFromGoogle(): Promise<SyncReport> {
   const c = createAdminClient()
   const report: SyncReport = { accounts: 0, updated: 0, deleted: 0, added: 0, errors: [] }
-  const { data: accts, error } = await c.from('agenda_accounts').select('id, email, team_calendar, person_id').eq('source', 'google').eq('status', 'connected')
+  const { data: accts, error } = await c.from('agenda_accounts').select('id, email, team_calendar, person_id, side_calendar_id').eq('source', 'google').eq('status', 'connected')
   if (error) throw new Error(error.message)
   const { data: people } = await c.from('people').select('id, email_true_north, email_goodnews').eq('status', 'active')
   const personOf = new Map<string, string>()
@@ -127,21 +132,33 @@ export async function syncFromGoogle(): Promise<SyncReport> {
     for (const e of [p.email_true_north, p.email_goodnews]) if (e) personOf.set(e.trim().toLowerCase(), p.id)
   }
 
-  for (const a of (accts ?? []) as { id: number; email: string; team_calendar: boolean; person_id: string | null }[]) {
+  for (const a of (accts ?? []) as { id: number; email: string; team_calendar: boolean; person_id: string | null; side_calendar_id: string | null }[]) {
     report.accounts++
+    let token: string | null
+    try { token = await accessTokenFor(a.id) } catch (e) { report.errors.push(`${a.email}: ${e instanceof Error ? e.message : String(e)}`); continue }
+    if (!token) continue
+    // The account's primary calendar, and the team calendar's own list when it has one.
+    const calendars: { calendar: string | null; col: 'sync_token' | 'side_sync_token' }[] = [{ calendar: null, col: 'sync_token' }]
+    if (a.team_calendar && a.side_calendar_id) calendars.push({ calendar: a.side_calendar_id, col: 'side_sync_token' })
+    for (const { calendar, col } of calendars) await readCalendar(a, token, calendar, col)
+  }
+  return report
+
+  async function readCalendar(a: { id: number; email: string; team_calendar: boolean }, token: string, calendar: string | null, col: 'sync_token' | 'side_sync_token') {
+    // A row on this calendar of this account.
+    const here = <Q extends { is: (k: 'google_calendar_id', v: null) => Q; eq: (k: 'google_calendar_id', v: string) => Q }>(q: Q): Q => (calendar ? q.eq('google_calendar_id', calendar) : q.is('google_calendar_id', null))
     try {
-      const token = await accessTokenFor(a.id)
-      if (!token) continue
-      const { data: t } = await c.from('agenda_account_tokens').select('sync_token').eq('account_id', a.id).maybeSingle()
-      let got = await changes(token, t?.sync_token ?? null)
-      if (got === 'reset') got = await changes(token, null)
+      const { data: t } = await c.from('agenda_account_tokens').select(col).eq('account_id', a.id).maybeSingle()
+      const had = ((t ?? null) as Record<string, string | null> | null)?.[col] ?? null
+      let got = await changes(token, had, calendar)
+      if (got === 'reset') got = await changes(token, null, calendar)
       if (got === 'reset') throw new Error('Google refused a full read')
-      const first = !t?.sync_token
+      const first = !had
 
       for (const g of got.items) {
         // One occurrence of a series the portal knows, changed or cancelled on its own in Google.
         if (g.recurringEventId) {
-          const { data: master } = await c.from('agenda_events').select('id, kind, type, audience, audience_team_ids, created_by, team_id, time_zone, skip_days, client, sent_from_account_id, source, starts_at').eq('sent_from_account_id', a.id).eq('google_event_id', g.recurringEventId).maybeSingle()
+          const { data: master } = await here(c.from('agenda_events').select('id, kind, type, audience, audience_team_ids, created_by, team_id, time_zone, skip_days, client, sent_from_account_id, source, starts_at').eq('sent_from_account_id', a.id).eq('google_event_id', g.recurringEventId)).maybeSingle()
           if (master) {
             const day = originalDay(g.originalStartTime, master.time_zone || DC)
             if (!day) continue
@@ -167,7 +184,7 @@ export async function syncFromGoogle(): Promise<SyncReport> {
             } else {
               const { data: made, error: insErr } = await c.from('agenda_events').insert({
                 ...cols, kind: master.kind, type: master.type, audience: master.audience, audience_team_ids: master.audience_team_ids,
-                created_by: master.created_by, team_id: master.team_id, client: master.client, sent_from_account_id: a.id,
+                created_by: master.created_by, team_id: master.team_id, client: master.client, sent_from_account_id: a.id, google_calendar_id: calendar,
                 add_to_google: false, source: master.source, series_id: master.id, original_day: day,
               }).select('id').single()
               if (insErr) throw new Error(insErr.message)
@@ -179,7 +196,7 @@ export async function syncFromGoogle(): Promise<SyncReport> {
             continue
           }
         }
-        const { data: ev } = await c.from('agenda_events').select('id').eq('sent_from_account_id', a.id).eq('google_event_id', g.id).maybeSingle()
+        const { data: ev } = await here(c.from('agenda_events').select('id').eq('sent_from_account_id', a.id).eq('google_event_id', g.id)).maybeSingle()
         if (g.status === 'cancelled') {
           if (ev) { await c.from('agenda_events').delete().eq('id', ev.id); report.deleted++ }
           continue
@@ -213,19 +230,18 @@ export async function syncFromGoogle(): Promise<SyncReport> {
           starts_at: f.starts_at, ends_at: f.ends_at, time_zone: f.time_zone, how: f.how, place: f.how === 'in_person' ? f.place : null,
           meet_link: f.meet_link, description: f.description, audience_team_ids: null, client: null,
           sent_from_account_id: a.id, created_by: null, add_to_google: false, source: 'google',
-          google_event_id: g.id, google_html_link: g.htmlLink ?? null, google_ical_uid: g.iCalUID ?? null, calendar_state: 'done',
+          google_event_id: g.id, google_calendar_id: calendar, google_html_link: g.htmlLink ?? null, google_ical_uid: g.iCalUID ?? null, calendar_state: 'done',
           ...(seriesOf(g.recurrence, f.start_date, f.time_zone || DC) ?? {}),
         }).select('id').single()
         if (insErr) throw new Error(insErr.message)
         await syncGuests(made.id as number, guests, personOf)
         report.added++
       }
-      await c.from('agenda_account_tokens').update({ sync_token: got.next, synced_at: new Date().toISOString() }).eq('account_id', a.id)
+      await c.from('agenda_account_tokens').update({ ...(col === 'sync_token' ? { sync_token: got.next } : { side_sync_token: got.next }), synced_at: new Date().toISOString() }).eq('account_id', a.id)
     } catch (e) {
-      report.errors.push(`${a.email}: ${e instanceof Error ? e.message : String(e)}`)
+      report.errors.push(`${a.email}${calendar ? ' (team list)' : ''}: ${e instanceof Error ? e.message : String(e)}`)
     }
   }
-  return report
 }
 
 /** The guest list as Google has it: new guests added, removed ones taken off, answers kept current. */

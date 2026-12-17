@@ -38,20 +38,22 @@ export async function runOutbox(now = new Date()): Promise<OutboxReport> {
   if (!jobs.length) return report
   const [{ data: s }, { data: team }] = await Promise.all([
     c.from('app_settings').select('google_service_account, google_team_calendar_id').eq('singleton_id', 1).maybeSingle(),
-    c.from('agenda_accounts').select('id').eq('team_calendar', true).eq('source', 'google').eq('status', 'connected').maybeSingle(),
+    c.from('agenda_accounts').select('id, side_calendar_id').eq('team_calendar', true).eq('source', 'google').eq('status', 'connected').maybeSingle(),
   ])
-  let target: { token: string; calendar: string } | null = null
+  // `side`: where time off goes, the team calendar's own list when it has one (owner, 17 December 2026,
+  // lib/agenda/google-events.ts); an Agenda event of the old Add to Google stays on the calendar itself.
+  let target: { token: string; calendar: string; side: string } | null = null
   const google = async () => {
     if (target) return target
     // The team calendar connected by Google sign-in (office@): its own calendar.
     if (team) {
       const t = await accessTokenFor(team.id as number)
       if (!t) throw new Final('The team calendar (office@) needs to be connected again in Agenda settings.')
-      return (target = { token: t, calendar: 'primary' })
+      return (target = { token: t, calendar: 'primary', side: (team.side_calendar_id as string | null) || 'primary' })
     }
     if (!s?.google_service_account) throw new Final('The team calendar is not connected. A Super Admin connects office@ in Agenda settings.')
     if (!s.google_team_calendar_id) throw new Final('No team calendar is set in Company settings, Integrations.')
-    return (target = { token: await accessToken(parseServiceAccount(s.google_service_account)), calendar: s.google_team_calendar_id })
+    return (target = { token: await accessToken(parseServiceAccount(s.google_service_account)), calendar: s.google_team_calendar_id, side: s.google_team_calendar_id })
   }
 
   for (const j of jobs) {
@@ -78,14 +80,14 @@ export async function runOutbox(now = new Date()): Promise<OutboxReport> {
           const p = j.payload as { who?: string; start?: string; end?: string }
           if (!p.who || !p.start || !p.end) throw new Final('The job has no person or days.')
           // The type of time off stays private (Super Admins and the person): the calendar says only "out".
-          const id = await insertAllDay(g.token, g.calendar, { summary: `${p.who}: Time off`, start: p.start, end: p.end })
+          const id = await insertAllDay(g.token, g.side, { summary: `${p.who}: Time off`, start: p.start, end: p.end })
           if (j.ref_table === 'tc_absence_requests') await c.from('tc_absence_requests').update({ calendar_state: 'done', calendar_event_id: id }).eq('id', j.ref_id)
         }
       } else if (j.kind === 'gcal_delete') {
         const g = await google()
         const eventId = (j.payload as { event_id?: string | null }).event_id
         // Time off cancelled, or an Agenda event edited or deleted (its old copy).
-        if (eventId) await deleteEvent(g.token, g.calendar, eventId)
+        if (eventId) await deleteEvent(g.token, j.ref_table === 'tc_absence_requests' ? g.side : g.calendar, eventId)
         if (j.ref_table === 'tc_absence_requests') await c.from('tc_absence_requests').update({ calendar_event_id: null }).eq('id', j.ref_id)
       } else {
         throw new Final(`Unknown job: ${j.kind}.`)

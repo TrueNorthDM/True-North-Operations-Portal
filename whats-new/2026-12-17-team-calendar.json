@@ -1,0 +1,24 @@
+[
+  {
+    "id": "true-north-team-calendar",
+    "date": "2026-12-17",
+    "kind": "new",
+    "area": "Agenda",
+    "title": "True North Team Calendar in Google",
+    "text": "Approved time off, schedule changes, reminders for everyone and block time now also go on a Google calendar of their own, **True North Team Calendar**, with no meetings on it. Ask a Super Admin to share it with your work email and it shows next to your own calendar in Google.",
+    "where": "Your Google Calendar",
+    "href": "/agenda",
+    "guide": "agenda"
+  },
+  {
+    "id": "schedule-change-title-says-what",
+    "date": "2026-12-17",
+    "kind": "fixed",
+    "area": "Agenda",
+    "title": "A schedule change always says what it is",
+    "text": "A schedule change saved with only your name in the title now reads \"Your name: Schedule change\" on the Agenda and in Google, instead of just the name.",
+    "where": "Agenda › New event › Schedule change",
+    "href": "/agenda",
+    "guide": "agenda"
+  }
+]

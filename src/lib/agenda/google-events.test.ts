@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { eventBody, meetOf, type EventForGoogle } from './google-events'
+import { calendarFor, eventBody, eventsUrl, meetOf, onTeamList, type EventForGoogle } from './google-events'
+import { isCalendarId } from './team-list'
 
 const timed: EventForGoogle = {
   id: 7, title: 'Kick-off', start_date: '2026-11-03', end_date: '2026-11-03',
@@ -35,5 +36,31 @@ describe("Google's Meet link", () => {
     expect(meetOf({ hangoutLink: 'https://meet.google.com/abc-defg-hij' })).toBe('https://meet.google.com/abc-defg-hij')
     expect(meetOf({ conferenceData: { entryPoints: [{ entryPointType: 'phone', uri: 'tel:1' }, { entryPointType: 'video', uri: 'https://meet.google.com/x' }] } })).toBe('https://meet.google.com/x')
     expect(meetOf({})).toBeNull()
+  })
+})
+
+describe("the team calendar's own list (owner, 17 December 2026)", () => {
+  const side = 'abc123@group.calendar.google.com'
+  const office = { team_calendar: true, side_calendar_id: side }
+  it('time off aside, the four kinds go there: Schedule change, Block time, a Reminder for everyone', () => {
+    expect(onTeamList({ type: 'schedule', audience: 'all' })).toBe(true)
+    expect(onTeamList({ type: 'block', audience: 'guests' })).toBe(true)
+    expect(onTeamList({ type: 'reminder', audience: 'all' })).toBe(true)
+    expect(onTeamList({ type: 'reminder', audience: 'teams' })).toBe(false)
+    expect(onTeamList({ type: 'meeting', audience: 'guests' })).toBe(false)
+    expect(onTeamList({ type: 'company', audience: 'all' })).toBe(false)
+  })
+  it('only on the team account, and only once it has the list; anything else stays on the primary', () => {
+    expect(calendarFor({ type: 'schedule', audience: 'all' }, office)).toBe(side)
+    expect(calendarFor({ type: 'meeting', audience: 'guests' }, office)).toBeNull()
+    expect(calendarFor({ type: 'block', audience: 'guests' }, { team_calendar: false, side_calendar_id: null })).toBeNull()
+    expect(calendarFor({ type: 'schedule', audience: 'all' }, { team_calendar: true, side_calendar_id: null })).toBeNull()
+  })
+  it('the URL of each calendar, and only real calendar ids are taken', () => {
+    expect(eventsUrl(null)).toBe('https://www.googleapis.com/calendar/v3/calendars/primary/events')
+    expect(eventsUrl(side)).toBe('https://www.googleapis.com/calendar/v3/calendars/abc123%40group.calendar.google.com/events')
+    expect(isCalendarId(side)).toBe(true)
+    expect(isCalendarId('office@truenorthdigitalmarketing.com')).toBe(false)
+    expect(isCalendarId('x@group.calendar.google.com/../y')).toBe(false)
   })
 })

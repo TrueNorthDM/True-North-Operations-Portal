@@ -5,6 +5,13 @@
  * primary calendar. Google sends the invitations and the cancellations, and
  * makes the Meet link for an online event. The portal keeps the event either
  * way: when Google refuses, calendar_state says 'failed'. Server only.
+ *
+ * The team calendar's own list (owner, 17 December 2026): on the team account
+ * (office@), time off, Schedule changes, Reminders for everyone and Block time
+ * go on a separate calendar of its own (agenda_accounts.side_calendar_id,
+ * "True North Team Calendar"), which anyone can subscribe to without seeing
+ * office@'s meetings. agenda_events.google_calendar_id says which calendar a
+ * copy is on (null: the account's primary).
  */
 
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -14,6 +21,17 @@ import { isZoomLink, withZoomLine } from './zoom-oauth'
 import { changeKind, changeLines, changeOf, type ChangeCols } from './schedule-change'
 
 const API = 'https://www.googleapis.com/calendar/v3/calendars/primary/events'
+/** The events of one calendar of the account: its primary when `calendar` is null. */
+export const eventsUrl = (calendar: string | null | undefined) => `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendar || 'primary')}/events`
+
+/** What goes on the team calendar's own list instead of office@'s primary: everyone's notes, never a meeting. */
+export const onTeamList = (e: { type?: string | null; audience?: string | null }): boolean =>
+  e.type === 'schedule' || e.type === 'block' || (e.type === 'reminder' && e.audience === 'all')
+
+/** The calendar an event belongs on, on the account it is sent from. */
+export function calendarFor(e: { type?: string | null; audience?: string | null }, acct: { team_calendar?: boolean | null; side_calendar_id?: string | null }): string | null {
+  return acct.team_calendar && acct.side_calendar_id && onTeamList(e) ? acct.side_calendar_id : null
+}
 
 export interface EventForGoogle extends ChangeCols {
   id: number
@@ -104,11 +122,11 @@ async function call(token: string, method: string, url: string, body?: unknown):
 }
 
 /** Deletes an event from an account's calendar; Google sends the guests its cancellation. Gone already counts as done. */
-export async function removeFromGoogle(accountId: number, googleEventId: string): Promise<boolean> {
+export async function removeFromGoogle(accountId: number, googleEventId: string, calendar: string | null = null): Promise<boolean> {
   try {
     const token = await accessTokenFor(accountId)
     if (!token) return false
-    const r = await call(token, 'DELETE', `${API}/${encodeURIComponent(googleEventId)}?sendUpdates=all`)
+    const r = await call(token, 'DELETE', `${eventsUrl(calendar)}/${encodeURIComponent(googleEventId)}?sendUpdates=all`)
     if (r.status < 300 || r.status === 404 || r.status === 410) return true
     console.error(`[agenda google] delete event ${googleEventId}: ${r.status}`)
     return false
@@ -124,10 +142,10 @@ export async function removeFromGoogle(accountId: number, googleEventId: string)
  * event moved to another account: it is deleted there first. Saves the Google
  * id, the Meet link and calendar_state, and says whether Google took it.
  */
-export async function sendToGoogle(eventId: number, before?: { accountId: number | null; googleEventId: string | null }): Promise<boolean> {
+export async function sendToGoogle(eventId: number, before?: { accountId: number | null; googleEventId: string | null; calendarId?: string | null }): Promise<boolean> {
   const c = createAdminClient()
   const { data: e, error } = await c.from('agenda_events')
-    .select('id, title, start_date, end_date, starts_at, ends_at, time_zone, how, place, description, client, sent_from_account_id, google_event_id, meet_link, recurrence, skip_days, series_id, online_via, type, change_reason, change_place, change_zone, change_zone_from, change_zone_to, change_hours')
+    .select('id, title, start_date, end_date, starts_at, ends_at, time_zone, how, place, description, client, sent_from_account_id, google_event_id, google_calendar_id, meet_link, recurrence, skip_days, series_id, online_via, type, audience, change_reason, change_place, change_zone, change_zone_from, change_zone_to, change_hours')
     .eq('id', eventId).maybeSingle()
   if (error || !e) { console.error('[agenda google] event to send:', error?.message ?? 'missing'); return false }
   const fail = async (why: string) => {
@@ -138,16 +156,34 @@ export async function sendToGoogle(eventId: number, before?: { accountId: number
   if (e.sent_from_account_id == null) return fail('no account to send from')
   let googleId = e.google_event_id as string | null
   if (before?.googleEventId && before.accountId != null && before.accountId !== e.sent_from_account_id) {
-    await removeFromGoogle(before.accountId, before.googleEventId)
+    await removeFromGoogle(before.accountId, before.googleEventId, before.calendarId ?? null)
     googleId = null
   }
   try {
     const [{ data: acct }, { data: guests }] = await Promise.all([
-      c.from('agenda_accounts').select('email').eq('id', e.sent_from_account_id).maybeSingle(),
+      c.from('agenda_accounts').select('email, team_calendar, side_calendar_id').eq('id', e.sent_from_account_id).maybeSingle(),
       c.from('agenda_event_guests').select('email').eq('event_id', eventId),
     ])
     const token = await accessTokenFor(e.sent_from_account_id)
     if (!acct || !token) return fail('the account needs to be connected again')
+    // Which calendar: one occurrence of a series lives where its series does; otherwise by its type (calendarFor).
+    let calendar: string | null = e.google_calendar_id ?? null
+    if (!e.series_id) {
+      const target = calendarFor(e, acct)
+      if (googleId && target !== calendar) {
+        // On the other calendar of the account: Google moves it, keeping its id, its guests and its answers.
+        // The row says the new calendar first, so the Google sync never reads the move as a deletion.
+        await c.from('agenda_events').update({ google_calendar_id: target }).eq('id', eventId)
+        const m = await call(token, 'POST', `${eventsUrl(calendar)}/${encodeURIComponent(googleId)}/move?destination=${encodeURIComponent(target || 'primary')}&sendUpdates=none`)
+        if (m.status === 404 || m.status === 410) googleId = null
+        else if (m.status >= 300) {
+          await c.from('agenda_events').update({ google_calendar_id: calendar }).eq('id', eventId)
+          return fail(`Google did not move it to the other calendar (${m.status})`)
+        }
+      }
+      calendar = target
+    }
+    const url = eventsUrl(calendar)
     // A day moved out of a series by its own change stays in the series on Google (that occurrence is changed, not cancelled).
     if (e.recurrence) {
       const { data: moved } = await c.from('agenda_events').select('original_day').eq('series_id', eventId)
@@ -163,15 +199,15 @@ export async function sendToGoogle(eventId: number, before?: { accountId: number
     const zoomLink = byZoom && isZoomLink(e.meet_link) ? e.meet_link : null
     const body = eventBody(e as EventForGoogle, ((guests ?? []) as { email: string }[]).map(g => g.email), acct.email, { meet: online && !byZoom && !hasMeet, dropMeet: (!online || byZoom) && !!googleId, clearRepeat: !!googleId && !e.series_id, zoomLink })
     let r = googleId
-      ? await call(token, 'PATCH', `${API}/${encodeURIComponent(googleId)}?conferenceDataVersion=1&sendUpdates=all`, body)
-      : await call(token, 'POST', `${API}?conferenceDataVersion=1&sendUpdates=all`, body)
+      ? await call(token, 'PATCH', `${url}/${encodeURIComponent(googleId)}?conferenceDataVersion=1&sendUpdates=all`, body)
+      : await call(token, 'POST', `${url}?conferenceDataVersion=1&sendUpdates=all`, body)
     // Deleted straight in Google: make it again (never one occurrence of a series, which lives only inside it).
-    if (googleId && !e.series_id && (r.status === 404 || r.status === 410)) r = await call(token, 'POST', `${API}?conferenceDataVersion=1&sendUpdates=all`, eventBody(e as EventForGoogle, ((guests ?? []) as { email: string }[]).map(g => g.email), acct.email, { meet: online && !byZoom, dropMeet: false, zoomLink }))
+    if (googleId && !e.series_id && (r.status === 404 || r.status === 410)) r = await call(token, 'POST', `${url}?conferenceDataVersion=1&sendUpdates=all`, eventBody(e as EventForGoogle, ((guests ?? []) as { email: string }[]).map(g => g.email), acct.email, { meet: online && !byZoom, dropMeet: false, zoomLink }))
     const id = (r.json as { id?: unknown } | null)?.id
     if (r.status >= 300 || typeof id !== 'string') return fail(`Google answered ${r.status}`)
     const g = r.json as { htmlLink?: unknown; iCalUID?: unknown }
     const { error: upErr } = await c.from('agenda_events').update({
-      google_event_id: id, calendar_state: 'done', meet_link: byZoom ? zoomLink : online ? (meetOf(r.json) ?? null) : null,
+      google_event_id: id, google_calendar_id: calendar, calendar_state: 'done', meet_link: byZoom ? zoomLink : online ? (meetOf(r.json) ?? null) : null,
       google_html_link: typeof g.htmlLink === 'string' ? g.htmlLink : null, google_ical_uid: typeof g.iCalUID === 'string' ? g.iCalUID : null,
     }).eq('id', eventId)
     if (upErr) console.error('[agenda google] save Google id:', upErr.message)
@@ -201,12 +237,12 @@ export function answersIn(json: unknown): Map<string, string> {
  */
 export async function readFromGoogle(eventId: number): Promise<{ gone: boolean } | null> {
   const c = createAdminClient()
-  const { data: e } = await c.from('agenda_events').select('sent_from_account_id, google_event_id').eq('id', eventId).maybeSingle()
+  const { data: e } = await c.from('agenda_events').select('sent_from_account_id, google_event_id, google_calendar_id').eq('id', eventId).maybeSingle()
   if (!e?.google_event_id || e.sent_from_account_id == null) return null
   try {
     const token = await accessTokenFor(e.sent_from_account_id)
     if (!token) return null
-    const r = await call(token, 'GET', `${API}/${encodeURIComponent(e.google_event_id)}`)
+    const r = await call(token, 'GET', `${eventsUrl(e.google_calendar_id)}/${encodeURIComponent(e.google_event_id)}`)
     if (r.status === 404 || r.status === 410 || (r.json as { status?: string } | null)?.status === 'cancelled') return { gone: true }
     if (r.status >= 300) { console.error(`[agenda google] read event ${eventId}: ${r.status}`); return null }
     const answers = answersIn(r.json)
@@ -232,7 +268,7 @@ export async function readFromGoogle(eventId: number): Promise<{ gone: boolean }
 export async function answerOnGoogle(eventId: number, personId: string, email: string, answer: GuestAnswer): Promise<boolean> {
   const c = createAdminClient()
   const status = RESPONSE[answer]
-  const { data: e } = await c.from('agenda_events').select('sent_from_account_id, google_event_id, google_ical_uid').eq('id', eventId).maybeSingle()
+  const { data: e } = await c.from('agenda_events').select('sent_from_account_id, google_event_id, google_calendar_id, google_ical_uid').eq('id', eventId).maybeSingle()
   let sent = false
   try {
     if (e?.google_event_id) {
@@ -250,10 +286,10 @@ export async function answerOnGoogle(eventId: number, personId: string, email: s
       if (!sent && e.sent_from_account_id != null) {
         const token = await accessTokenFor(e.sent_from_account_id)
         if (token) {
-          const got = await call(token, 'GET', `${API}/${encodeURIComponent(e.google_event_id)}`)
+          const got = await call(token, 'GET', `${eventsUrl(e.google_calendar_id)}/${encodeURIComponent(e.google_event_id)}`)
           const attendees = ((got.json as { attendees?: { email?: string; responseStatus?: string }[] } | null)?.attendees ?? [])
             .map(a => (a.email?.toLowerCase() === email.toLowerCase() ? { ...a, responseStatus: status } : a))
-          const r = await call(token, 'PATCH', `${API}/${encodeURIComponent(e.google_event_id)}?sendUpdates=none`, { attendees })
+          const r = await call(token, 'PATCH', `${eventsUrl(e.google_calendar_id)}/${encodeURIComponent(e.google_event_id)}?sendUpdates=none`, { attendees })
           sent = r.status < 300
         }
       }

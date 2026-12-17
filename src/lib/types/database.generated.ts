@@ -341,6 +341,7 @@ export type Database = {
       }
       agenda_account_tokens: {
         Row: {
+          side_sync_token: string | null
           access_expires_at: string | null
           access_token: string | null
           account_id: number
@@ -355,6 +356,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          side_sync_token?: string | null
           access_expires_at?: string | null
           access_token?: string | null
           account_id: number
@@ -369,6 +371,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          side_sync_token?: string | null
           access_expires_at?: string | null
           access_token?: string | null
           account_id?: number
@@ -394,6 +397,7 @@ export type Database = {
       }
       agenda_accounts: {
         Row: {
+          side_calendar_id: string | null
           connected_at: string
           connected_by: string | null
           email: string
@@ -405,6 +409,7 @@ export type Database = {
           team_calendar: boolean
         }
         Insert: {
+          side_calendar_id?: string | null
           connected_at?: string
           connected_by?: string | null
           email: string
@@ -416,6 +421,7 @@ export type Database = {
           team_calendar?: boolean
         }
         Update: {
+          side_calendar_id?: string | null
           connected_at?: string
           connected_by?: string | null
           email?: string
@@ -597,6 +603,7 @@ export type Database = {
       }
       agenda_events: {
         Row: {
+          google_calendar_id: string | null
           change_reason: string | null
           change_place: string | null
           change_zone: string | null
@@ -641,6 +648,7 @@ export type Database = {
           title: string
         }
         Insert: {
+          google_calendar_id?: string | null
           change_reason?: string | null
           change_place?: string | null
           change_zone?: string | null
@@ -685,6 +693,7 @@ export type Database = {
           title: string
         }
         Update: {
+          google_calendar_id?: string | null
           change_reason?: string | null
           change_place?: string | null
           change_zone?: string | null

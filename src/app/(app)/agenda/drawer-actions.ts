@@ -95,14 +95,14 @@ async function save(input: DrawerInput, id: number | null, extra: Record<string,
   // Where the row came from: Google, the portal alone, or a sample account.
   const source = google ? 'google' : noInvites ? 'portal' : 'sample'
   let eventId = id
-  let before: { accountId: number | null; googleEventId: string | null } | undefined
+  let before: { accountId: number | null; googleEventId: string | null; calendarId: string | null } | undefined
   if (id != null) {
-    const { data: old } = await c.from('agenda_events').select('id, audience, audience_team_ids, created_by, team_id, meet_link, sent_from_account_id, google_event_id, series_id, zoom_meeting_id').eq('id', id).maybeSingle()
+    const { data: old } = await c.from('agenda_events').select('id, audience, audience_team_ids, created_by, team_id, meet_link, sent_from_account_id, google_event_id, google_calendar_id, series_id, zoom_meeting_id').eq('id', id).maybeSingle()
     if (!old || !old.audience) return no('That event is no longer on the Agenda.')
     if (!mayManage(old as Parameters<typeof mayManage>[0], viewer)) return no('Only who created it can change this event.')
     // A new Zoom meeting needs the person's own Zoom; one the event already has (its own, or its series') is kept.
     if (viaZoom && !old.zoom_meeting_id && !isZoomLink(old.meet_link) && (await zoomAccountOf(access.personId))?.status !== 'connected') return no(NO_ZOOM)
-    before = { accountId: old.sent_from_account_id, googleEventId: old.google_event_id }
+    before = { accountId: old.sent_from_account_id, googleEventId: old.google_event_id, calendarId: old.google_calendar_id }
     // One occurrence changed on its own stays one occurrence: it never becomes a series of its own.
     if (old.series_id) { r.row.recurrence = null; r.row.recur_until = null }
     // On Google the link is Google's own (sendToGoogle sets it); a sample account keeps a sample one.
@@ -131,8 +131,8 @@ async function save(input: DrawerInput, id: number | null, extra: Record<string,
   }
   // Moved from a Google account to a sample one: its Google copy goes.
   if (!google && before?.googleEventId && before.accountId != null) {
-    await removeFromGoogle(before.accountId, before.googleEventId)
-    await c.from('agenda_events').update({ google_event_id: null, calendar_state: null }).eq('id', eventId as number)
+    await removeFromGoogle(before.accountId, before.googleEventId, before.calendarId)
+    await c.from('agenda_events').update({ google_event_id: null, google_calendar_id: null, calendar_state: null }).eq('id', eventId as number)
   }
   // Zoom first: the meeting is made, changed or taken away, so Google carries the right link.
   const zoomFailed = (await syncZoomMeeting(eventId as number, access.personId)) === 'failed'
@@ -166,8 +166,8 @@ export async function createDrawerEvent(input: DrawerInput): Promise<Done> {
   return save(input, null)
 }
 
-const SERIES_COLS = 'id, title, type, audience, audience_team_ids, created_by, team_id, start_date, end_date, starts_at, ends_at, time_zone, recurrence, skip_days, sent_from_account_id, google_event_id, meet_link, zoom_meeting_id, zoom_person_id'
-type SeriesOld = { zoom_meeting_id?: string | null; zoom_person_id?: string | null; id: number; title: string; type: string | null; audience: string | null; audience_team_ids: string[] | null; created_by: string | null; team_id: string | null; start_date: string; end_date: string; starts_at: string | null; ends_at: string | null; time_zone: string | null; recurrence: string | null; skip_days: string[] | null; sent_from_account_id: number | null; google_event_id: string | null; meet_link: string | null }
+const SERIES_COLS = 'id, title, type, audience, audience_team_ids, created_by, team_id, start_date, end_date, starts_at, ends_at, time_zone, recurrence, skip_days, sent_from_account_id, google_event_id, google_calendar_id, meet_link, zoom_meeting_id, zoom_person_id'
+type SeriesOld = { zoom_meeting_id?: string | null; zoom_person_id?: string | null; id: number; title: string; type: string | null; audience: string | null; audience_team_ids: string[] | null; created_by: string | null; team_id: string | null; start_date: string; end_date: string; starts_at: string | null; ends_at: string | null; time_zone: string | null; recurrence: string | null; skip_days: string[] | null; sent_from_account_id: number | null; google_event_id: string | null; google_calendar_id?: string | null; meet_link: string | null }
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 864e5)
 const plusDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10)
 
@@ -218,7 +218,7 @@ export async function updateDrawerEvent(input: DrawerInput & { id: number; occur
     const single = { ...input, repeat: null }
     const { data: mine } = await c.from('agenda_events').select('id').eq('series_id', id).eq('original_day', day).maybeSingle()
     if (mine) return save(single, mine.id as number)
-    const done = await save(single, null, { series_id: id, original_day: day, created_by: old.created_by, google_event_id: occurrenceGoogleId(old, day), meet_link: old.meet_link })
+    const done = await save(single, null, { series_id: id, original_day: day, created_by: old.created_by, google_event_id: occurrenceGoogleId(old, day), google_calendar_id: old.google_calendar_id ?? null, meet_link: old.meet_link })
     if (done.ok) await c.from('agenda_events').update({ skip_days: [...new Set([...(old.skip_days ?? []), day])] }).eq('id', id)
     return done
   }
@@ -250,7 +250,7 @@ export async function deleteDrawerEvent(input: { id: number; occurrence?: { day:
         const { data: mine } = await c.from('agenda_events').select('id').eq('series_id', id).eq('original_day', occ.day).maybeSingle()
         if (mine) await c.from('agenda_events').delete().eq('id', mine.id)
         const gid = occurrenceGoogleId(old, occ.day)
-        if (gid && old.sent_from_account_id != null && !(await removeFromGoogle(old.sent_from_account_id, gid))) {
+        if (gid && old.sent_from_account_id != null && !(await removeFromGoogle(old.sent_from_account_id, gid, old.google_calendar_id ?? null))) {
           return no('Google did not cancel it, so the guests were not told. Try again in a moment.')
         }
         const { error } = await c.from('agenda_events').update({ skip_days: [...new Set([...(old.skip_days ?? []), occ.day])] }).eq('id', id)
@@ -266,7 +266,7 @@ export async function deleteDrawerEvent(input: { id: number; occurrence?: { day:
     revalidatePath('/')
     return { ok: true, toast: occ.scope === 'one' ? `${old.title} on that day was deleted.${old.type === 'reminder' ? '' : " The guests get Google's cancellation."}` : `${old.title} was deleted from that day on.` }
   }
-  if (old.google_event_id && old.sent_from_account_id != null && !(await removeFromGoogle(old.sent_from_account_id, old.google_event_id))) {
+  if (old.google_event_id && old.sent_from_account_id != null && !(await removeFromGoogle(old.sent_from_account_id, old.google_event_id, old.google_calendar_id ?? null))) {
     return no('Google did not delete it, so the guests were not told. Try again in a moment, or reconnect the account in Agenda settings.')
   }
   const { error } = await c.from('agenda_events').delete().eq('id', id)

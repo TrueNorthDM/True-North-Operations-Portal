@@ -61,7 +61,7 @@ export function CompanySettingsGuide() {
       <Step n={4} title="Integrations: Google" picture={<Picture caption="Integrations, as a Super Admin sees it." height={900}><IntegrationsPicture /></Picture>}>
         <ul className={LIST}>
           <li><strong>The new Agenda</strong>: the switch at the top opens or closes the new Agenda (event drawer, Find a time, Agenda settings, booking links) for everyone. It asks before it changes anything.</li>
-          <li><strong>Team calendar (Google)</strong>: the office@ Google account, connected by a Super Admin in Agenda settings (the <strong>Agenda settings</strong> button takes you there). Approved time off and team events are written to its calendar.</li>
+          <li><strong>Team calendar (Google)</strong>: the office@ Google account, connected by a Super Admin in Agenda settings (the <strong>Agenda settings</strong> button takes you there). Approved time off and team events are written to its calendar. Time off, schedule changes, reminders for everyone and block time go on its separate calendar, <strong>True North Team Calendar</strong>, which can be shared with anyone who wants them in Google.</li>
           <li><strong>Google sign-in</strong>: the portal&apos;s own Google app, which lets people connect their Google accounts in Agenda settings. <strong>Change keys</strong> replaces its keys.</li>
           <li><strong>Google Drive</strong>: the folder where the portal writes invoices and receipts. <strong>Pick the folder</strong> (or <strong>Change folder</strong>), <strong>Write a test file</strong>, and under <strong>How the copies are doing</strong>, <strong>Copy the missing now</strong>.</li>
         </ul>

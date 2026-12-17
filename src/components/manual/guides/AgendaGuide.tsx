@@ -41,6 +41,8 @@ export function AgendaGuide() {
       </Step>
 
       <Tip title="Time off shows up by itself.">Once a time off request is approved, it appears in the Agenda and on the team Google Calendar. Everyone sees that the person is out; only they and the Super Admins see the type (vacation, sick).</Tip>
+
+      <Tip title="See it all in your own Google Calendar.">Approved time off, schedule changes, reminders for everyone and block time also go on one Google calendar of their own, <strong>True North Team Calendar</strong>, with no meetings on it. Ask a Super Admin to share it with your work email, then open the email from Google and click <strong>Add this calendar</strong>: it shows next to yours and stays up to date by itself. The Agenda is still where everything is, meetings included.</Tip>
     </div>
   )
 }

@@ -153,6 +153,14 @@ describe('Block time (owner, 10 November 2026)', () => {
 
 describe('Schedule change (Tina and owner, 10 December 2026)', () => {
   const a: DrawerInput = { ...base, type: 'schedule', when: 'range', end: '2026-11-06', title: 'Cy: Traveling (working)', guests: [{ email: 'x@y.org' }], accountId: 7, audience: 'guests', change: { reason: 'travel', place: ' Orlando, Florida ' } }
+  it('left with only the name the drawer fills in, says what it is (owner, 17 December 2026)', () => {
+    const r = checkDrawer({ ...a, title: 'Alyssa Sommerville: ' }, member)
+    expect(r.ok && r.row.title).toBe('Alyssa Sommerville: Schedule change')
+    expect((checkDrawer(a, member) as { row: { title: string } }).row.title).toBe('Cy: Traveling (working)')
+    // Only a Schedule change: another type keeps its title as typed.
+    const m = checkDrawer({ ...base, title: 'Plan:' }, member)
+    expect(m.ok && m.row.title).toBe('Plan:')
+  })
   it('is open to everyone, seen by everyone, with no account and nobody invited, whatever the form says', () => {
     const r = checkDrawer(a, member)
     expect(r.ok && r.row).toMatchObject({ type: 'schedule', audience: 'all', how: null, sent_from_account_id: null, start_date: '2026-11-04', end_date: '2026-11-06', change_reason: 'travel', change_place: 'Orlando, Florida', change_hours: null })
