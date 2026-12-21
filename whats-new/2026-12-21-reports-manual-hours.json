@@ -1,0 +1,13 @@
+[
+  {
+    "id": "reports-count-manual-hours",
+    "date": "2026-12-21",
+    "kind": "fixed",
+    "area": "North Time",
+    "title": "Reports count hours entered without times",
+    "text": "North Time Reports now count entries where only the hours were entered, with no start or end time, as the Payroll summary already did. Before, those hours were missing from the totals, the charts, the CSV and the PDF.",
+    "where": "North Time › Reports",
+    "href": "/clocky-hours/reports",
+    "guide": "north-time"
+  }
+]

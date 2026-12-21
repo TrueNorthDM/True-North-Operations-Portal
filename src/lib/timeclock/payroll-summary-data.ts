@@ -10,7 +10,7 @@
  */
 
 import type { Access } from '@/lib/access/resolve'
-import { allRows, db, loadCatalog, loadClockySettings, loadDirectory } from './clocky-context'
+import { allRows, db, loadCatalog, loadClockySettings, loadDirectory, RECORDED_ENTRIES } from './clocky-context'
 import { teamColour } from '@/lib/directory/team-colour'
 import { localDate } from './format'
 import { loadRouteSettings, seesAllMoney } from './pay-terms'
@@ -73,7 +73,7 @@ export async function loadPayroll(query: PayrollQuery, now = new Date()): Promis
       (a, b) => c.from('tc_entries').select('person_id, jobcode_id, entry_date, duration_seconds, state')
         
         // Leaves out only a clock still running: manual entries and all time off have no start or end.
-        .in('person_id', ids).or('ended_at.not.is.null,started_at.is.null').gte('entry_date', from).lte('entry_date', to).order('id').range(a, b),
+        .in('person_id', ids).or(RECORDED_ENTRIES).gte('entry_date', from).lte('entry_date', to).order('id').range(a, b),
       'The hours could not be read') : Promise.resolve([]),
     loadCatalog(),
     loadSubmissions(c, ids),

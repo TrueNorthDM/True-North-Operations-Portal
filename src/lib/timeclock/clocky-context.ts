@@ -51,6 +51,14 @@ export function oneOf<R extends { data: unknown; error: { message: string } | nu
   return (res.data ?? null) as NonNullable<R['data']> | null
 }
 
+/**
+ * The entries that count as recorded hours: every one except a clock still running. A manual
+ * entry (only the hours, no start or end) and time off have neither, so a filter on ended_at
+ * alone would leave them out (Reports did, until 21 December 2026: David Sharpe's 68 hours).
+ * For PostgREST's or(): .or(RECORDED_ENTRIES).
+ */
+export const RECORDED_ENTRIES = 'ended_at.not.is.null,started_at.is.null'
+
 /** Every row of a query, 1,000 at a time (PostgREST stops at 1,000 without saying so). */
 export async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>, what: string): Promise<T[]> {
   const out: T[] = []

@@ -11,7 +11,7 @@
 
 import type { Access } from '@/lib/access/resolve'
 import { teamColour } from '@/lib/directory/team-colour'
-import { allRows, db, entryClient2026, isStaff, loadCadenceChanges, loadCatalog, loadClockySettings, loadDirectory } from './clocky-context'
+import { allRows, db, entryClient2026, isStaff, loadCadenceChanges, loadCatalog, loadClockySettings, loadDirectory, RECORDED_ENTRIES } from './clocky-context'
 import { localDate } from './format'
 import { loadPayTerms, seesAllMoney, loadRouteSettings, loadRoutes } from './pay-terms'
 import { loadApprovedExtra } from './allowance-data'
@@ -85,8 +85,9 @@ export async function loadReport(access: Pick<Access, 'personId' | 'can'>, query
   const lo = chartFrom < period.from ? chartFrom : period.from
   const keys = catalog.keys
   const entries = ids.length ? await allRows<{ person_id: string; jobcode_id: number | null; entry_date: string; duration_seconds: number; fields: Record<string, string> | null; kind: string; ended_at: string | null }>(
+    // Manual entries count too: they have no start or end (RECORDED_ENTRIES).
     (a, b) => c.from('tc_entries').select('person_id, jobcode_id, entry_date, duration_seconds, fields, kind, ended_at')
-      .in('person_id', ids).neq('kind', 'absence').not('ended_at', 'is', null).gte('entry_date', lo).lte('entry_date', period.to).order('id').range(a, b),
+      .in('person_id', ids).neq('kind', 'absence').or(RECORDED_ENTRIES).gte('entry_date', lo).lte('entry_date', period.to).order('id').range(a, b),
     'The hours could not be read') : []
   const clientOf = (jobId: number | null, fields: Record<string, string> | null) => {
     const j = jobId != null ? catalog.jobs.get(jobId) : undefined
