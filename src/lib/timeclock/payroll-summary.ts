@@ -24,14 +24,85 @@ import { holidaysBetween, paidHolidays } from './time-off'
  * current one when none is chosen, and the arrows step one period back or on.
  * Custom is the From and To days.
  */
-export interface PayrollQuery { kind: PeriodKind; at?: string; from?: string; to?: string }
+export interface PayrollQuery { kind: PeriodKind; at?: string; from?: string; to?: string; ts?: TimesheetFilter }
+
+/**
+ * Each person's timesheet in the payroll summary (Tina, 21 December 2026): whether it was
+ * submitted, approved, sent back or not submitted yet, for every pay period in the range.
+ *   approved   approved (hours approved counts too: payroll reads those hours as approved)
+ *   recorded   the Deputy Director's, which needs no approval
+ *   waiting    submitted, not approved yet
+ *   back       sent back to fix
+ *   none       not submitted (or reopened by the person)
+ */
+export type TimesheetMark = 'approved' | 'recorded' | 'waiting' | 'back' | 'none'
+export interface TimesheetCell {
+  /** The pay period. */
+  from: string
+  to: string
+  mark: TimesheetMark
+  /** When it was approved, submitted or sent back (an instant), for the line under the label. */
+  at: string | null
+  /** The timesheet to open, when there is one. */
+  submissionId: number | null
+}
+/** The filter above the table: everyone, or the people with a timesheet in that state. */
+export type TimesheetFilter = 'none' | 'waiting' | 'back' | 'approved'
+export const TIMESHEET_FILTERS: readonly { key: TimesheetFilter; label: string }[] = [
+  { key: 'none', label: 'Not submitted' }, { key: 'waiting', label: 'Waiting' }, { key: 'back', label: 'Sent back' }, { key: 'approved', label: 'Approved' },
+]
+
+/** The pay periods that touch a range, first to last. */
+export function payPeriodsIn(from: string, to: string, anchor: string): { from: string; to: string }[] {
+  const out: { from: string; to: string }[] = []
+  for (let start = payPeriodStart(from, anchor); start <= to && out.length < 60; start = addDays(start, PAY_PERIOD_DAYS)) out.push({ from: start, to: addDays(start, PAY_PERIOD_DAYS - 1) })
+  return out
+}
+
+export interface SubmissionFact { id: number; start: string; state: string; submittedAt: string | null; approvedAt: string | null; hoursApprovedAt: string | null }
+
+/** One person's timesheet in each pay period of the range; a period with no timesheet is not submitted. */
+export function timesheetCells(periods: readonly { from: string; to: string }[], subs: readonly SubmissionFact[]): TimesheetCell[] {
+  return periods.map(p => {
+    const s = subs.find(x => x.start === p.from)
+    if (!s) return { ...p, mark: 'none' as const, at: null, submissionId: null }
+    const [mark, at]: [TimesheetMark, string | null] =
+      s.state === 'approved' ? ['approved', s.approvedAt ?? s.hoursApprovedAt]
+        : s.state === 'hours_approved' ? ['approved', s.hoursApprovedAt ?? s.approvedAt]
+          : s.state === 'recorded' ? ['recorded', s.submittedAt]
+            : s.state === 'submitted' ? ['waiting', s.submittedAt]
+              // Sent back: the decision's time is kept with the approval's.
+              : s.state === 'returned' ? ['back', s.approvedAt ?? s.submittedAt]
+                : ['none', null]
+    return { ...p, mark, at, submissionId: mark === 'none' ? null : s.id }
+  })
+}
+
+/** Whether a person's timesheets belong under the filter: any pay period in that state. */
+export function inTimesheetFilter(cells: readonly TimesheetCell[], f: TimesheetFilter | undefined): boolean {
+  if (!f) return true
+  return cells.some(c => (f === 'approved' ? c.mark === 'approved' || c.mark === 'recorded' : c.mark === f))
+}
+
+/** The counts for the card and the filter: people with a timesheet in each state; approved means every period is. */
+export function timesheetCounts(all: readonly (readonly TimesheetCell[])[]): Record<TimesheetFilter, number> & { people: number } {
+  const done = (c: TimesheetCell) => c.mark === 'approved' || c.mark === 'recorded'
+  return {
+    people: all.length,
+    approved: all.filter(cs => cs.length > 0 && cs.every(done)).length,
+    waiting: all.filter(cs => cs.some(c => c.mark === 'waiting')).length,
+    back: all.filter(cs => cs.some(c => c.mark === 'back')).length,
+    none: all.filter(cs => cs.some(c => c.mark === 'none')).length,
+  }
+}
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/
 const day = (v: string | undefined) => (v && ISO.test(v) && !Number.isNaN(Date.parse(v)) ? v : undefined)
 
 export function parsePayrollQuery(sp: Record<string, string | undefined>): PayrollQuery {
   const kind = (['month', 'pp', 'quarter', 'custom'] as const).find(k => k === sp.period) ?? 'pp'
-  return { kind, at: day(sp.at), from: day(sp.from), to: day(sp.to) }
+  const ts = TIMESHEET_FILTERS.find(f => f.key === sp.ts)?.key
+  return { kind, at: day(sp.at), from: day(sp.from), to: day(sp.to), ...(ts ? { ts } : {}) }
 }
 
 /** The address of a period: always says which kind, since the default here is not Reports' default. */
@@ -41,6 +112,7 @@ export function payrollSearch(q: PayrollQuery): string {
     if (q.from) p.set('from', q.from)
     if (q.to) p.set('to', q.to)
   } else if (q.at) p.set('at', q.at)
+  if (q.ts) p.set('ts', q.ts)
   return p.toString()
 }
 

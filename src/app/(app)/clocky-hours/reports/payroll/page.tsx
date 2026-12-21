@@ -1,13 +1,17 @@
 // North Time > Reports > Payroll summary (owner and Tina, 12 November 2026):
 // each US employee's REG and PTO hours for a pay period (or a month, quarter or any days), and the file Tina
-// sends to Rippling. Super Admins and Finance only (payroll-summary-data.ts).
+// sends to Rippling. Super Admins and Finance only (payroll-summary-data.ts). Each person's timesheet
+// (submitted, approved, sent back, not submitted) beside the hours, with a filter (Tina, 21 December 2026).
 
 import { PageHelp } from '@/components/manual/PageHelp'
 import { redirect } from 'next/navigation'
 import { previewHref } from '@/lib/auth/view-as-server'
 import { requireSurface } from '@/lib/access/resolve'
 import { canSeePayroll, loadPayroll } from '@/lib/timeclock/payroll-summary-data'
-import { parsePayrollQuery, payrollSearch, type PayrollLine } from '@/lib/timeclock/payroll-summary'
+import { inTimesheetFilter, parsePayrollQuery, payrollSearch, timesheetCounts, type PayrollLine, type TimesheetCell } from '@/lib/timeclock/payroll-summary'
+import { TimesheetFilter } from '@/components/clocky/reports/TimesheetFilter'
+import Link from 'next/link'
+import type { ReactNode } from 'react'
 import { PayrollFilters } from '@/components/clocky/reports/PayrollFilters'
 import { Breadcrumb } from '@/components/ui/Breadcrumb'
 import { BTN } from '@/lib/ui/buttons'
@@ -19,7 +23,7 @@ export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Payroll summary' }
 
 /** The Directory's list: label row, hairline rows, one grid for both. */
-const GRID = 'minmax(220px,2.2fr) minmax(70px,.7fr) minmax(110px,.9fr) minmax(76px,.7fr) minmax(80px,.8fr) minmax(190px,1.8fr)'
+const GRID = 'minmax(220px,2.2fr) minmax(70px,.7fr) minmax(110px,.9fr) minmax(76px,.7fr) minmax(80px,.8fr) minmax(170px,1.3fr) minmax(190px,1.8fr)'
 const HEAD = 'font-(family-name:--font-display) font-extrabold text-[10.5px] tracking-[.08em] leading-[normal] uppercase text-muted'
 const NUM = 'font-(family-name:--font-display) font-bold text-sm tabular-nums lining-nums text-right'
 const STAT = 'font-(family-name:--font-display) font-extrabold text-[26px] leading-none tabular-nums lining-nums'
@@ -40,6 +44,35 @@ function Status({ l }: { l: PayrollLine }) {
   )
 }
 
+/** Each pay period's timesheet: its state, a link to it, and the day under it (Tina, 21 December 2026). */
+const MARK: Record<TimesheetCell['mark'], { tone: 'green' | 'blue' | 'red' | 'amber'; text: string; when: string }> = {
+  approved: { tone: 'green', text: 'Approved', when: 'Approved' },
+  recorded: { tone: 'green', text: 'Recorded', when: 'Recorded' },
+  waiting: { tone: 'blue', text: 'Waiting for approval', when: 'Submitted' },
+  back: { tone: 'red', text: 'Sent back to fix', when: 'Sent back' },
+  none: { tone: 'amber', text: 'Not submitted', when: '' },
+}
+const shortDay = (iso: string, zone: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: zone })
+
+function Timesheets({ cells, personId, zone, many }: { cells: TimesheetCell[]; personId: string; zone: string; many: boolean }) {
+  return (
+    <span className="flex flex-col items-start gap-1.5">
+      {cells.map(c => {
+        const m = MARK[c.mark]
+        // A timesheet opens on its approval page; none yet opens the person's time entries.
+        const href = c.submissionId != null ? `/clocky-hours/approvals/timesheet/${c.submissionId}` : `/clocky-hours?person=${personId}`
+        const line = [many ? shortDay(`${c.from}T12:00:00Z`, 'UTC') + ' to ' + shortDay(`${c.to}T12:00:00Z`, 'UTC') : null, c.at && m.when ? `${m.when} ${shortDay(c.at, zone)}` : null].filter(Boolean).join(' · ')
+        return (
+          <span key={c.from} className="flex flex-col items-start gap-0.5">
+            <Link href={href} className="no-underline hover:opacity-80"><Pill tone={m.tone} text={`${m.text} \u203a`} /></Link>
+            {line && <span className="text-[11.5px] text-muted whitespace-nowrap">{line}</span>}
+          </span>
+        )
+      })}
+    </span>
+  )
+}
+
 export default async function PayrollRoute({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const access = await requireSurface('clocky-reports')
   if (!(await canSeePayroll(access))) redirect(await previewHref('/clocky-hours/reports'))
@@ -47,13 +80,20 @@ export default async function PayrollRoute({ searchParams }: { searchParams: Pro
   if (!page) return <p role="alert" className="m-0 text-[13px] font-semibold text-[#c8323d]">The company pay period start is not set (North Time settings).</p>
 
   const flagged = page.lines.filter(l => l.gap !== 0).length
+  const counts = timesheetCounts(page.lines.map(l => page.timesheets[l.personId] ?? []))
+  const shown = page.lines.filter(l => inTimesheetFilter(page.timesheets[l.personId] ?? [], page.query.ts))
+  const many = Object.values(page.timesheets).some(c => c.length > 1)
   const deducted = Object.values(page.deductions)
   const bonused = Object.values(page.bonuses)
   const sum = (k: 'reg' | 'pto' | 'holiday' | 'pending') => Math.round(page.lines.reduce((n, l) => n + l[k], 0) * 100) / 100
-  const stats = [
+  const stats: { label: string; value: string; tone: string; note?: ReactNode }[] = [
     { label: 'US employees', value: String(page.lines.length), tone: 'text-tn-ink' },
     { label: 'Regular hours', value: String(sum('reg')), tone: 'text-tn-ink' },
     { label: 'Paid time off', value: String(sum('pto')), tone: 'text-tn-teal', note: sum('holiday') ? `Holidays apart: ${sum('holiday')} h` : null },
+    {
+      label: 'Timesheets approved', value: `${counts.approved} of ${counts.people}`, tone: 'text-tn-ink',
+      note: <><b className="text-[var(--bdg-blue-fg)]">{counts.waiting} waiting</b> · <b className="text-[var(--bdg-red-fg)]">{counts.back} sent back</b> · <b className="text-[var(--bdg-orange-fg)]">{counts.none} not submitted</b></>,
+    },
     { label: 'To check', value: String(flagged), tone: flagged ? 'text-[var(--bdg-orange-fg)]' : 'text-tn-ink', note: sum('pending') ? `${sum('pending')} h not approved yet` : null },
   ]
 
@@ -65,12 +105,13 @@ export default async function PayrollRoute({ searchParams }: { searchParams: Pro
           <h1 className={PAGE_TITLE}>Payroll summary<PageHelp /></h1>
           <p className="m-0 mt-1 text-[13.5px] text-muted">The hours each US employee recorded, as they go to Rippling. Nothing is topped up or capped: a row that is not {page.expected} hours is marked to check (less for someone whose week is shorter than 40 hours: the Weekly hours on their Work tab).</p>
         </div>
-        <a href={`/clocky-hours/reports/payroll/csv?${payrollSearch(page.query)}`} className={BTN.white} download>Download CSV</a>
+        {/* The file is always everyone: the timesheet filter is for the screen. */}
+        <a href={`/clocky-hours/reports/payroll/csv?${payrollSearch({ ...page.query, ts: undefined })}`} className={BTN.white} download>Download CSV</a>
       </div>
 
       <PayrollFilters query={page.query} from={page.from} to={page.to} label={page.label} prev={page.prev} next={page.next} />
 
-      <div className="grid grid-cols-4 gap-3.5 max-lg:grid-cols-2">
+      <div className="grid grid-cols-5 gap-3.5 max-xl:grid-cols-3 max-md:grid-cols-2">
         {stats.map(s => (
           <div key={s.label} className={`${CARD} px-[22px] py-[18px]`}>
             <div className={HEAD}>{s.label}</div>
@@ -80,17 +121,20 @@ export default async function PayrollRoute({ searchParams }: { searchParams: Pro
         ))}
       </div>
 
+      <TimesheetFilter query={page.query} counts={counts} />
+
       <div className={`${CARD} overflow-x-auto`}>
-        <div className="min-w-[680px]">
+        <div className="min-w-[860px]">
           <div className="grid gap-3.5 items-center px-[22px] py-[13px] bg-subtle border-b border-slate-200" style={{ gridTemplateColumns: GRID }}>
             <span className={HEAD}>Person</span>
             <span className={`${HEAD} text-right`}>REG</span>
             <span className={`${HEAD} text-right`}>PTO</span>
             <span className={`${HEAD} text-right`}>Holiday</span>
             <span className={`${HEAD} text-right`}>Total</span>
+            <span className={HEAD}>Timesheet</span>
             <span className={HEAD}>Check</span>
           </div>
-          {page.lines.map((l, i) => {
+          {shown.map((l, i) => {
             const look = page.looks[l.personId]
             const name = `${l.fname} ${l.lname}`.trim()
             return (
@@ -125,11 +169,13 @@ export default async function PayrollRoute({ searchParams }: { searchParams: Pro
                 {/* Company holidays apart from paid time off (Tina, 8 December 2026). */}
                 <span className={`${NUM} ${l.holiday ? 'text-tn-teal' : 'text-muted'}`}>{h(l.holiday)}</span>
                 <span className={`${NUM} text-tn-ink font-extrabold`}>{h(Math.round((l.reg + l.pto + l.holiday) * 100) / 100)}</span>
+                <Timesheets cells={page.timesheets[l.personId] ?? []} personId={l.personId} zone={page.zone} many={many} />
                 <Status l={l} />
               </div>
             )
           })}
           {page.lines.length === 0 && <div className="px-[22px] py-[52px] text-center"><p className="text-sm text-muted">No US employees in this period.</p></div>}
+          {page.lines.length > 0 && shown.length === 0 && <div className="px-[22px] py-[52px] text-center"><p className="text-sm text-muted">Nobody with a timesheet in that state in this period.</p></div>}
         </div>
       </div>
 

@@ -15,7 +15,7 @@ import { teamColour } from '@/lib/directory/team-colour'
 import { localDate } from './format'
 import { loadRouteSettings, seesAllMoney } from './pay-terms'
 import { loadSubmissions } from './clocky-store'
-import { buildPayroll, expectedHours, holidayEntries, payrollBonusesOf, payrollDeductionsOf, payrollPeriod, type PayrollBonuses, type PayrollDeductions, type PayrollEntry, type PayrollLine, type PayrollQuery } from './payroll-summary'
+import { buildPayroll, expectedHours, holidayEntries, payPeriodsIn, payrollBonusesOf, payrollDeductionsOf, payrollPeriod, timesheetCells, type PayrollBonuses, type PayrollDeductions, type PayrollEntry, type PayrollLine, type PayrollQuery, type SubmissionFact, type TimesheetCell } from './payroll-summary'
 import { loadDeductions } from './advances-data'
 import { loadPayrollBonuses } from './bonuses-data'
 export type { PayrollQuery }
@@ -39,6 +39,10 @@ export interface PayrollPage {
   deductions: Record<string, PayrollDeductions>
   /** Bonuses by person (December 2026): each one on the pay of this range. */
   bonuses: Record<string, PayrollBonuses>
+  /** Each person's timesheet in every pay period of the range (Tina, 21 December 2026). */
+  timesheets: Record<string, TimesheetCell[]>
+  /** The company's time zone, for the dates under the timesheet labels. */
+  zone: string
 }
 
 /** Timesheet states whose hours count as approved. */
@@ -106,12 +110,38 @@ export async function loadPayroll(query: PayrollQuery, now = new Date()): Promis
     const d = dir.people.get(p.id), t = d?.teamId ? dir.teams.get(d.teamId) : undefined
     looks[p.id] = { avatarUrl: d?.avatarUrl ?? null, team: t?.name ?? null, color: teamColour(t?.color, t?.name) }
   }
+  // The timesheets of the pay periods in the range: submitted, approved, sent back, or not there yet.
+  const periods = payPeriodsIn(from, to, settings.anchor)
+  const facts = await loadTimesheetFacts(pool.map(p => p.id), periods)
+  const timesheets: PayrollPage['timesheets'] = {}
+  for (const p of pool) timesheets[p.id] = timesheetCells(periods, facts.get(p.id) ?? [])
   return {
-    looks,
+    looks, timesheets, zone: settings.companyZone,
     query: { ...query, from, to }, from, to, label, prev, next, expected,
     lines: buildPayroll(pool, [...rows, ...holidayEntries(pool, rows, from, to)], expected),
     file: `payroll-summary-${from}-to-${to}`,
     deductions,
     bonuses,
   }
+}
+
+/** The pay-period timesheets of these people whose period starts on one of these days. */
+async function loadTimesheetFacts(ids: readonly string[], periods: readonly { from: string }[]): Promise<Map<string, SubmissionFact[]>> {
+  const out = new Map<string, SubmissionFact[]>()
+  if (!ids.length || !periods.length) return out
+  const c = db()
+  const { data: ps, error } = await c.from('tc_periods').select('id, start_date').eq('kind', 'pay_period').in('start_date', periods.map(p => p.from))
+  if (error) throw new Error(`The pay periods could not be read: ${error.message}`)
+  const startOf = new Map(((ps ?? []) as { id: number; start_date: string }[]).map(p => [p.id, p.start_date]))
+  if (!startOf.size) return out
+  const subs = await allRows<{ id: number; person_id: string; period_id: number; state: string; submitted_at: string | null; approved_at: string | null; hours_approved_at: string | null }>(
+    (a, b) => c.from('tc_submissions').select('id, person_id, period_id, state, submitted_at, approved_at, hours_approved_at')
+      .in('person_id', ids as string[]).in('period_id', [...startOf.keys()]).order('id').range(a, b),
+    'The timesheets could not be read')
+  for (const x of subs) {
+    const start = startOf.get(x.period_id)
+    if (!start) continue
+    ;(out.get(x.person_id) ?? out.set(x.person_id, []).get(x.person_id)!).push({ id: x.id, start, state: x.state, submittedAt: x.submitted_at, approvedAt: x.approved_at, hoursApprovedAt: x.hours_approved_at })
+  }
+  return out
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPayroll, expectedFor, holidayEntries, expectedHours, gapText, parsePayrollQuery, payrollCsv, payrollPeriod, payrollSearch, splitName, type PayrollEntry } from './payroll-summary'
+import { buildPayroll, expectedFor, holidayEntries, expectedHours, gapText, inTimesheetFilter, parsePayrollQuery, payPeriodsIn, payrollCsv, payrollPeriod, payrollSearch, splitName, timesheetCells, timesheetCounts, type PayrollEntry, type SubmissionFact, type TimesheetCell } from './payroll-summary'
 
 const H = 3600
 const e = (personId: string, hours: number, sort: PayrollEntry['sort'] = 'work', approved = true, ptoType?: string): PayrollEntry =>
@@ -154,5 +154,46 @@ describe('company holidays on the payroll summary (owner, 6 December 2026)', () 
   it('pays no holiday to a part-time employee (Tina, 8 December 2026)', () => {
     const people = [{ id: 'f', fullName: 'Full Time', lastName: 'Time', weeklyHours: null, schedule: 'full' }, { id: 'p', fullName: 'Part Time', lastName: 'Time', weeklyHours: 10, schedule: 'part' }]
     expect(holidayEntries(people, [], '2026-11-22', '2026-12-05').map(e => e.personId)).toEqual(['f', 'f'])
+  })
+})
+
+describe('timesheets in the payroll summary (Tina, 21 December 2026)', () => {
+  const pp = { from: '2026-12-06', to: '2026-12-19' }
+  const sub = (state: string, extra: Partial<SubmissionFact> = {}): SubmissionFact => ({ id: 7, start: '2026-12-06', state, submittedAt: '2026-12-18T15:00:00Z', approvedAt: null, hoursApprovedAt: null, ...extra })
+
+  it('the pay periods that touch a range', () => {
+    expect(payPeriodsIn('2026-12-06', '2026-12-19', '2026-11-08')).toEqual([pp])
+    expect(payPeriodsIn('2026-12-01', '2026-12-31', '2026-11-08').map(p => p.from)).toEqual(['2026-11-22', '2026-12-06', '2026-12-20'])
+  })
+
+  it('each state, with the time that goes under it and the timesheet to open', () => {
+    expect(timesheetCells([pp], [])).toEqual([{ ...pp, mark: 'none', at: null, submissionId: null }])
+    expect(timesheetCells([pp], [sub('submitted')])[0]).toMatchObject({ mark: 'waiting', at: '2026-12-18T15:00:00Z', submissionId: 7 })
+    expect(timesheetCells([pp], [sub('approved', { approvedAt: '2026-12-21T14:00:00Z' })])[0]).toMatchObject({ mark: 'approved', at: '2026-12-21T14:00:00Z' })
+    expect(timesheetCells([pp], [sub('hours_approved', { hoursApprovedAt: '2026-12-20T10:00:00Z' })])[0]).toMatchObject({ mark: 'approved', at: '2026-12-20T10:00:00Z' })
+    expect(timesheetCells([pp], [sub('returned', { approvedAt: '2026-12-21T09:00:00Z' })])[0]).toMatchObject({ mark: 'back', at: '2026-12-21T09:00:00Z' })
+    expect(timesheetCells([pp], [sub('recorded')])[0].mark).toBe('recorded')
+    // Reopened by the person: not submitted again, nothing to open.
+    expect(timesheetCells([pp], [sub('draft')])[0]).toMatchObject({ mark: 'none', submissionId: null })
+    // Another period's timesheet is not this one.
+    expect(timesheetCells([pp], [sub('approved', { start: '2026-11-22' })])[0].mark).toBe('none')
+  })
+
+  it('the filter and the counts', () => {
+    const cells = (m: TimesheetCell['mark']): TimesheetCell[] => [{ ...pp, mark: m, at: null, submissionId: null }]
+    const all = [cells('approved'), cells('recorded'), cells('waiting'), cells('back'), cells('none'), cells('none')]
+    expect(timesheetCounts(all)).toEqual({ people: 6, approved: 2, waiting: 1, back: 1, none: 2 })
+    expect(all.filter(c => inTimesheetFilter(c, 'none')).length).toBe(2)
+    expect(all.filter(c => inTimesheetFilter(c, 'approved')).length).toBe(2)
+    expect(all.filter(c => inTimesheetFilter(c, undefined)).length).toBe(6)
+    // Two pay periods (a month): approved only when both are; not submitted when either is not.
+    const two: TimesheetCell[] = [{ ...pp, mark: 'approved', at: null, submissionId: 1 }, { from: '2026-12-20', to: '2027-01-02', mark: 'none', at: null, submissionId: null }]
+    expect(timesheetCounts([two])).toMatchObject({ approved: 0, none: 1 })
+  })
+
+  it('the filter rides in the address, and only a known one', () => {
+    expect(parsePayrollQuery({ period: 'pp', at: '2026-12-06', ts: 'none' })).toEqual({ kind: 'pp', at: '2026-12-06', from: undefined, to: undefined, ts: 'none' })
+    expect(parsePayrollQuery({ ts: 'whatever' }).ts).toBeUndefined()
+    expect(payrollSearch({ kind: 'pp', at: '2026-12-06', ts: 'back' })).toBe('period=pp&at=2026-12-06&ts=back')
   })
 })

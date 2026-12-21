@@ -273,6 +273,7 @@ const QUICK: Audience[] = [
         'Time off, its cancellation and extra hours go to the person’s Reports to when they approve invoices, else to the default approver; reimbursements (each receipt) to anyone on the **Reimbursements** list, the first to decide closes it. Only they decide, never their own; everyone else sees whose decision it is under **With others**.',
         'A timesheet goes to the person’s Reports to; the invoice to the approver in Company settings, Invoices.',
         'Who has sent their timesheet: North Time, **Reports**, pick **Pay period**. The **Timesheet** column says, for each person, **Not sent**, **Sent** or **With** who approves it, **Approved** or **Returned**; the **Timesheets** card counts who has not sent theirs, and a click on it (or **Not sent** above the table) shows only them. Admins and Super Admins see everyone, Team Leaders their teams.',
+        'The **Payroll summary** (North Time, Reports) shows it too: the **Timesheet** column says, for each employee and pay period, **Approved**, **Waiting for approval**, **Sent back to fix** or **Not submitted**, and a click opens it. The **Timesheet** filter above the list shows only the people in one state (for example **Not submitted**), and the **Timesheets approved** card counts them.',
         'Hours over the allowance that were not approved before: **Approve** still works, with a **Note to approve (required)**.',
         'A Super Admin can **Reopen** an approved timesheet until its invoice is paid.',
       ] },

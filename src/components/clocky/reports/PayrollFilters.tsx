@@ -5,7 +5,8 @@
  * filters as the Reports page"): Month, Pay period, Quarter or Custom, built
  * from the same pieces as ReportsView, with arrows to step one period back or
  * on and the dates between them (owner, same day). A choice changes the address and the
- * server reads the summary again (lib/timeclock/payroll-summary-data.ts).
+ * server reads the summary again (lib/timeclock/payroll-summary-data.ts). The timesheet filter
+ * stays as it is (TimesheetFilter).
  */
 
 import { useState, useTransition } from 'react'
@@ -36,7 +37,7 @@ export function PayrollFilters({ query, from, to, label, prev, next }: { query: 
     setRange({ from, to })
   }
   const go = (q: PayrollQuery) =>
-    startTransition(() => router.replace(withViewAs(`/clocky-hours/reports/payroll?${payrollSearch(q)}`), { scroll: false }))
+    startTransition(() => router.replace(withViewAs(`/clocky-hours/reports/payroll?${payrollSearch({ ...q, ts: query.ts })}`), { scroll: false }))
   const pickDay = (patch: Partial<typeof range>) => {
     const next = { ...range, ...patch }
     setRange(next)

@@ -1,0 +1,14 @@
+[
+  {
+    "id": "payroll-summary-timesheets",
+    "date": "2026-12-21",
+    "kind": "improved",
+    "area": "North Time",
+    "title": "Payroll summary shows each timesheet",
+    "text": "The Payroll summary now shows whether each employee's timesheet is **Approved**, **Waiting for approval**, **Sent back to fix** or **Not submitted**, with a click to open it. A new **Timesheet** filter shows only the people in one state, and the **Timesheets approved** card counts them.",
+    "where": "North Time › Reports › Payroll summary",
+    "href": "/clocky-hours/reports/payroll",
+    "guide": "north-time",
+    "audience": "admins"
+  }
+]
