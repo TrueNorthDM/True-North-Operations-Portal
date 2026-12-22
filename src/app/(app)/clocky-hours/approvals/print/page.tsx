@@ -50,7 +50,7 @@ export default async function ApprovalsPrintPage({ searchParams }: { searchParam
             const l = exportLine(row)
             return (
               <tr key={row.key} className="border-b border-[var(--row-rule)]" data-keep>
-                <td className={TD}><b className="text-tn-ink">{l.person}</b>{l.team && <div className="text-[9.5px] text-muted">{l.team}</div>}</td>
+                <td className={`${TD} whitespace-nowrap`}><b className="text-tn-ink">{l.person}</b>{l.team && <div className="text-[9.5px] text-muted">{l.team}</div>}</td>
                 <td className={TD}>{l.type}</td>
                 <td className={TD}>{l.what}</td>
                 <td className={TD}>{l.details}</td>
