@@ -17,6 +17,7 @@
  */
 
 import type { PaidKind } from './time-off-rules'
+import { addDays, payPeriodStart, PAY_PERIOD_DAYS } from './periods'
 
 export interface ReportRow { name: string; kind: PaidKind; hours: number }
 
@@ -86,4 +87,20 @@ export function reportDay(fileName: string): string | null {
   const [y, m, d] = made
   const date = new Date(Date.UTC(y, m - 1, d))
   return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d ? date.toISOString().slice(0, 10) : null
+}
+
+/**
+ * The pay periods a report could have had in Rippling (22 December 2026): the last six that
+ * ended on or before its day, newest first. `picked` is the one to offer: the last that ended
+ * before the report's day, since a payroll is entered after its period ends.
+ */
+export function payrollChoices(asOf: string, anchor: string): { options: { from: string; to: string }[]; picked: string | null } {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(asOf) || !anchor) return { options: [], picked: null }
+  const options: { from: string; to: string }[] = []
+  let start = payPeriodStart(asOf, anchor)
+  for (let i = 0; options.length < 6 && i < 12; i++, start = addDays(start, -PAY_PERIOD_DAYS)) {
+    const to = addDays(start, PAY_PERIOD_DAYS - 1)
+    if (to <= asOf) options.push({ from: start, to })
+  }
+  return { options, picked: options.find(o => o.to < asOf)?.to ?? options[0]?.to ?? null }
 }

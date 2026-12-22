@@ -1,0 +1,37 @@
+[
+  {
+    "id": "time-off-balances-payroll-through",
+    "date": "2026-12-22",
+    "kind": "fixed",
+    "area": "North Time",
+    "title": "PTO balances count from Rippling's last payroll",
+    "text": "When Rippling's Time off balances report is loaded, Finance now also says the last pay period already entered in Rippling. The portal takes off every approved day after it, so time off taken between that payroll and the report is no longer missed. Every report loaded is kept.",
+    "where": "North Time › Reports › Time off balances",
+    "href": "/clocky-hours/reports/balances",
+    "guide": "north-time",
+    "audience": "admins"
+  },
+  {
+    "id": "time-off-balances-history",
+    "date": "2026-12-22",
+    "kind": "new",
+    "area": "North Time",
+    "title": "A history of each PTO balance",
+    "text": "**History** beside each person on Time off balances shows where their Vacation and Sick leave balances come from: the Rippling report, each time off approved after it with the balance after each one, the time off Rippling already had, and earlier reports.",
+    "where": "North Time › Reports › Time off balances",
+    "href": "/clocky-hours/reports/balances",
+    "guide": "north-time",
+    "audience": "admins"
+  },
+  {
+    "id": "approvals-export",
+    "date": "2026-12-22",
+    "kind": "new",
+    "area": "North Time",
+    "title": "Export the Approvals list",
+    "text": "**Download CSV** and **Preview PDF** on Approvals export exactly the list on screen, with the filters you picked: who, what, the days and hours, when it was asked, the result and who decided.",
+    "where": "North Time › Approvals",
+    "href": "/clocky-hours/approvals",
+    "guide": "north-time"
+  }
+]

@@ -1031,6 +1031,8 @@ export type Database = {
       }
       tc_time_off_balances: {
         Row: {
+          id: number
+          through_date: string | null
           as_of: string
           hours: number
           kind: string
@@ -1039,6 +1041,8 @@ export type Database = {
           person_id: string
         }
         Insert: {
+          id?: number
+          through_date?: string | null
           as_of: string
           hours: number
           kind: string
@@ -1047,6 +1051,8 @@ export type Database = {
           person_id: string
         }
         Update: {
+          id?: number
+          through_date?: string | null
           as_of?: string
           hours?: number
           kind?: string

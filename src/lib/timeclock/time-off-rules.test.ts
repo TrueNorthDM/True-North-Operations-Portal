@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { balanceLeft, balanceLine, balanceNote, hoursText, offRefusal, sickOpensOn, vacationOpensOn, yearLater, type OffStanding } from './time-off-rules'
+import { balanceHistory, balanceLeft, balanceLine, balanceNote, hoursText, offRefusal, sickOpensOn, vacationOpensOn, yearLater, type OffStanding } from './time-off-rules'
 
 const H = 3600
 const standing = (over: Partial<OffStanding> = {}): OffStanding => ({ employee: true, vacationFrom: null, sickFrom: null, sickUsed: {}, balances: {}, ...over })
@@ -59,5 +59,36 @@ describe('balanceLeft', () => {
     expect(balanceLine('Sick', b, 8 * H)).toContain('This asks 8h, more than is left.')
     expect(balanceLine('Vacation', undefined)).toContain('no balance loaded yet')
     expect(hoursText(-4 * H)).toBe('-4h')
+  })
+})
+
+describe('the payroll a Rippling report had (Tina, 22 December 2026)', () => {
+  const req = (days: string[], decidedOn: string, hoursPerDay = 8, kind: 'vacation' | 'sick' = 'vacation') => ({ kind, state: 'approved' as const, days, hoursPerDay, decidedOn, decidedBy: 'owner' })
+  // Amy Prindle on Dec 14: Rippling had the payroll through Dec 5 only.
+  const amy = [req(['2026-11-25'], '2026-12-04'), req(['2026-12-04'], '2026-12-07', 5), req(['2026-12-07'], '2026-12-13', 6), req(['2026-12-10'], '2026-12-13', 3), req(['2026-12-23', '2026-12-24'], '2026-12-22')]
+  it('takes off every approved day after that payroll, not only after the report day', () => {
+    expect(balanceLeft('vacation', 58.98, '2026-12-14', amy).usedSince).toBe(16 * H)                       // the old reading: 42h 59m left
+    const b = balanceLeft('vacation', 58.98, '2026-12-14', amy, '2026-12-05')
+    expect(b.usedSince).toBe(25 * H)
+    expect(hoursText(b.left)).toBe('33h 59m')
+    expect(b.through).toBe('2026-12-05')
+  })
+  it('a payroll said to end after the report day counts as the report day', () => {
+    expect(balanceLeft('vacation', 58.98, '2026-12-14', amy, '2026-12-19').through).toBe('2026-12-14')
+  })
+  it('the history: the report, what was taken off it with the balance after, and what Rippling had', () => {
+    const reports = [
+      { hours: 46.67, asOf: '2026-11-20', through: '2026-11-07', loadedAt: '2026-11-23T14:28:00Z', loadedBy: 'tina' },
+      { hours: 58.98, asOf: '2026-12-14', through: '2026-12-05', loadedAt: '2026-12-14T18:23:00Z', loadedBy: 'tina' },
+    ]
+    const h = balanceHistory('vacation', reports, [...amy, req(['2026-12-17'], '2026-12-21', 2.75, 'sick')])!
+    expect(h.report.asOf).toBe('2026-12-14')
+    expect(h.taken.map(t => [t.first, t.seconds / H, hoursText(t.after)])).toEqual([
+      ['2026-12-07', 6, '52h 59m'], ['2026-12-10', 3, '49h 59m'], ['2026-12-23', 16, '33h 59m'],
+    ])
+    expect(h.inRippling.map(t => t.first)).toEqual(['2026-12-04', '2026-11-25'])
+    expect(h.earlier.map(r => r.asOf)).toEqual(['2026-11-20'])
+    expect(hoursText(h.left)).toBe('33h 59m')
+    expect(balanceHistory('vacation', [], amy)).toBeNull()
   })
 })

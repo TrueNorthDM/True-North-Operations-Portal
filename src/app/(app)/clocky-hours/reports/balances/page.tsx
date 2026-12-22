@@ -9,7 +9,9 @@ import { requireSurface } from '@/lib/access/resolve'
 import { allRows, db, loadClockySettings, loadDirectory } from '@/lib/timeclock/clocky-context'
 import { dateLabel, dayLabel, localDate } from '@/lib/timeclock/format'
 import { canSeePayroll } from '@/lib/timeclock/payroll-summary-data'
-import { loadOffStandings } from '@/lib/timeclock/time-off-rules-data'
+import { loadBalanceHistories, loadOffStandings } from '@/lib/timeclock/time-off-rules-data'
+import { BalanceHistory, type NamedHistory } from '@/components/clocky/reports/BalanceHistory'
+import type { PaidKind } from '@/lib/timeclock/time-off-rules'
 import { balanceNote, hoursText, NO_STANDING, type OffBalance } from '@/lib/timeclock/time-off-rules'
 import { teamColour } from '@/lib/directory/team-colour'
 import { BalancesLoader } from '@/components/clocky/reports/BalancesLoader'
@@ -38,12 +40,31 @@ export default async function BalancesRoute() {
   const access = await requireSurface('clocky-reports')
   if (!(await canSeePayroll(access))) redirect(await previewHref('/clocky-hours/reports'))
   const c = db()
-  const today = localDate(new Date(), (await loadClockySettings()).companyZone)
+  const settings = await loadClockySettings()
+  const today = localDate(new Date(), settings.companyZone)
   const [people, dir] = await Promise.all([
     allRows<{ id: string; full_name: string }>((a, b) => c.from('people').select('id, full_name').eq('employment_type', 'us').eq('status', 'active').order('full_name').range(a, b), 'People could not be read'),
     loadDirectory(),
   ])
-  const standings = await loadOffStandings(people.map(p => p.id), today)
+  const [standings, books] = await Promise.all([loadOffStandings(people.map(p => p.id), today), loadBalanceHistories(people.map(p => p.id), today)])
+  const nameOf = (id: string | null) => (id ? dir.people.get(id)?.name ?? null : null)
+  // Each person's history, with who loaded each report and who approved each time off named.
+  const named = (id: string): Partial<Record<PaidKind, NamedHistory>> => {
+    const out: Partial<Record<PaidKind, NamedHistory>> = {}
+    for (const [k, h] of Object.entries(books.get(id) ?? {}) as [PaidKind, NonNullable<ReturnType<typeof books.get>>[PaidKind]][]) {
+      if (!h) continue
+      out[k] = {
+        ...h,
+        report: { ...h.report, by: nameOf(h.report.loadedBy) },
+        earlier: h.earlier.map(r => ({ ...r, by: nameOf(r.loadedBy) })),
+        taken: h.taken.map(t => ({ ...t, by: nameOf(t.decidedBy) })),
+        inRippling: h.inRippling.map(t => ({ ...t, by: nameOf(t.decidedBy) })),
+      }
+    }
+    return out
+  }
+  // The latest report and the payroll it had, for the line under the title.
+  const throughOf = [...standings.values()].flatMap(s => Object.values(s.balances)).sort((a, b) => b.asOf.localeCompare(a.asOf))[0]?.through ?? null
   const year = today.slice(0, 4)
   const days = [...new Set([...standings.values()].flatMap(s => Object.values(s.balances).map(b => b.asOf)))].sort()
   const latest = days[days.length - 1] ?? null
@@ -54,11 +75,11 @@ export default async function BalancesRoute() {
         <Breadcrumb parents={['/clocky-hours', { href: '/clocky-hours/reports', label: 'Reports' }]} now="Time off balances" />
         <h1 className={PAGE_TITLE}>Time off balances<PageHelp /></h1>
         <p className="m-0 mt-1 text-[13.5px] text-muted">
-          What each US employee has left. The numbers come from Rippling&apos;s Time off balances report{latest ? `, last loaded for ${dateLabel(latest)}` : ''}; the portal takes off the time off approved since, and adds nothing: what was earned since comes with the next report.
+          What each US employee has left. The numbers come from Rippling&apos;s Time off balances report{latest ? `, last loaded for ${dateLabel(latest)}` : ''}{throughOf ? `, with the payroll in Rippling through ${dateLabel(throughOf)}` : ''}. The portal takes off every day of time off approved after that payroll, and adds nothing: what was earned since comes with the next report.
         </p>
       </div>
 
-      <BalancesLoader people={people.map(p => ({ id: p.id, fullName: p.full_name }))} today={today} />
+      <BalancesLoader people={people.map(p => ({ id: p.id, fullName: p.full_name }))} today={today} anchor={settings.anchor ?? ''} />
 
       <div className={`${CARD} overflow-x-auto`}>
         <div className="min-w-[760px]">
@@ -81,7 +102,7 @@ export default async function BalancesRoute() {
                   <Avatar name={p.full_name} avatarUrl={d?.avatarUrl} size={38} color={teamColour(t?.color, t?.name)} />
                   <span className="min-w-0">
                     <span className="block font-(family-name:--font-display) font-bold text-sm text-tn-ink truncate">{p.full_name}</span>
-                    <span className="block text-xs text-muted truncate">{anyBalance ? balanceNote(anyBalance).replace(/, less.*$/, '') : 'No balance loaded yet'}</span>
+                    <span className="block text-xs text-muted truncate">{anyBalance ? <>{balanceNote(anyBalance).replace(/, less.*$/, '')} · <BalanceHistory name={p.full_name} team={t?.name ?? null} history={named(p.id)} /></> : 'No balance loaded yet'}</span>
                   </span>
                 </span>
                 <Left b={s.balances.vacation} />

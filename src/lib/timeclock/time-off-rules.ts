@@ -13,8 +13,13 @@
  *
  * The balance is Rippling's: Finance loads its Time off balances report
  * (rippling-balances.ts), and the portal takes off what Rippling could not
- * know yet: the days after the report's day, and anything approved after it.
- * It adds nothing: what is earned since comes with the next report.
+ * know yet. Rippling takes time off off only when the payroll is entered, so
+ * the report has the days up to the last pay period entered in it (its
+ * `through` day, asked when the report is loaded: Tina, 22 December 2026),
+ * not up to the report's own day. Taken off: every approved day after that,
+ * and anything approved after the report's day. It adds nothing: what is
+ * earned since comes with the next report. Every report loaded is kept, so a
+ * person's history shows where each balance came from (balanceHistory).
  *
  * Plain rules, tested without a database; the reads are time-off-rules-data.ts.
  */
@@ -58,6 +63,8 @@ export interface OffBalance {
   reported: number
   /** The day of the report. */
   asOf: string
+  /** The last day of the last pay period entered in Rippling when the report was run; the report's day when not said. */
+  through: string
   /** Approved time off Rippling did not have yet, in seconds. */
   usedSince: number
   /** Asked and not decided, in seconds: not taken off the balance. */
@@ -116,20 +123,70 @@ export interface BalanceRequest {
 }
 
 /**
- * What is left of a report's balance: less every approved day Rippling could
- * not have had on the report's day (a day after it, or one approved after it,
- * as a sick day asked after the fact is).
+ * The approved days of a request Rippling did not have in a report: every day after the
+ * payroll it had (`through`), or all of them when it was approved after the report's day
+ * (a sick day asked after the fact).
  */
-export function balanceLeft(kind: PaidKind, reported: number, asOf: string, requests: readonly BalanceRequest[]): OffBalance {
+export function daysNotInReport(r: BalanceRequest, asOf: string, through: string): string[] {
+  if (r.state !== 'approved') return []
+  return !!r.decidedOn && r.decidedOn > asOf ? [...r.days] : r.days.filter(d => d > through)
+}
+
+/**
+ * What is left of a report's balance: less every approved day Rippling could
+ * not have had (daysNotInReport). `through` defaults to the report's day, as
+ * reports loaded before it was asked were read.
+ */
+export function balanceLeft(kind: PaidKind, reported: number, asOf: string, requests: readonly BalanceRequest[], through: string = asOf): OffBalance {
+  const upTo = through > asOf ? asOf : through
   let usedSince = 0, waiting = 0
   for (const r of requests) {
     if (r.kind !== kind) continue
     const each = r.hoursPerDay * 3600
     if (r.state === 'pending') { waiting += r.days.length * each; continue }
-    const all = !!r.decidedOn && r.decidedOn > asOf
-    usedSince += (all ? r.days.length : r.days.filter(d => d > asOf).length) * each
+    usedSince += daysNotInReport(r, asOf, upTo).length * each
   }
-  return { reported, asOf, usedSince, waiting, left: Math.round(reported * 3600) - usedSince }
+  return { reported, asOf, through: upTo, usedSince, waiting, left: Math.round(reported * 3600) - usedSince }
+}
+
+/** One report loaded from Rippling, for a person and a kind. */
+export interface LoadedReport { hours: number; asOf: string; through: string; loadedAt: string; loadedBy: string | null }
+
+/** An approved request, as the history shows it. */
+export interface HistoryRequest extends BalanceRequest { decidedBy: string | null }
+
+/**
+ * A person's history for one kind (Tina, 22 December 2026): the report the balance stands on,
+ * then each approved time off taken off it, oldest day first, with the balance after each; the
+ * approved time off Rippling already had; and the reports loaded before it.
+ */
+export interface BalanceHistory {
+  report: LoadedReport
+  taken: { first: string; last: string; days: number; seconds: number; decidedOn: string | null; decidedBy: string | null; after: number }[]
+  inRippling: { first: string; last: string; days: number; seconds: number; decidedOn: string | null; decidedBy: string | null }[]
+  earlier: LoadedReport[]
+  left: number
+}
+
+export function balanceHistory(kind: PaidKind, reports: readonly LoadedReport[], requests: readonly HistoryRequest[]): BalanceHistory | null {
+  const sorted = [...reports].sort((a, b) => b.loadedAt.localeCompare(a.loadedAt) || b.asOf.localeCompare(a.asOf))
+  const report = sorted[0]
+  if (!report) return null
+  const through = report.through > report.asOf ? report.asOf : report.through
+  let left = Math.round(report.hours * 3600)
+  const taken: BalanceHistory['taken'] = [], inRippling: BalanceHistory['inRippling'] = []
+  const mine = requests.filter(r => r.kind === kind && r.state === 'approved' && r.days.length).sort((a, b) => a.days[0].localeCompare(b.days[0]))
+  for (const r of mine) {
+    const each = r.hoursPerDay * 3600
+    const out = daysNotInReport(r, report.asOf, through)
+    if (out.length) {
+      left -= out.length * each
+      taken.push({ first: out[0], last: out[out.length - 1], days: out.length, seconds: out.length * each, decidedOn: r.decidedOn, decidedBy: r.decidedBy, after: left })
+    }
+    const kept = r.days.filter(d => !out.includes(d))
+    if (kept.length) inRippling.push({ first: kept[0], last: kept[kept.length - 1], days: kept.length, seconds: kept.length * each, decidedOn: r.decidedOn, decidedBy: r.decidedBy })
+  }
+  return { report: { ...report, through }, taken, inRippling: inRippling.reverse(), earlier: sorted.slice(1), left }
 }
 
 /** Under a balance: "Rippling, Nov 20, less 16h approved since". */

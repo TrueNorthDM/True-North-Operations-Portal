@@ -40,6 +40,8 @@ import { Segmented } from '@/components/ui/Segmented'
 import { inGroup, inPeriod, PAID_KEY, PAID_OPTIONS_ALL, periodOfPaid, WHO_OPTIONS, type Paid, type PaidOrAll, type Who } from '@/lib/timeclock/approval-filters'
 import { useSpan } from './SpanPicker'
 import { addDays } from '@/lib/timeclock/periods'
+import { approvalsCsv } from '@/lib/timeclock/approvals-export'
+import { PdfPreview } from '@/components/ui/PdfPreview'
 
 const STEP_BTN = 'w-8 h-8 rounded-[9px] flex items-center justify-center text-tn-ink hover:bg-white disabled:opacity-35 disabled:hover:bg-transparent disabled:cursor-default'
 /** Every day of the last 400, for the period kept in the address (`at`): a day from further back is ignored. */
@@ -81,6 +83,9 @@ const FILTERS: [Filter, string][] = [['all', 'All'], ['ts', 'Timesheet'], ['off'
 const ROW_GRID = 'grid grid-cols-[minmax(170px,.9fr)_minmax(0,1.5fr)_minmax(0,1.1fr)_250px] gap-x-[22px] gap-y-3 items-center px-[18px] py-4'
 const BTN_WHITE = BTN.smallWhite
 const EYE = 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'
+const DOWN = 'M12 3v12M7 10l5 5 5-5M5 21h14'
+/** The most rows a PDF carries: its address lists them. */
+const PDF_ROWS = 400
 
 /** "Tue, Oct 13, 2026 · 4:00 PM to 5:00 PM": the day, and the rest. */
 const split = (when: string) => { const i = when.indexOf(' · '); return i < 0 ? [when, ''] : [when.slice(0, i), when.slice(i + 3)] }
@@ -123,6 +128,7 @@ export function ApprovalsList({ initialData, api, initial }: {
   const [history, setHistory] = useState<{ id: number; data: HistoryData | null; error: string | null } | null>(null)
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState<ToastState | null>(null)
+  const [pdf, setPdf] = useState<{ url: string; title: string; fallbackName: string } | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
   useEffect(() => {
@@ -215,6 +221,27 @@ export function ApprovalsList({ initialData, api, initial }: {
   const elsewhere = required && paid && picked && !all ? raw.filter(r => inGroup(r, paid, who) && !inPeriod(r, paid, who, picked) && (filter === 'all' || r.type === filter)) : []
   const nearest = elsewhere.map(r => r.day ?? '').filter(Boolean).sort((a, b) => Math.abs(Date.parse(a) - Date.parse(today)) - Math.abs(Date.parse(b) - Date.parse(today)))[0] ?? null
 
+  // Download CSV and Preview PDF (Tina, 22 December 2026): exactly the rows on screen, with the filters picked.
+  const FILTER_WORDS: Record<Filter, string> = { all: 'all types', ts: 'timesheets', off: 'time off', rmb: 'reimbursements', xh: 'extra hours', cor: 'added time', adv: 'advances' }
+  const scopeText = [
+    `${shown.length} ${TAB_WORDS[tab]}`,
+    FILTER_WORDS[filter],
+    all ? (span.range ? `${span.range.label}, paid every 2 weeks and monthly` : null) : picked?.label ?? null,
+    who === 'emp' ? 'employees' : who === 'con' ? 'contractors' : 'everyone',
+  ].filter(Boolean).join(' · ')
+  const fileBase = `approvals-${TAB_WORDS[tab].replace(/\s+/g, '-')}-${today}`
+  const downloadCsv = () => {
+    const url = URL.createObjectURL(new Blob([approvalsCsv(shown)], { type: 'text/csv;charset=utf-8' }))
+    const a = document.createElement('a')
+    a.href = url; a.download = `${fileBase}.csv`; a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    say(`Exported ${fileBase}.csv`)
+  }
+  const previewPdf = () => {
+    const q = new URLSearchParams({ keys: shown.slice(0, PDF_ROWS).map(r => r.key).join(','), tab, scope: scopeText })
+    setPdf({ url: withViewAs(`/clocky-hours/approvals/pdf?${q}`), title: `Approvals: ${TAB_WORDS[tab]}`, fallbackName: `${fileBase}.pdf` })
+  }
+
   const open = (r: QueueRow) => {
     if (r.request && !(r.done && r.href)) return setReq({ row: r, deny: false })
     if (r.href) return router.push(withViewAs(r.href))
@@ -279,7 +306,18 @@ export function ApprovalsList({ initialData, api, initial }: {
             )
           })}
         </div>
+        {shown.length > 0 && (
+          <div className="ml-auto flex gap-2">
+            <button type="button" onClick={downloadCsv} className={BTN_WHITE}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={BTN_ICON.white} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={DOWN} /></svg>Download CSV
+            </button>
+            <button type="button" onClick={previewPdf} className={BTN_WHITE}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={BTN_ICON.white} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={EYE} /></svg>Preview PDF
+            </button>
+          </div>
+        )}
       </div>}
+      <PdfPreview request={pdf} onClose={() => setPdf(null)} />
       {all && span.range && (
         <p className="m-0 text-[13px] text-muted"><strong className="text-tn-ink">{shown.length} {TAB_WORDS[tab]}</strong> from {span.range.label} · {who === 'emp' ? 'employees' : who === 'con' ? 'contractors' : 'everyone'}, paid every 2 weeks and monthly</p>
       )}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matchReport, readReport, reportDay } from './rippling-balances'
+import { matchReport, payrollChoices, readReport, reportDay } from './rippling-balances'
 import { csvRows, sheetRows } from '@/lib/xlsx-rows'
 
 const ROWS = [
@@ -60,5 +60,17 @@ describe('the file readers', () => {
   })
   it('reads CSV with quotes and any line ending', () => {
     expect(csvRows('Employee,Type,Current Balance\r\n"Prindle, Amy",Vacation,"46.67"\n\n')).toEqual([['Employee', 'Type', 'Current Balance'], ['Prindle, Amy', 'Vacation', '46.67']])
+  })
+})
+
+describe('the payroll a report had: the choices (22 December 2026)', () => {
+  it('the pay periods that ended by the report day, newest first; the one before the day picked', () => {
+    const c = payrollChoices('2026-12-14', '2026-11-08')
+    expect(c.options[0]).toEqual({ from: '2026-11-22', to: '2026-12-05' })
+    expect(c.options).toHaveLength(6)
+    expect(c.picked).toBe('2026-12-05')
+    // On the last day of a pay period, the one before it is offered first.
+    expect(payrollChoices('2026-12-19', '2026-11-08').picked).toBe('2026-12-05')
+    expect(payrollChoices('', '2026-11-08')).toEqual({ options: [], picked: null })
   })
 })
