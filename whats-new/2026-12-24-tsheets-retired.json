@@ -1,0 +1,13 @@
+[
+  {
+    "id": "tsheets-connection-retired",
+    "date": "2026-12-24",
+    "kind": "behind",
+    "area": "Admin",
+    "title": "TSheets is no longer checked",
+    "text": "North Time is the clock now, so the portal no longer connects to TSheets: the \"TSheets API is down\" alert on Home is gone, and the TSheets sync and catch-up jobs were turned off. The hours imported from TSheets stay in the reports.",
+    "where": "Home and Admin › Automations",
+    "href": "/admin/automations",
+    "audience": "admins"
+  }
+]

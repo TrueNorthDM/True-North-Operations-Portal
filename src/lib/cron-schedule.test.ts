@@ -20,10 +20,10 @@ function jobs(): Map<string, string> {
 }
 
 describe('the server crontab', () => {
-  it('lists the nine jobs', () => {
+  it('lists the seven jobs (TSheets sync and the catch-up retired, 24 December 2026)', () => {
     expect([...jobs().keys()].sort()).toEqual([
-      '/api/cron/agenda-google-sync', '/api/cron/clocky-delta', '/api/cron/clocky-safety', '/api/cron/daily-summary', '/api/cron/health', '/api/cron/ingest',
-      '/api/cron/monday-worklist', '/api/cron/review-notices', '/api/cron/tsheets-sync',
+      '/api/cron/agenda-google-sync', '/api/cron/clocky-safety', '/api/cron/daily-summary', '/api/cron/health', '/api/cron/ingest',
+      '/api/cron/monday-worklist', '/api/cron/review-notices',
     ])
   })
 

@@ -40,14 +40,14 @@ describe('SystemHealthBanner (audit, 10 October 2026)', () => {
 
   it('is a red alert for a service down, naming it with its detail', async () => {
     health.latest.mockResolvedValue({
-      results: { monday_api: row('monday_api', 'down', 'Token rejected.'), tsheets_api: row('tsheets_api', 'warn', 'Slow.') },
+      results: { monday_api: row('monday_api', 'down', 'Token rejected.'), daily_summary: row('daily_summary', 'warn', 'Slow.') },
       readError: null,
     })
     await show()
     const box = screen.getByRole('alert')
     expect(box).toHaveTextContent('Monday API is down')
     expect(box).toHaveTextContent('Token rejected.')
-    expect(box).toHaveTextContent('TSheets API (warning): Slow.')
+    expect(box).toHaveTextContent('Daily summary email (warning): Slow.')
     expect(screen.getByRole('link')).toHaveAttribute('href', '/admin/automations')
   })
 

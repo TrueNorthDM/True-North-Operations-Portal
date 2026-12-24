@@ -72,26 +72,8 @@ export const AUTOMATIONS: Automation[] = [
     location: 'src/app/api/cron/ingest/route.ts',
     healthServices: ['monday_api', 'publishing_snapshot'],
   },
-  {
-    id: 'tsheets-sync',
-    name: 'TSheets sync',
-    kind: 'cron',
-    purpose: 'Pulls job codes (into clients) and users (into the People directory) from TSheets, and syncs timesheets incrementally.',
-    trigger: 'Server crontab (deploy/cron/portal.crontab)',
-    schedule: 'Every 4 hours (30 1,5,9,13,17,21 * * *)',
-    location: 'src/app/api/cron/tsheets-sync/route.ts',
-    healthServices: ['tsheets_api'],
-  },
-  {
-    id: 'clocky-delta',
-    name: 'North Time catch-up',
-    kind: 'cron',
-    purpose: 'Keeps the portal\u2019s copy of QuickBooks Time current while both run in parallel: new entries, edits, retroactive approvals and deletions. Skips itself if an import is already going, and stops mattering the day the portal becomes the clock.',
-    trigger: 'Server crontab (deploy/cron/portal.crontab)',
-    schedule: 'Every 4 hours (45 1,5,9,13,17,21 * * *)',
-    location: 'src/app/api/cron/clocky-delta/route.ts',
-    healthServices: ['tsheets_api'],
-  },
+  // TSheets sync and the North Time catch-up from QuickBooks Time were retired on 24 December 2026:
+  // North Time is the clock since the transition, and nothing upstream is left to copy.
   {
     id: 'daily-summary',
     name: 'Daily summary emails',

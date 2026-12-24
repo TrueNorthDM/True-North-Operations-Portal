@@ -9,9 +9,8 @@ SHELL=/bin/bash
 PORTAL_DIR=/opt/tnportal/app
 
 0 1,5,9,13,17,21 * * *   $PORTAL_DIR/deploy/cron/run.sh /api/cron/ingest
-30 1,5,9,13,17,21 * * *  $PORTAL_DIR/deploy/cron/run.sh /api/cron/tsheets-sync
 55 1,5,9,13,17,21 * * * $PORTAL_DIR/deploy/cron/run.sh /api/cron/health
-45 1,5,9,13,17,21 * * *  $PORTAL_DIR/deploy/cron/run.sh /api/cron/clocky-delta
+# TSheets sync and the North Time catch-up from QuickBooks Time: retired 24 December 2026 (North Time is the clock).
 15 1,5,9,13,17,21 * * *  $PORTAL_DIR/deploy/cron/run.sh /api/cron/monday-worklist
 */15 * * * *             $PORTAL_DIR/deploy/cron/run.sh /api/cron/daily-summary
 # North Time's safety net: a clock left running stops by itself at 12h 00m (since 4 Nov 2026; no "Still working?").

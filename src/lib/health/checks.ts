@@ -12,6 +12,10 @@
  *
  * Pure-ish: takes a Supabase (service-role) client so it works from both the
  * cron and the admin "Run checks now" action.
+ *
+ * TSheets is no longer checked (owner, 24 December 2026): North Time is the
+ * clock since the transition, nothing reads TSheets any more, and its expired
+ * token raised "TSheets API is down" on Home.
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -33,7 +37,6 @@ export const HEALTH = {
   mondayApi: 'monday_api',
   mondayWebhook: 'monday_webhook',
   mondayEvents: 'monday_events',
-  tsheetsApi: 'tsheets_api',
   dbProtections: 'db_protections',
   dailySummary: 'daily_summary',
   publishingSnapshot: 'publishing_snapshot',
@@ -43,14 +46,12 @@ export const HEALTH_LABEL: Record<string, string> = {
   monday_api: 'Monday API',
   monday_webhook: 'Monday webhooks',
   monday_events: 'Monday event delivery',
-  tsheets_api: 'TSheets API',
   db_protections: 'Database protections',
   daily_summary: 'Daily summary email',
   publishing_snapshot: 'Publishing boards pull',
 }
 
 const MONDAY_API = 'https://api.monday.com/v2'
-const TSHEETS_BASE = 'https://rest.tsheets.com/api/v1'
 // The webhook "exists" but delivers nothing failure mode is caught here: if no
 // Monday event has been received in this many days, flag a soft warning.
 const EVENT_STALE_DAYS = 7
@@ -137,19 +138,6 @@ async function checkMondayEvents(supabase: SupabaseClient): Promise<Check> {
   }
 }
 
-async function checkTsheets(token: string): Promise<Check> {
-  if (!token) return { service: HEALTH.tsheetsApi, ok: false, status: 'down', detail: 'No TSheets token configured (Settings).' }
-  try {
-    const res = await fetch(`${TSHEETS_BASE}/current_user`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
-    if (!res.ok) return { service: HEALTH.tsheetsApi, ok: false, status: 'down', detail: `HTTP ${res.status} from current_user.` }
-    const json = (await res.json()) as { error?: { message?: string } }
-    if (json.error) return { service: HEALTH.tsheetsApi, ok: false, status: 'down', detail: json.error.message ?? 'API error.' }
-    return { service: HEALTH.tsheetsApi, ok: true, status: 'ok', detail: 'Token valid.' }
-  } catch (e) {
-    return { service: HEALTH.tsheetsApi, ok: false, status: 'down', detail: (e as Error).message }
-  }
-}
-
 /**
  * Are the database's own protections still closed (migration 098): pay and
  * contact columns, and the functions meant for the server alone? A move or a
@@ -218,10 +206,9 @@ async function checkPublishingSnapshot(supabase: SupabaseClient): Promise<Check>
 
 /** Run every check, persist the results (best-effort), and return them. */
 export async function runHealthChecks(supabase: SupabaseClient): Promise<HealthResult[]> {
-  const { data: settings } = await supabase.from('app_settings').select('monday_api_token, tsheets_api_token').eq('singleton_id', 1).maybeSingle()
-  const s = settings as { monday_api_token?: string | null; tsheets_api_token?: string | null } | null
+  const { data: settings } = await supabase.from('app_settings').select('monday_api_token').eq('singleton_id', 1).maybeSingle()
+  const s = settings as { monday_api_token?: string | null } | null
   const mondayToken = s?.monday_api_token ?? ''
-  const tsheetsToken = s?.tsheets_api_token ?? ''
 
   const { data: siteData, error: siteErr } = await supabase.from('sites').select('code, monday_board_id, monday_column_ids').in('code', ['hfa', 'aaaf'])
   if (siteErr) console.error('[health] reading the sites:', siteErr.message)
@@ -231,7 +218,6 @@ export async function runHealthChecks(supabase: SupabaseClient): Promise<HealthR
     checkMondayApi(mondayToken),
     checkMondayWebhooks(mondayToken, sites),
     checkMondayEvents(supabase),
-    checkTsheets(tsheetsToken),
     checkDbProtections(supabase),
     checkDailySummary(supabase),
     checkPublishingSnapshot(supabase),
@@ -268,9 +254,11 @@ export async function latestHealth(supabase: SupabaseClient): Promise<{ results:
     console.error('[health] reading the results:', error.message)
     return { results: {}, readError: 'The health results could not be read just now.' }
   }
+  // Only the services still checked: a retired one (TSheets, 24 December 2026) keeps old rows that must not raise an alarm.
+  const current = new Set<string>(Object.values(HEALTH))
   const results: Record<string, HealthResult> = {}
   for (const row of (data ?? []) as unknown as HealthResult[]) {
-    if (!results[row.service]) results[row.service] = row
+    if (current.has(row.service) && !results[row.service]) results[row.service] = row
   }
   return { results, readError: null }
 }
